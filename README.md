@@ -1586,10 +1586,12 @@ fetching until needed.
 ### Embedding on your own site (CORS)
 
 The list calls `GET {host}/api/integrations/{projectID}/public-commerce/product-list`
-from the browser. The domain of the embedding site must be known to the project:
-add it to the project's site, success or cancel URLs, or to the allowed domains
-in the Bitsnap dashboard. Otherwise the browser blocks the response. On a Bitsnap
-custom domain nothing has to be configured.
+(and `GET {host}/api/integrations/{projectID}/public-commerce/categories` when
+`showCategoryFilter` or `useCategories` is used) from the browser. The domain of
+the embedding site must be known to the project: add it to the project's site,
+success or cancel URLs, or to the allowed domains in the Bitsnap dashboard.
+Otherwise the browser blocks the response. On a Bitsnap custom domain nothing has
+to be configured.
 
 ## 3D product viewer (`bitsnap-react/viewer3d`)
 

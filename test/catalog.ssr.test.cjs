@@ -118,6 +118,9 @@ test("product list renders the first page on the server from initialData", () =>
   // 60 products with 24 per page.
   assert.match(html, /Strona 1 z 3/);
   assert.doesNotMatch(html, /role="status"/);
+  assert.doesNotMatch(html, /data-bitsnap-products-slot="toolbar"/);
+  assert.doesNotMatch(html, /data-bitsnap-products-slot="categories"/);
+  assert.doesNotMatch(html, /data-bitsnap-products-slot="sort"/);
 });
 
 test("default product href encodes the slug", () => {
@@ -240,6 +243,12 @@ test("showCategoryFilter and showSort render on the server from initialCategorie
     BitsnapModels.PublicCategoryListResponseSchema.parse({ items: categories }),
     { items: categories },
   );
+  assert.equal(
+    BitsnapModels.PublicCategoryListResponseSchema.parse({
+      items: [{ ...categories[0], defaultSort: "future_sort_key" }],
+    }).items[0].defaultSort,
+    "newest",
+  );
 
   const dataWithCategories = {
     totalCount: 1,
@@ -269,6 +278,10 @@ test("showCategoryFilter and showSort render on the server from initialCategorie
   assert.match(html, /Wszystkie/);
   assert.match(html, /Kursy/);
   assert.match(html, /E-booki/);
+  assert.match(html, /<button[^>]*aria-pressed="true"[^>]*data-category="kursy"[^>]*>[\s\S]*?Kursy[\s\S]*?<\/button>/);
+  assert.match(html, /<button[^>]*aria-pressed="false"[^>]*data-category=""[^>]*>/);
+  assert.match(html, /<button[^>]*aria-pressed="false"[^>]*data-category="ebooki"[^>]*>/);
   assert.match(html, /data-bitsnap-products-slot="sortSelect"/);
+  assert.match(html, /<option value="price_asc" selected="">/);
   assert.match(html, /Sortuj/);
 });
