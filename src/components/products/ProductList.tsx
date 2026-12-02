@@ -3,11 +3,12 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type { CSSProperties, ReactNode, SVGProps } from "react";
+import type { CSSProperties, FocusEvent, ReactNode, SVGProps } from "react";
 import { cn } from "@/src/lib/utils";
 import {
   InstrumentProvider,
@@ -26,7 +27,16 @@ import {
   type ProductListSlotName,
   type ResolvedProductListAppearance,
 } from "./appearance";
-import { clampPageSize, type PublicListProduct } from "./fetch";
+import {
+  clampPageSize,
+  normalizeCategoryParam,
+  normalizeSortParam,
+  parseCategorySlugs,
+  type ProductSortKey,
+  type PublicCategory,
+  type PublicCategoryList,
+  type PublicListProduct,
+} from "./fetch";
 import { productCardPrice } from "./format";
 import { createImpressionTracker } from "./impressions";
 import { formatProductRating } from "./rating";
@@ -35,6 +45,7 @@ import {
   resolveProductListTexts,
   type ProductListTexts,
 } from "./texts";
+import { useCategories } from "./useCategories";
 import { useProducts, type UseProductsOptions } from "./useProducts";
 
 /** What `renderItem` gets next to the product. */
@@ -87,6 +98,24 @@ export type ProductListProps = UseProductsOptions & {
   onAddToCart?: (product: PublicListProduct) => void | Promise<void>;
   /** Open the cart drawer after the default add to cart. Defaults to `true`. */
   showCartOnAdd?: boolean;
+  /**
+   * Show category filter chips above the grid. Hidden automatically when the
+   * shop has no visible categories. Defaults to `false`.
+   */
+  showCategoryFilter?: boolean;
+  /**
+   * Show a sort selector above the grid. Defaults to `false`.
+   */
+  showSort?: boolean;
+  /**
+   * Visible categories loaded on the server for `showCategoryFilter`, skipping
+   * the initial client fetch.
+   */
+  initialCategories?: PublicCategoryList | readonly PublicCategory[];
+  /** Called when the buyer picks a category chip (`undefined` for "All"). */
+  onCategoryChange?: (category: string | undefined) => void;
+  /** Called when the buyer picks a sort option (`undefined` for default). */
+  onSortChange?: (sort: ProductSortKey | undefined) => void;
   className?: string;
   /**
    * Usage statistics for your Bitsnap dashboard (list views, impressions,
@@ -421,6 +450,215 @@ function CubeIcon() {
   );
 }
 
+function ChevronDownIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      {...props}
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+const BUYER_SORT_KEYS: readonly ProductSortKey[] = [
+  "newest",
+  "bestselling",
+  "price_asc",
+  "price_desc",
+  "name_asc",
+  "name_desc",
+];
+
+function sortOptionLabel(key: ProductSortKey, texts: ProductListTexts): string {
+  switch (key) {
+    case "manual":
+      return texts.sortManual;
+    case "newest":
+      return texts.sortNewest;
+    case "updated":
+      return texts.sortUpdated;
+    case "name_asc":
+      return texts.sortNameAsc;
+    case "name_desc":
+      return texts.sortNameDesc;
+    case "price_asc":
+      return texts.sortPriceAsc;
+    case "price_desc":
+      return texts.sortPriceDesc;
+    case "bestselling":
+      return texts.sortBestselling;
+  }
+}
+
+const CHIP_CLASS =
+  "inline-flex min-h-10 sm:min-h-9 shrink-0 snap-start items-center rounded-full border px-3.5 sm:px-3 text-sm font-medium leading-none whitespace-nowrap cursor-pointer transition-colors motion-reduce:transition-none";
+
+function revealChipOnFocus(event: FocusEvent<HTMLButtonElement>) {
+  event.currentTarget.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+}
+
+function CategoryFilterBar({
+  categories,
+  activeCategory,
+  onSelect,
+}: {
+  categories: readonly PublicCategory[];
+  activeCategory: string | undefined;
+  onSelect: (category: string | undefined) => void;
+}) {
+  const { texts } = useListContext();
+  const group = useSlot(
+    "categories",
+    "-mx-1 flex min-w-0 max-w-full flex-1 basis-60 items-center gap-2 overflow-x-auto snap-x snap-proximity px-1 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0",
+  );
+  const chip = useSlot("categoryChip", CHIP_CLASS);
+  const activeSlugs = parseCategorySlugs(activeCategory);
+  const isAll = activeSlugs.length === 0;
+
+  return (
+    <div
+      {...group}
+      role="group"
+      aria-label={texts.categoriesLabel}
+    >
+      <button
+        type="button"
+        {...chip}
+        aria-pressed={isAll}
+        data-category=""
+        onFocus={revealChipOnFocus}
+        onClick={() => onSelect(undefined)}
+      >
+        <span className="max-w-[14rem] truncate">{texts.allCategories}</span>
+      </button>
+      {categories.map((cat) => {
+        const selected = activeSlugs.includes(cat.slug);
+        return (
+          <button
+            key={cat.id}
+            type="button"
+            {...chip}
+            aria-pressed={selected}
+            data-category={cat.slug}
+            onFocus={revealChipOnFocus}
+            onClick={() => onSelect(cat.slug)}
+          >
+            <span className="max-w-[14rem] truncate" title={cat.name}>
+              {cat.name}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function SortControl({
+  value,
+  onChange,
+  alignEnd,
+}: {
+  value: ProductSortKey | undefined;
+  onChange: (sort: ProductSortKey | undefined) => void;
+  alignEnd: boolean;
+}) {
+  const { texts } = useListContext();
+  const selectId = useId();
+  const sortSlot = useSlot(
+    "sort",
+    cn("inline-flex shrink-0 items-center gap-2", alignEnd && "ml-auto"),
+  );
+  const labelSlot = useSlot("sortLabel", "text-sm font-medium whitespace-nowrap");
+  const selectSlot = useSlot(
+    "sortSelect",
+    "min-h-10 sm:min-h-9 appearance-none pl-3 pr-8 text-sm font-medium cursor-pointer transition-colors motion-reduce:transition-none",
+  );
+  const extraSort =
+    value != null && !BUYER_SORT_KEYS.includes(value) ? value : undefined;
+
+  return (
+    <div {...sortSlot}>
+      <label {...labelSlot} htmlFor={selectId}>
+        {texts.sortLabel}
+      </label>
+      <span className="relative inline-flex items-center">
+        <select
+          id={selectId}
+          {...selectSlot}
+          value={value ?? ""}
+          onChange={(event) => {
+            const next = normalizeSortParam(event.target.value);
+            onChange(next);
+          }}
+        >
+          <option value="">{texts.sortDefault}</option>
+          {BUYER_SORT_KEYS.map((key) => (
+            <option key={key} value={key}>
+              {sortOptionLabel(key, texts)}
+            </option>
+          ))}
+          {extraSort != null ? (
+            <option value={extraSort}>{sortOptionLabel(extraSort, texts)}</option>
+          ) : null}
+        </select>
+        <ChevronDownIcon className="pointer-events-none absolute right-2.5 opacity-70" />
+      </span>
+    </div>
+  );
+}
+
+function CatalogToolbar({
+  showChips,
+  categories,
+  activeCategory,
+  onCategoryChange,
+  showSort,
+  activeSort,
+  onSortChange,
+}: {
+  showChips: boolean;
+  categories: readonly PublicCategory[];
+  activeCategory: string | undefined;
+  onCategoryChange: (category: string | undefined) => void;
+  showSort: boolean;
+  activeSort: ProductSortKey | undefined;
+  onSortChange: (sort: ProductSortKey | undefined) => void;
+}) {
+  const toolbar = useSlot(
+    "toolbar",
+    "mb-5 flex flex-wrap items-center justify-between gap-3",
+  );
+
+  return (
+    <div {...toolbar}>
+      {showChips ? (
+        <CategoryFilterBar
+          categories={categories}
+          activeCategory={activeCategory}
+          onSelect={onCategoryChange}
+        />
+      ) : null}
+      {showSort ? (
+        <SortControl
+          value={activeSort}
+          onChange={onSortChange}
+          alignEnd={!showChips}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 const GRID_CLASS =
   "m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,var(--bitsnap-products-grid-min-width,9rem)),1fr))] gap-5 p-0";
 
@@ -495,14 +733,34 @@ function ProductListContent({
   renderItem,
   onAddToCart,
   showCartOnAdd,
+  showCategoryFilter,
+  showSort,
+  initialCategories,
+  activeCategory,
+  activeSort,
+  onCategoryChange,
+  onSortChange,
 }: {
   options: UseProductsOptions;
   productHref: (product: PublicListProduct) => string;
   renderItem?: ProductListProps["renderItem"];
   onAddToCart?: ProductListProps["onAddToCart"];
   showCartOnAdd: boolean;
+  showCategoryFilter: boolean;
+  showSort: boolean;
+  initialCategories?: ProductListProps["initialCategories"];
+  activeCategory: string | undefined;
+  activeSort: ProductSortKey | undefined;
+  onCategoryChange: (category: string | undefined) => void;
+  onSortChange: (sort: ProductSortKey | undefined) => void;
 }) {
   const { texts } = useListContext();
+  const { categories } = useCategories({
+    projectID: options.projectID,
+    host: options.host,
+    initialData: initialCategories,
+    enabled: showCategoryFilter,
+  });
   const { products, page, pageCount, setPage, isLoading, error, refetch } =
     useProducts(options);
   const instrument = useInstrumentContext();
@@ -640,6 +898,9 @@ function ProductListContent({
     );
   }
 
+  const showChips = showCategoryFilter && categories.length > 0;
+  const showToolbar = showChips || showSort;
+
   return (
     <CardAnalyticsContext.Provider value={cardAnalytics}>
       <div
@@ -647,6 +908,17 @@ function ProductListContent({
         tabIndex={-1}
         className="p-1 outline-none scroll-mt-4"
       >
+        {showToolbar ? (
+          <CatalogToolbar
+            showChips={showChips}
+            categories={categories}
+            activeCategory={activeCategory}
+            onCategoryChange={onCategoryChange}
+            showSort={showSort}
+            activeSort={activeSort}
+            onSortChange={onSortChange}
+          />
+        ) : null}
         {body}
         {pageCount > 1 && error == null ? (
           <Pagination
@@ -676,17 +948,80 @@ const defaultProductHref = (product: PublicListProduct) =>
  * server) to have the products in the HTML; without it the server renders the
  * loading skeleton and the browser fetches the first page.
  */
-export function ProductList({
-  productHref = defaultProductHref,
-  appearance,
-  texts,
-  renderItem,
-  onAddToCart,
-  showCartOnAdd = true,
-  className,
-  analytics,
-  ...options
-}: ProductListProps) {
+export function ProductList(props: ProductListProps) {
+  const hasCategoryProp = "category" in props;
+  const hasSortProp = "sort" in props;
+  const {
+    productHref = defaultProductHref,
+    appearance,
+    texts,
+    renderItem,
+    onAddToCart,
+    showCartOnAdd = true,
+    showCategoryFilter = false,
+    showSort = false,
+    initialCategories,
+    onCategoryChange,
+    onSortChange,
+    className,
+    analytics,
+    category,
+    sort,
+    ...restOptions
+  } = props;
+
+  const isCategoryControlled = hasCategoryProp && onCategoryChange != null;
+  const isSortControlled = hasSortProp && onSortChange != null;
+  const propCategory = normalizeCategoryParam(category);
+  const propSort = normalizeSortParam(sort);
+
+  const [internalCategory, setInternalCategory] = useState<string | undefined>(
+    propCategory,
+  );
+  const [prevCategoryProp, setPrevCategoryProp] = useState(propCategory);
+  if (!isCategoryControlled && propCategory !== prevCategoryProp) {
+    setPrevCategoryProp(propCategory);
+    setInternalCategory(propCategory);
+  }
+
+  const [internalSort, setInternalSort] = useState<ProductSortKey | undefined>(
+    propSort,
+  );
+  const [prevSortProp, setPrevSortProp] = useState(propSort);
+  if (!isSortControlled && propSort !== prevSortProp) {
+    setPrevSortProp(propSort);
+    setInternalSort(propSort);
+  }
+
+  const activeCategory = isCategoryControlled ? propCategory : internalCategory;
+  const activeSort = isSortControlled ? propSort : internalSort;
+
+  const handleCategoryChange = useCallback(
+    (next: string | undefined) => {
+      if (!isCategoryControlled) {
+        setInternalCategory(next);
+      }
+      onCategoryChange?.(next);
+    },
+    [isCategoryControlled, onCategoryChange],
+  );
+
+  const handleSortChange = useCallback(
+    (next: ProductSortKey | undefined) => {
+      if (!isSortControlled) {
+        setInternalSort(next);
+      }
+      onSortChange?.(next);
+    },
+    [isSortControlled, onSortChange],
+  );
+
+  const options: UseProductsOptions = {
+    ...restOptions,
+    category: activeCategory,
+    sort: activeSort,
+  };
+
   const showRating = options.showRating === true;
   const instrument: Instrument = useInstrument(
     options.projectID,
@@ -735,6 +1070,13 @@ export function ProductList({
           renderItem={renderItem}
           onAddToCart={onAddToCart}
           showCartOnAdd={showCartOnAdd}
+          showCategoryFilter={showCategoryFilter}
+          showSort={showSort}
+          initialCategories={initialCategories}
+          activeCategory={activeCategory}
+          activeSort={activeSort}
+          onCategoryChange={handleCategoryChange}
+          onSortChange={handleSortChange}
         />
       </div>
     </ProductListContext.Provider>

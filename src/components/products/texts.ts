@@ -66,6 +66,30 @@ export type ProductListTexts = {
   nextPage: string;
   /** Page indicator. `{page}` and `{pageCount}` are filled in. */
   pageOf: string;
+  /** Accessible label of the category filter group (`showCategoryFilter`). */
+  categoriesLabel: string;
+  /** Label of the "all products" chip in the category filter. */
+  allCategories: string;
+  /** Visible label of the sort selector (`showSort`). */
+  sortLabel: string;
+  /** Option for the shop / category default order (no `sort` query param). */
+  sortDefault: string;
+  /** Option label for `manual` sort. */
+  sortManual: string;
+  /** Option label for `newest` sort. */
+  sortNewest: string;
+  /** Option label for `updated` sort. */
+  sortUpdated: string;
+  /** Option label for `name_asc` sort. */
+  sortNameAsc: string;
+  /** Option label for `name_desc` sort. */
+  sortNameDesc: string;
+  /** Option label for `price_asc` sort. */
+  sortPriceAsc: string;
+  /** Option label for `price_desc` sort. */
+  sortPriceDesc: string;
+  /** Option label for `bestselling` sort. */
+  sortBestselling: string;
 };
 
 export type ProductListTextKey = keyof ProductListTexts;
@@ -98,6 +122,18 @@ export const PRODUCT_LIST_TEXT_TABLES: LocaleTables<ProductListTextKey> = {
     previousPage: "Previous",
     nextPage: "Next",
     pageOf: "Page {page} of {pageCount}",
+    categoriesLabel: "Product categories",
+    allCategories: "All",
+    sortLabel: "Sort",
+    sortDefault: "Default",
+    sortManual: "Manual order",
+    sortNewest: "Newest",
+    sortUpdated: "Recently updated",
+    sortNameAsc: "Name: A–Z",
+    sortNameDesc: "Name: Z–A",
+    sortPriceAsc: "Price: low to high",
+    sortPriceDesc: "Price: high to low",
+    sortBestselling: "Bestselling",
   },
   pl: {
     addToCart: "Dodaj do koszyka",
@@ -126,6 +162,18 @@ export const PRODUCT_LIST_TEXT_TABLES: LocaleTables<ProductListTextKey> = {
     previousPage: "Poprzednia",
     nextPage: "Następna",
     pageOf: "Strona {page} z {pageCount}",
+    categoriesLabel: "Kategorie produktów",
+    allCategories: "Wszystkie",
+    sortLabel: "Sortuj",
+    sortDefault: "Domyślne",
+    sortManual: "Kolejność ręczna",
+    sortNewest: "Najnowsze",
+    sortUpdated: "Ostatnio edytowane",
+    sortNameAsc: "Nazwa: A–Z",
+    sortNameDesc: "Nazwa: Z–A",
+    sortPriceAsc: "Cena: od najniższej",
+    sortPriceDesc: "Cena: od najwyższej",
+    sortBestselling: "Najlepiej sprzedające",
   },
 };
 

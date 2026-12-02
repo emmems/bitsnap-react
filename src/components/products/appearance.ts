@@ -66,6 +66,12 @@ export type ProductListAppearanceTokens = {
  */
 export const PRODUCT_LIST_SLOT_NAMES = [
   "root",
+  "toolbar",
+  "categories",
+  "categoryChip",
+  "sort",
+  "sortLabel",
+  "sortSelect",
   "grid",
   "card",
   "cardLink",

@@ -146,6 +146,8 @@ for (const method of ["addProductToCart", "showCart", "hideCart"]) {
 const catalogNames = [
   "ProductList",
   "useProducts",
+  "useCategories",
+  "fetchCategories",
   "formatProductPrice",
 ];
 

@@ -1,6 +1,19 @@
-import { ProductList, useProducts, type ProductListAppearance } from "bitsnap-react";
 import {
+  fetchCategories,
+  PRODUCT_SORT_KEYS,
+  ProductList,
+  useCategories,
+  useProducts,
+  type ProductListAppearance,
+  type ProductSortKey,
+  type PublicCategory,
+  type PublicCategoryList,
+  type PublicCategoryRef,
+} from "bitsnap-react";
+import {
+  fetchCategories as fetchCatalogCategories,
   ProductList as CatalogProductList,
+  useCategories as useCatalogCategories,
   type ProductListProps,
   type ProductListTexts,
   type PublicListProduct,
@@ -32,12 +45,39 @@ const ratingType: Equals<
 const ratingKeyIsOptional: {} extends Pick<BitsnapModels.PublicListProduct, "rating">
   ? true
   : false = true;
+const categoriesType: Equals<
+  BitsnapModels.PublicListProduct["categories"],
+  PublicCategoryRef[] | undefined
+> = true;
+const categoriesKeyIsOptional: {} extends Pick<BitsnapModels.PublicListProduct, "categories">
+  ? true
+  : false = true;
+const sortKeyCheck: ProductSortKey = PRODUCT_SORT_KEYS[0];
 void ratingType;
 void ratingKeyIsOptional;
+void categoriesType;
+void categoriesKeyIsOptional;
+void sortKeyCheck;
+void fetchCategories;
+void fetchCatalogCategories;
 
 export function Catalog(props: Partial<ProductListProps>) {
   const { products, totalCount, page, pageCount, setPage, isLoading, error, refetch } =
-    useProducts({ projectID: "project", pageSize: 12, search: "shirt" });
+    useProducts({
+      projectID: "project",
+      pageSize: 12,
+      search: "shirt",
+      category: ["books", "courses"],
+      sort: "price_asc",
+    });
+  const categoriesState = useCategories({ projectID: "project" });
+  const catalogCategoriesState = useCatalogCategories({
+    projectID: "project",
+    initialData: { items: [] } satisfies PublicCategoryList,
+  });
+  const firstCategory: PublicCategory | undefined = categoriesState.categories[0];
+  void firstCategory;
+  void catalogCategoriesState;
 
   return (
     <>
@@ -46,6 +86,13 @@ export function Catalog(props: Partial<ProductListProps>) {
         locale="en-US"
         appearance={appearance}
         texts={texts}
+        showCategoryFilter
+        showSort
+        category="books"
+        sort="newest"
+        initialCategories={categoriesState.categories}
+        onCategoryChange={(slug) => void slug}
+        onSortChange={(nextSort) => void nextSort}
         productHref={(product) => `/shop/${product.uniqueSlug}`}
         onAddToCart={async (product) => {
           void product.id;

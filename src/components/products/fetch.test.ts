@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { withClientParam } from "../../lib/client-header.ts";
 import { afterEach, describe, it } from "node:test";
 import {
+  buildCategoriesURL,
   buildProductListURL,
   clampPageSize,
+  fetchCategories,
   fetchProductList,
   pageCountFor,
+  PRODUCT_SORT_KEYS,
   ProductListError,
+  sanitizeCategoryRefs,
 } from "./fetch.ts";
 
 const originalFetch = globalThis.fetch;
@@ -62,6 +66,54 @@ describe("buildProductListURL", () => {
 
   it("encodes the project ID", () => {
     assert.ok(buildProductListURL({ ...base, projectID: "a/b" }).includes("/a%2Fb/"));
+  });
+
+  it("adds category (single, comma list, or array) normalized and deduplicated", () => {
+    const single = new URL(buildProductListURL({ ...base, category: "  Ebooks " }));
+    assert.equal(single.searchParams.get("category"), "ebooks");
+
+    const list = new URL(
+      buildProductListURL({ ...base, category: ["Courses", "ebooks, audio", "courses", " "] }),
+    );
+    assert.equal(list.searchParams.get("category"), "courses,ebooks,audio");
+
+    for (const empty of [undefined, "", " , ", [], ["  "]]) {
+      const url = new URL(buildProductListURL({ ...base, category: empty }));
+      assert.equal(url.searchParams.has("category"), false, `empty=${JSON.stringify(empty)}`);
+    }
+  });
+
+  it("adds sort only for valid allowlisted keys and omits it for old callers", () => {
+    const plain = new URL(buildProductListURL(base));
+    assert.equal(plain.searchParams.has("category"), false);
+    assert.equal(plain.searchParams.has("sort"), false);
+
+    for (const sort of PRODUCT_SORT_KEYS) {
+      const url = new URL(buildProductListURL({ ...base, sort }));
+      assert.equal(url.searchParams.get("sort"), sort);
+    }
+
+    const invalid = new URL(
+      buildProductListURL({ ...base, sort: "not_a_sort" as unknown as typeof PRODUCT_SORT_KEYS[number] }),
+    );
+    assert.equal(invalid.searchParams.has("sort"), false);
+  });
+});
+
+describe("buildCategoriesURL", () => {
+  it("builds the public-commerce categories URL", () => {
+    assert.equal(
+      buildCategoriesURL({ projectID: "abc" }),
+      "https://bitsnap.pl/api/integrations/abc/public-commerce/categories",
+    );
+    assert.equal(
+      buildCategoriesURL({ projectID: "a/b", host: "https://shop.example.com///" }),
+      "https://shop.example.com/api/integrations/a%2Fb/public-commerce/categories",
+    );
+    assert.equal(
+      buildCategoriesURL({ projectID: "abc", host: "" }),
+      "/api/integrations/abc/public-commerce/categories",
+    );
   });
 });
 
@@ -136,5 +188,140 @@ describe("fetchProductList", () => {
       new Response(JSON.stringify({ items: "nope" }), { status: 200 })) as typeof fetch;
 
     await assert.rejects(fetchProductList(base), ProductListError);
+  });
+
+  it("extracts the backend error code from 400 responses", async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: "too_many_categories" }), { status: 400 })) as typeof fetch;
+
+    await assert.rejects(fetchProductList(base), (error: unknown) => {
+      assert.ok(error instanceof ProductListError);
+      assert.equal(error.status, 400);
+      assert.equal(error.code, "too_many_categories");
+      return true;
+    });
+  });
+
+  it("defensively sanitizes categories on product items", async () => {
+    const raw = {
+      totalCount: 4,
+      items: [
+        { id: "p1", name: "No categories" },
+        {
+          id: "p2",
+          name: "Mixed categories",
+          categories: [
+            { id: "cat_1", slug: "books", name: "Książki", extra: "drop-me" },
+            null,
+            "bad",
+            { id: "", slug: "empty-id", name: "Bad" },
+            { id: "cat_2", slug: "courses" },
+            { id: "cat_3", slug: "audio", name: "Audiobooki" },
+          ],
+        },
+        { id: "p3", name: "Non-array categories", categories: "books" },
+        { id: "p4", name: "Only invalid categories", categories: [null, { id: 1 }] },
+      ],
+    };
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(raw), { status: 200 })) as typeof fetch;
+
+    const result = await fetchProductList(base);
+    assert.equal("categories" in result.items[0], false);
+    assert.deepEqual(result.items[1].categories, [
+      { id: "cat_1", slug: "books", name: "Książki" },
+      { id: "cat_3", slug: "audio", name: "Audiobooki" },
+    ]);
+    assert.equal("categories" in result.items[2], false);
+    assert.equal("categories" in result.items[3], false);
+  });
+});
+
+describe("sanitizeCategoryRefs", () => {
+  it("returns undefined for non-arrays and empty results", () => {
+    assert.equal(sanitizeCategoryRefs(null), undefined);
+    assert.equal(sanitizeCategoryRefs("books"), undefined);
+    assert.equal(sanitizeCategoryRefs([]), undefined);
+    assert.equal(sanitizeCategoryRefs([{ id: "c1", slug: "", name: "Bad" }]), undefined);
+  });
+});
+
+describe("fetchCategories", () => {
+  it("requests without credentials, tags with bs_client, and sanitizes items", async () => {
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    const payload = {
+      items: [
+        {
+          id: "cat_1",
+          slug: "kursy",
+          name: "Kursy",
+          description: "Kursy online",
+          defaultSort: "bestselling",
+          productCount: 7,
+          ignored: true,
+        },
+        {
+          id: "cat_2",
+          slug: "ebooki",
+          name: "E-booki",
+          description: 123,
+          defaultSort: "unknown_sort",
+          productCount: -5,
+        },
+        { id: "", slug: "bad", name: "Drop me" },
+        null,
+      ],
+    };
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }) as typeof fetch;
+
+    const signal = new AbortController().signal;
+    const result = await fetchCategories(
+      { projectID: "abc", host: "https://bitsnap.pl" },
+      signal,
+    );
+
+    assert.equal(calls.length, 1);
+    assert.match(
+      calls[0].url,
+      /^https:\/\/bitsnap\.pl\/api\/integrations\/abc\/public-commerce\/categories\?bs_client=bitsnap-react%40\d/,
+    );
+    assert.equal(calls[0].init?.credentials, "omit");
+    assert.equal(calls[0].init?.signal, signal);
+    assert.deepEqual(result, {
+      items: [
+        {
+          id: "cat_1",
+          slug: "kursy",
+          name: "Kursy",
+          description: "Kursy online",
+          defaultSort: "bestselling",
+          productCount: 7,
+        },
+        {
+          id: "cat_2",
+          slug: "ebooki",
+          name: "E-booki",
+          description: null,
+          defaultSort: "newest",
+          productCount: 0,
+        },
+      ],
+    });
+  });
+
+  it("rejects non-2xx and unexpected payloads", async () => {
+    globalThis.fetch = (async () => new Response(null, { status: 404 })) as typeof fetch;
+    await assert.rejects(fetchCategories({ projectID: "abc" }), (error: unknown) => {
+      assert.ok(error instanceof ProductListError);
+      assert.equal(error.status, 404);
+      return true;
+    });
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ items: "nope" }), { status: 200 })) as typeof fetch;
+    await assert.rejects(fetchCategories({ projectID: "abc" }), ProductListError);
   });
 });
