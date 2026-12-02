@@ -150,10 +150,13 @@ describe("ProductList backward compatibility", () => {
     assert.equal(requests[0].searchParams.get("offset"), "1");
   });
 
-  it("forwards category and sort props without refetching on equal inline arrays", async () => {
-    const requests = mockApi();
-    const { render } = await mount({
+  it("forwards category and sort props without refetching on equal inline arrays and resets from page 2 on sort change", async () => {
+    const requests = mockApi({
+      defaultProducts: { totalCount: 2, items: [product(1)] },
+    });
+    const { container, render } = await mount({
       initialData: undefined,
+      pageSize: 1,
       category: ["Kursy", "ebooki"],
       sort: "price_asc",
     });
@@ -161,24 +164,39 @@ describe("ProductList backward compatibility", () => {
     assert.equal(requests.length, 1);
     assert.equal(requests[0].searchParams.get("category"), "ebooki,kursy");
     assert.equal(requests[0].searchParams.get("sort"), "price_asc");
+    assert.equal(requests[0].searchParams.get("offset"), "0");
 
-    // New array reference with the same slugs must not trigger another fetch.
+    // New array reference with the same slugs (even in a different order) must not trigger another fetch.
     await render({
       initialData: undefined,
-      category: ["kursy", "ebooki"],
+      pageSize: 1,
+      category: ["ebooki", "kursy"],
       sort: "price_asc",
     });
     assert.equal(requests.length, 1);
 
-    // Changing sort resets to page 1 and refetches.
+    // Move to page 2 (offset=1) so the page reset on sort change is non-vacuous.
+    const next = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent === "Następna",
+    )!;
+    await React.act(async () => next.click());
+    await flush();
+
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].searchParams.get("offset"), "1");
+    assert.match(container.textContent ?? "", /Strona 2 z 2/);
+
+    // Changing sort resets from page 2 back to page 1 (offset=0) and refetches.
     await render({
       initialData: undefined,
+      pageSize: 1,
       category: ["kursy", "ebooki"],
       sort: "bestselling",
     });
-    assert.equal(requests.length, 2);
-    assert.equal(requests[1].searchParams.get("sort"), "bestselling");
-    assert.equal(requests[1].searchParams.get("offset"), "0");
+    assert.equal(requests.length, 3);
+    assert.equal(requests[2].searchParams.get("sort"), "bestselling");
+    assert.equal(requests[2].searchParams.get("offset"), "0");
+    assert.match(container.textContent ?? "", /Strona 1 z 2/);
   });
 });
 
@@ -196,15 +214,18 @@ describe("ProductList category chips (showCategoryFilter)", () => {
     assert.equal(failed.container.querySelectorAll("li").length, 2);
   });
 
-  it("renders accessible chips, filters on click, resets page, and keeps toolbar on empty results", async () => {
+  it("renders accessible chips, filters on click, resets from page 2, and keeps toolbar on empty results", async () => {
     const requests = mockApi({
+      defaultProducts: { totalCount: 2, items: [product(2)] },
       productsByCategory: {
-        kursy: { totalCount: 1, items: [product(10, { name: "Kurs React" })] },
+        kursy: { totalCount: 2, items: [product(10, { name: "Kurs React" })] },
         ebooki: { totalCount: 0, items: [] },
       },
     });
     const changes: Array<string | undefined> = [];
     const { container } = await mount({
+      pageSize: 1,
+      initialData: { totalCount: 2, items: [product(1)] },
       showCategoryFilter: true,
       onCategoryChange: (c) => changes.push(c),
     });
@@ -228,7 +249,18 @@ describe("ProductList category chips (showCategoryFilter)", () => {
       assert.equal(chip.getAttribute("tabindex"), null);
     }
 
-    // Select "Kursy"
+    // Advance to page 2 (offset=1) before clicking a category chip.
+    const next = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent === "Następna",
+    )!;
+    await React.act(async () => next.click());
+    await flush();
+    const afterPage2 = requests.filter((u) => u.pathname.endsWith("/product-list"));
+    assert.equal(afterPage2.length, 1);
+    assert.equal(afterPage2[0].searchParams.get("offset"), "1");
+    assert.match(container.textContent ?? "", /Strona 2 z 2/);
+
+    // Select "Kursy" -> resets from page 2 back to page 1 (offset=0)
     await React.act(async () => chips[1]!.click());
     await flush();
 
@@ -238,9 +270,10 @@ describe("ProductList category chips (showCategoryFilter)", () => {
       ["false", "true", "false"],
     );
     const productCalls = requests.filter((u) => u.pathname.endsWith("/product-list"));
-    assert.equal(productCalls.length, 1);
-    assert.equal(productCalls[0].searchParams.get("category"), "kursy");
-    assert.equal(productCalls[0].searchParams.get("offset"), "0");
+    assert.equal(productCalls.length, 2);
+    assert.equal(productCalls[1].searchParams.get("category"), "kursy");
+    assert.equal(productCalls[1].searchParams.get("offset"), "0");
+    assert.match(container.textContent ?? "", /Strona 1 z 2/);
     assert.match(container.textContent ?? "", /Kurs React/);
 
     // Select "E-booki" -> empty state, toolbar stays visible so user can switch back
@@ -255,6 +288,89 @@ describe("ProductList category chips (showCategoryFilter)", () => {
     assert.deepEqual(changes, ["kursy", "ebooki", undefined]);
     const latest = requests.filter((u) => u.pathname.endsWith("/product-list")).at(-1)!;
     assert.equal(latest.searchParams.has("category"), false);
+  });
+
+  it("ignores older, slower responses after a newer request settles", async () => {
+    type Deferred = {
+      url: URL;
+      signal: AbortSignal | undefined;
+      resolve: (response: Response) => void;
+      reject: (error: unknown) => void;
+    };
+    const pending: Deferred[] = [];
+    globalThis.fetch = ((input: string, init?: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        pending.push({ url: new URL(input), signal: init?.signal ?? undefined, resolve, reject });
+      })) as typeof fetch;
+
+    const { container } = await mount({
+      showCategoryFilter: true,
+      initialCategories: CATEGORIES,
+      initialData: { totalCount: 1, items: [product(1, { name: "Initial" })] },
+    });
+
+    const chips = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[data-bitsnap-products-slot="categoryChip"]',
+      ),
+    ];
+
+    // Click "Kursy" (slow request #1) then immediately click "E-booki" (fast request #2).
+    await React.act(async () => chips[1]!.click());
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].url.searchParams.get("category"), "kursy");
+
+    await React.act(async () => chips[2]!.click());
+    assert.equal(pending.length, 2);
+    assert.equal(pending[1].url.searchParams.get("category"), "ebooki");
+    assert.equal(pending[0].signal?.aborted, true);
+
+    // Newer response settles first.
+    await React.act(async () => {
+      pending[1].resolve(
+        new Response(
+          JSON.stringify({ totalCount: 1, items: [product(20, { name: "Ebook Fast" })] }),
+          { status: 200 },
+        ),
+      );
+    });
+    await flush();
+    assert.match(container.textContent ?? "", /Ebook Fast/);
+
+    // Older, slower response resolves later and must be ignored.
+    await React.act(async () => {
+      pending[0].resolve(
+        new Response(
+          JSON.stringify({ totalCount: 1, items: [product(10, { name: "Kurs Slow" })] }),
+          { status: 200 },
+        ),
+      );
+    });
+    await flush();
+    assert.match(container.textContent ?? "", /Ebook Fast/);
+    assert.doesNotMatch(container.textContent ?? "", /Kurs Slow/);
+
+    // Same for an older request that rejects after a newer request succeeds.
+    await React.act(async () => chips[1]!.click());
+    await React.act(async () => chips[0]!.click());
+    assert.equal(pending.length, 4);
+    await React.act(async () => {
+      pending[3].resolve(
+        new Response(
+          JSON.stringify({ totalCount: 1, items: [product(30, { name: "All Fresh" })] }),
+          { status: 200 },
+        ),
+      );
+    });
+    await flush();
+    assert.match(container.textContent ?? "", /All Fresh/);
+
+    await React.act(async () => {
+      pending[2].reject(new Error("late failure"));
+    });
+    await flush();
+    assert.match(container.textContent ?? "", /All Fresh/);
+    assert.equal(container.querySelector('[role="alert"]'), null);
   });
 
   it("supports initialCategories without fetching /categories and controlled mode", async () => {

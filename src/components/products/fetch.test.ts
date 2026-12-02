@@ -248,15 +248,21 @@ describe("fetchProductList", () => {
   });
 
   it("extracts the backend error code from 400 responses", async () => {
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ error: "too_many_categories" }), { status: 400 })) as typeof fetch;
+    for (const expectedCode of [
+      "too_many_categories",
+      "invalid_category",
+      "invalid_sort",
+    ]) {
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({ error: expectedCode }), { status: 400 })) as typeof fetch;
 
-    await assert.rejects(fetchProductList(base), (error: unknown) => {
-      assert.ok(error instanceof ProductListError);
-      assert.equal(error.status, 400);
-      assert.equal(error.code, "too_many_categories");
-      return true;
-    });
+      await assert.rejects(fetchProductList(base), (error: unknown) => {
+        assert.ok(error instanceof ProductListError);
+        assert.equal(error.status, 400);
+        assert.equal(error.code, expectedCode);
+        return true;
+      });
+    }
   });
 
   it("defensively sanitizes categories on product items", async () => {
