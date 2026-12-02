@@ -7,6 +7,7 @@ export type { UseCategoriesOptions, UseCategoriesResult } from "./useCategories"
 export {
   fetchCategories,
   PRODUCT_SORT_KEYS,
+  ProductListError,
   type CategoriesQuery,
   type ProductListData,
   type ProductListQuery,

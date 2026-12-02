@@ -2,6 +2,7 @@ import {
   fetchCategories,
   PRODUCT_SORT_KEYS,
   ProductList,
+  ProductListError,
   useCategories,
   useProducts,
   type ProductListAppearance,
@@ -13,6 +14,7 @@ import {
 import {
   fetchCategories as fetchCatalogCategories,
   ProductList as CatalogProductList,
+  ProductListError as CatalogProductListError,
   useCategories as useCatalogCategories,
   type ProductListProps,
   type ProductListTexts,
@@ -53,11 +55,25 @@ const categoriesKeyIsOptional: {} extends Pick<BitsnapModels.PublicListProduct, 
   ? true
   : false = true;
 const sortKeyCheck: ProductSortKey = PRODUCT_SORT_KEYS[0];
+const defaultSortType: Equals<
+  BitsnapModels.PublicCategory["defaultSort"],
+  ProductSortKey
+> = true;
+const listError: ProductListError = new CatalogProductListError(
+  "Bad request",
+  400,
+  "invalid_category",
+);
+const listErrorCode: string | undefined = listError.code;
+const listErrorStatus: number | undefined = listError.status;
 void ratingType;
 void ratingKeyIsOptional;
 void categoriesType;
 void categoriesKeyIsOptional;
 void sortKeyCheck;
+void defaultSortType;
+void listErrorCode;
+void listErrorStatus;
 void fetchCategories;
 void fetchCatalogCategories;
 

@@ -91,8 +91,8 @@ defaults, overridable through `texts`).
     phones and wrap on wider screens, and stay hidden when the shop has no
     visible categories.
   - New exports from both `bitsnap-react` and `bitsnap-react/catalog`:
-    `useCategories`, `fetchCategories`, `PRODUCT_SORT_KEYS`, and types
-    `ProductSortKey`, `PublicCategory`, `PublicCategoryList`,
+    `useCategories`, `fetchCategories`, `PRODUCT_SORT_KEYS`, `ProductListError`,
+    and types `ProductSortKey`, `PublicCategory`, `PublicCategoryList`,
     `PublicCategoryRef`, `CategoriesQuery`, `UseCategoriesOptions`,
     `UseCategoriesResult`, `ProductListQuery`.
   - `BitsnapModels.PublicListProductSchema` and `ItemSchema` accept optional

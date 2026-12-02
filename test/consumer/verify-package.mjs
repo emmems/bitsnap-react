@@ -149,6 +149,7 @@ const catalogNames = [
   "useCategories",
   "fetchCategories",
   "formatProductPrice",
+  "ProductListError",
 ];
 
 for (const [file, kind] of [
