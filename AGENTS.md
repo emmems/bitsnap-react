@@ -224,9 +224,11 @@ Rules:
   (`badges`/`badgeItem` slots, `badges.ts`) only when present; without them
   the status chip keeps its 1.38 DOM. `sale` is never drawn without the
   struck `compareAtPrice`, and every discounted card shows the
-  `lowestPriceCaption` (Omnibus). Tone defaults live in
-  `PRODUCT_LIST_BADGE_TONE_PRESETS` and as per-theme CSS fallbacks, not in the
-  theme presets. Tests: `badges.test.tsx` (incl. WCAG contrast).
+  `lowestPriceCaption` (Omnibus), read once by screen readers before the
+  struck price (the visible caption is `aria-hidden`). Tone defaults live in
+  `PRODUCT_LIST_BADGE_TONE_PRESETS` (internal, not exported; values in the
+  README) and as per-theme CSS fallbacks, not in the theme presets. Tests:
+  `badges.test.tsx` (incl. WCAG contrast).
 - Prices are minor units (grosze, cents).
 - Pass `initialData` (`{ items, totalCount }`, the first page) to render the
   products in the server HTML. Without it the server renders a skeleton and the

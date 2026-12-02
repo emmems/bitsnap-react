@@ -297,14 +297,25 @@ function ProductCard({
   const rating = showRating
     ? formatProductRating(product.rating, locale, texts)
     : null;
+  const cardPrice = productCardPrice(product, locale);
+  const formattedPrice =
+    cardPrice.kind === "quote" ? texts.quote : cardPrice.price;
+  const formattedCompare =
+    cardPrice.kind === "price" ? cardPrice.compareAtPrice : null;
   // The rating sits right above the price, and the two are pushed to the
   // bottom of the card together, so names and prices line up across a row
-  // whether a card has a rating or not.
+  // whether a card has a rating or not. A discounted price line wraps as
+  // flex items with a column gap, so a struck price that drops under a long
+  // "od …" price starts flush left; cards without a discount keep the 1.38.0
+  // classes.
   const price = useSlot(
     "price",
-    rating != null
-      ? "pt-1 text-base font-semibold"
-      : "mt-auto pt-2 text-base font-semibold",
+    cn(
+      rating != null
+        ? "pt-1 text-base font-semibold"
+        : "mt-auto pt-2 text-base font-semibold",
+      formattedCompare != null && "flex flex-wrap items-baseline gap-x-2",
+    ),
   );
   const ratingSlot = useSlot(
     "rating",
@@ -312,7 +323,7 @@ function ProductCard({
   );
   const ratingStar = useSlot("ratingStar", "shrink-0");
   const ratingCount = useSlot("ratingCount");
-  const comparePrice = useSlot("comparePrice", "ml-2 inline-block text-sm font-normal");
+  const comparePrice = useSlot("comparePrice", "text-sm font-normal");
   const lowestPriceCaption = useSlot(
     "lowestPriceCaption",
     "pt-0.5 text-xs leading-snug",
@@ -339,11 +350,6 @@ function ProductCard({
   const actions = useSlot("actions", "p-4 pt-0");
   const selectButton = useSlot("selectButton", LINK_BUTTON_CLASS);
 
-  const cardPrice = productCardPrice(product, locale);
-  const formattedPrice =
-    cardPrice.kind === "quote" ? texts.quote : cardPrice.price;
-  const formattedCompare =
-    cardPrice.kind === "price" ? cardPrice.compareAtPrice : null;
   const badges = cardBadges(product, formattedCompare != null);
   // A quoted product is bought through its page, whatever `addToCart` says.
   const canAddToCart = product.addToCart && product.quoteOnly !== true;
@@ -451,13 +457,17 @@ function ProductCard({
               : formattedPrice}
             {formattedCompare != null ? (
               <>
-                <span className="sr-only">{texts.originalPrice}: </span>
+                {/* The 30-day meaning is announced here, once: the visible
+                    caption below is hidden from assistive technology. */}
+                <span className="sr-only">{texts.lowestPriceCaption}: </span>
                 <del {...comparePrice}>{formattedCompare}</del>
               </>
             ) : null}
           </p>
           {formattedCompare != null ? (
-            <p {...lowestPriceCaption}>{texts.lowestPriceCaption}</p>
+            <p {...lowestPriceCaption} aria-hidden="true">
+              {texts.lowestPriceCaption}
+            </p>
           ) : null}
         </div>
       </a>

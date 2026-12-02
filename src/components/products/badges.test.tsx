@@ -187,6 +187,45 @@ describe("ProductList badges", () => {
     assert.match(en, />Lowest price in the 30 days before the discount</);
   });
 
+  it("announces the 30-day meaning once: sr-only label before the struck price, visible caption hidden", () => {
+    const card = cardOf(render([product(1, { compareAtPrice: 10000 })]), "slug-1");
+    assert.match(
+      card,
+      /<span class="sr-only">Najniższa cena z 30 dni przed obniżką<!-- -->: <\/span><del/,
+    );
+    assert.match(card, /slot="lowestPriceCaption"[^>]*aria-hidden="true"/);
+    assert.doesNotMatch(card, /Cena przed obniżką/);
+    // Read by assistive technology exactly once (the caption is aria-hidden).
+    assert.equal(card.split("Najniższa cena z 30 dni przed obniżką").length - 1, 2);
+  });
+
+  it("announces each fact of a sale card once: the 30-day price in the link name, the percent in the description", () => {
+    const card = cardOf(
+      render([product(1, { compareAtPrice: 10000, badges: [sale] })]),
+      "slug-1",
+    );
+    const link = card.slice(card.indexOf("<a"), card.indexOf("</a>"));
+    // What assistive technology reads as the link name: its content without
+    // aria-hidden subtrees (the visible caption).
+    const linkName = link.replace(/<p[^>]*aria-hidden="true"[^>]*>.*?<\/p>/g, "");
+    assert.equal(linkName.split("Najniższa cena z 30 dni przed obniżką").length - 1, 1);
+    const ids = (attr(card, "aria-describedby") ?? "").split(" ");
+    assert.equal(ids.length, 1);
+    const description = new RegExp(`id="${ids[0]}" hidden="">([^<]*)<`).exec(card)?.[1];
+    assert.equal(description, "Obniżka 25%");
+    assert.doesNotMatch(description ?? "", /30 dni|najniższ/i);
+  });
+
+  it("wraps a discounted price line with a column gap, so the struck price never keeps an indent", () => {
+    const card = cardOf(
+      render([product(1, { compareAtPrice: 10000, priceFrom: true, variantCount: 3 })]),
+      "slug-1",
+    );
+    assert.match(card, /slot="price" class="[^"]*\bflex flex-wrap items-baseline gap-x-2\b[^"]*"/);
+    assert.match(card, /slot="comparePrice" class="text-sm font-normal"/);
+    assert.doesNotMatch(card, /\bml-2\b|inline-block/);
+  });
+
   it("renders a stack with data attributes and describes the link with the badge ids", () => {
     const card = cardOf(
       render([product(1, { compareAtPrice: 10000, badges: [sale, isNew] })]),
@@ -195,7 +234,7 @@ describe("ProductList badges", () => {
     assert.match(card, /data-bitsnap-products-slot="badges"[^>]*aria-hidden="true"/);
     assert.match(card, /data-key="sale" data-tone="sale" data-kind="auto">-25%</);
     assert.match(card, /data-key="new" data-tone="new" data-kind="auto">Nowość</);
-    assert.match(card, /hidden="">Obniżka 25% względem najniższej ceny z 30 dni</);
+    assert.match(card, /hidden="">Obniżka 25%</);
 
     const describedBy = attr(card, "aria-describedby");
     assert.ok(describedBy);

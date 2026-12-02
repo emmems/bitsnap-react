@@ -34,7 +34,11 @@ export type ProductListTexts = {
   model3dLabel: string;
   /** Price of products whose variants differ in price. `{price}` is the lowest one. */
   priceFrom: string;
-  /** Screen reader label of the struck-through regular price. */
+  /**
+   * Screen reader label of the struck-through regular price. Since 1.39.0
+   * the built-in card reads `lowestPriceCaption` before the struck price
+   * instead; this text stays for `renderItem`.
+   */
   originalPrice: string;
   /**
    * Caption under the price of a discounted card: the struck price is the
@@ -43,7 +47,8 @@ export type ProductListTexts = {
   lowestPriceCaption: string;
   /**
    * Screen reader text of the `sale` badge ("-25%"); `{percent}` is the
-   * whole percent. Since 1.39.0.
+   * whole percent. Only the percent: the price line already reads what it is
+   * measured against (`lowestPriceCaption`). Since 1.39.0.
    */
   saleBadgeDescription: string;
   /** Shown instead of the price of products priced by a quote (3D prints, services). */
@@ -119,8 +124,7 @@ export const PRODUCT_LIST_TEXT_TABLES: LocaleTables<ProductListTextKey> = {
     priceFrom: "from {price}",
     originalPrice: "Original price",
     lowestPriceCaption: "Lowest price in the 30 days before the discount",
-    saleBadgeDescription:
-      "{percent}% off the lowest price in the 30 days before the discount",
+    saleBadgeDescription: "{percent}% off",
     quote: "Get a quote",
     ratingLabel: "Rated {average} out of 5, {reviews}",
     reviewsOne: "{count} review",
@@ -162,7 +166,7 @@ export const PRODUCT_LIST_TEXT_TABLES: LocaleTables<ProductListTextKey> = {
     priceFrom: "od {price}",
     originalPrice: "Cena przed obniżką",
     lowestPriceCaption: "Najniższa cena z 30 dni przed obniżką",
-    saleBadgeDescription: "Obniżka {percent}% względem najniższej ceny z 30 dni",
+    saleBadgeDescription: "Obniżka {percent}%",
     quote: "Wyceń",
     ratingLabel: "Ocena {average} na 5, {reviews}",
     reviewsOne: "{count} opinia",

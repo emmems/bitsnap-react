@@ -54,9 +54,11 @@ export type ProductListAppearanceTokens = {
   /**
    * Product badges (`badges`, since 1.39.0), background and text per tone.
    * `neutral` falls back to `badgeBackground` / `badgeForeground`. The other
-   * tones default to `PRODUCT_LIST_BADGE_TONE_PRESETS`, which the stylesheet
-   * carries per theme (like `ratingStar`), so the list root keeps its
-   * variables.
+   * tones have light and dark defaults in the stylesheet (like `ratingStar`),
+   * so the list root keeps its variables. Light: info `#e0f2fe` / `#075985`,
+   * new `#dcfce7` / `#166534`, sale `#b91c1c` / `#ffffff`, warning `#fef3c7` /
+   * `#92400e`. Dark: info `#0c4a6e` / `#e0f2fe`, new `#14532d` / `#dcfce7`,
+   * sale `#f87171` / `#18181b`, warning `#78350f` / `#fef3c7`.
    */
   badgeNeutralBackground?: string;
   badgeNeutralForeground?: string;
@@ -244,6 +246,10 @@ export const PRODUCT_LIST_THEME_PRESETS: Record<
  * the fallbacks of its variables per theme, so the root style of 1.38.0 stays.
  * Every pair reaches WCAG AA (4.5:1) at `text-xs`. `neutral` is
  * `badgeBackground` / `badgeForeground` of the theme preset.
+ *
+ * Internal, like `PRODUCT_LIST_THEME_PRESETS`: not exported from the package
+ * entry. It is the source the contrast test checks; the README lists the
+ * values for sellers.
  */
 export const PRODUCT_LIST_BADGE_TONE_PRESETS: Record<
   ProductListTheme,

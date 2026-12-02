@@ -270,8 +270,8 @@
 
     /* Product badges (since 1.39.0): a stack over the image, one colour pair
        per tone. Neutral follows the 1.38 badge tokens; the other fallbacks
-       are PRODUCT_LIST_BADGE_TONE_PRESETS. A soft shadow lifts the chips off
-       light photos. */
+       match PRODUCT_LIST_BADGE_TONE_PRESETS in appearance.ts (internal). A
+       soft shadow lifts the chips off light photos. */
     [data-bitsnap-products] [data-bitsnap-products-slot="badges"] > * {
         box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
     }

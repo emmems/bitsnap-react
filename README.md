@@ -93,16 +93,28 @@ defaults, overridable through `texts`).
 - New tone tokens `badge{Neutral,Info,New,Sale,Warning}{Background,Foreground}`
   (`--bitsnap-products-badge-<tone>-background|foreground`). `neutral` falls
   back to `badgeBackground` / `badgeForeground`; the other tones have light
-  and dark defaults (`PRODUCT_LIST_BADGE_TONE_PRESETS` values, kept in the
-  stylesheet so the list root's inline variables do not change). Every pair
-  reaches WCAG AA 4.5:1.
+  and dark defaults, kept in the stylesheet so the list root's inline
+  variables do not change. Every pair reaches WCAG AA 4.5:1.
+
+  | Tone      | Light (background / text) | Dark (background / text) |
+  | --------- | ------------------------- | ------------------------ |
+  | `info`    | `#e0f2fe` / `#075985`     | `#0c4a6e` / `#e0f2fe`    |
+  | `new`     | `#dcfce7` / `#166534`     | `#14532d` / `#dcfce7`    |
+  | `sale`    | `#b91c1c` / `#ffffff`     | `#f87171` / `#18181b`    |
+  | `warning` | `#fef3c7` / `#92400e`     | `#78350f` / `#fef3c7`    |
+
 - **Markup change on discounted cards:** every card with `compareAtPrice`
   (with or without badges) now shows the caption "Najniższa cena z 30 dni
   przed obniżką" / "Lowest price in the 30 days before the discount" under
   the price (slot `lowestPriceCaption`, text `lowestPriceCaption`). The struck
   price is that 30-day lowest price. Check your `elements` / CSS overrides of
-  discounted cards. The struck price (`comparePrice`) is now `inline-block`,
-  so on narrow cards it wraps under the price instead of overflowing. Cards
+  discounted cards. The price line (`price`) of a discounted card is now
+  `flex flex-wrap items-baseline gap-x-2` and the struck price
+  (`comparePrice`) lost `ml-2`, so on narrow cards the struck price wraps
+  under the price, flush left, instead of overflowing. Screen readers hear
+  the caption once, before the struck price ("Najniższa cena z 30 dni przed
+  obniżką: 100 zł"); the visible caption is `aria-hidden`, and the default
+  card no longer reads `originalPrice` (it stays for `renderItem`). Cards
   without a discount are byte-identical to 1.38.0.
 - **Omnibus rule:** the `sale` badge ("-25%") is measured against the
   lowest price of the 30 days before the discount, so draw it only next to
@@ -112,8 +124,10 @@ defaults, overridable through `texts`).
   (`product.badges` is the raw list). Custom frontends must follow the same
   rule (Directive 2019/2161 art. 6a).
 - Accessibility: the stack is `aria-hidden`; the card link names it with
-  `aria-describedby` (each badge has an id; `sale` reads "Obniżka 25%
-  względem najniższej ceny z 30 dni", text `saleBadgeDescription`).
+  `aria-describedby` (each badge has an id; `sale` reads "Obniżka 25%",
+  text `saleBadgeDescription`). Each fact is announced once: the price line
+  reads "Najniższa cena z 30 dni przed obniżką: 100 zł", the description only
+  the percent.
 
 ## 1.38.0
 
