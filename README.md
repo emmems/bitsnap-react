@@ -1546,7 +1546,7 @@ Both controls are opt-in and off by default: omitting `showCategoryFilter`,
   in `<div class="bitsnap-products__intro" data-bitsnap-products-slot="categoryIntro">`.
   Allowed: `p`, `br`, `h2`-`h4`, `strong`/`b`, `em`/`i`, `u`, `s`, `ul`/`ol`/`li`,
   `blockquote`, and `a` with an https or mailto `href` (forced
-  `rel="noopener noreferrer" target="_blank"`); every other tag is unwrapped
+  `rel="noopener noreferrer"`, plus `target="_blank"` on https links); every other tag is unwrapped
   or dropped, every other attribute removed. Server rendering: the
   description needs a DOM to be sanitised, so it appears only after the
   component mounts (one layout shift). `showCategoryDescription={false}`

@@ -123,7 +123,9 @@ function copyChildren(
       if (href != null) {
         clean.setAttribute("href", href);
         clean.setAttribute("rel", "noopener noreferrer");
-        clean.setAttribute("target", "_blank");
+        if (href.startsWith("https:")) {
+          clean.setAttribute("target", "_blank");
+        }
       }
     }
     copyChildren(child, clean, doc, depth + 1);
@@ -149,13 +151,18 @@ export function sanitizeCategoryHtml(
   if (implementation?.createHTMLDocument == null) {
     return "";
   }
-  const inert = implementation.createHTMLDocument("");
-  inert.body.innerHTML = html;
+  try {
+    const inert = implementation.createHTMLDocument("");
+    // Throws under a Trusted Types CSP; then the intro is skipped, not the list.
+    inert.body.innerHTML = html;
 
-  const output = inert.createElement("div");
-  copyChildren(inert.body, output, inert, 0);
-  if ((output.textContent ?? "").trim() === "") {
+    const output = inert.createElement("div");
+    copyChildren(inert.body, output, inert, 0);
+    if ((output.textContent ?? "").trim() === "") {
+      return "";
+    }
+    return output.innerHTML;
+  } catch {
     return "";
   }
-  return output.innerHTML;
 }

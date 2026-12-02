@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { CSSProperties, FocusEvent, ReactNode, SVGProps } from "react";
 import { cn } from "@/src/lib/utils";
@@ -538,16 +539,29 @@ function CategoryChipIcon({ src }: { src: string }) {
       decoding="async"
       referrerPolicy="no-referrer"
       draggable={false}
+      ref={(img) => {
+        // An error fired before hydration has no listener yet.
+        if (img?.complete && img.naturalWidth === 0) {
+          setFailedSrc(src);
+        }
+      }}
       onError={() => setFailedSrc(src)}
     />
   );
 }
 
-/** `true` after the first client render; `false` on the server and during hydration. */
+const noopSubscribe = () => () => {};
+
+/**
+ * `false` on the server and during hydration, `true` on every later client
+ * render, including a fresh mount after a category switch (no blank frame).
+ */
 function useMounted(): boolean {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return mounted;
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
 }
 
 /**

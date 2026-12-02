@@ -165,14 +165,14 @@ describe("sanitizeCategoryHtml", () => {
     assert.doesNotMatch(out, /script|onclick|onerror|style|img|iframe|alert/i);
   });
 
-  it("keeps https and mailto links with forced rel and target, drops other hrefs", () => {
+  it("keeps https and mailto links with forced rel (target only for https), drops other hrefs", () => {
     assert.equal(
       sanitize('<a href="https://bitsnap.pl/x" target="_self" rel="opener" onclick="x()">ok</a>'),
       '<a href="https://bitsnap.pl/x" rel="noopener noreferrer" target="_blank">ok</a>',
     );
     assert.equal(
       sanitize('<a href="mailto:hi@example.test">mail</a>'),
-      '<a href="mailto:hi@example.test" rel="noopener noreferrer" target="_blank">mail</a>',
+      '<a href="mailto:hi@example.test" rel="noopener noreferrer">mail</a>',
     );
     for (const href of [
       "javascript:alert(1)",
@@ -190,6 +190,24 @@ describe("sanitizeCategoryHtml", () => {
     assert.equal(sanitizeCategoryHtml("<p>x</p>", null), "");
     assert.equal(sanitize(""), "");
     assert.equal(sanitize("<p> </p><img src=x>"), "");
+  });
+
+  it("returns an empty string when parsing throws (Trusted Types CSP)", () => {
+    const real = page.win.document;
+    const blocked = {
+      implementation: {
+        createHTMLDocument: () => {
+          const inert = real.implementation.createHTMLDocument("");
+          Object.defineProperty(inert.body, "innerHTML", {
+            set() {
+              throw new TypeError("This document requires 'TrustedHTML' assignment.");
+            },
+          });
+          return inert;
+        },
+      },
+    } as unknown as Document;
+    assert.equal(sanitizeCategoryHtml("<p>x</p>", blocked), "");
   });
 });
 
