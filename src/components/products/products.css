@@ -232,6 +232,7 @@
 
     [data-bitsnap-products] [data-bitsnap-products-slot="description"],
     [data-bitsnap-products] [data-bitsnap-products-slot="comparePrice"],
+    [data-bitsnap-products] [data-bitsnap-products-slot="lowestPriceCaption"],
     [data-bitsnap-products] [data-bitsnap-products-slot="pageIndicator"],
     [data-bitsnap-products] [data-bitsnap-products-slot="emptyState"] {
         color: var(--bitsnap-products-muted-foreground, #71717a);
@@ -265,6 +266,62 @@
         background-color: var(--bitsnap-products-badge-background, #f4f4f5);
         color: var(--bitsnap-products-badge-foreground, #3f3f46);
         border-radius: var(--bitsnap-products-radius, 8px);
+    }
+
+    /* Product badges (since 1.39.0): a stack over the image, one colour pair
+       per tone. Neutral follows the 1.38 badge tokens; the other fallbacks
+       are PRODUCT_LIST_BADGE_TONE_PRESETS. A soft shadow lifts the chips off
+       light photos. */
+    [data-bitsnap-products] [data-bitsnap-products-slot="badges"] > * {
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+    }
+
+    [data-bitsnap-products] [data-bitsnap-products-slot="badgeItem"] {
+        background-color: var(--bitsnap-products-badge-neutral-background, var(--bitsnap-products-badge-background, #f4f4f5));
+        color: var(--bitsnap-products-badge-neutral-foreground, var(--bitsnap-products-badge-foreground, #3f3f46));
+        border-radius: var(--bitsnap-products-radius, 8px);
+        font-variant-numeric: tabular-nums;
+    }
+
+    [data-bitsnap-products] [data-bitsnap-products-slot="badgeItem"][data-tone="info"] {
+        background-color: var(--bitsnap-products-badge-info-background, #e0f2fe);
+        color: var(--bitsnap-products-badge-info-foreground, #075985);
+    }
+
+    [data-bitsnap-products] [data-bitsnap-products-slot="badgeItem"][data-tone="new"] {
+        background-color: var(--bitsnap-products-badge-new-background, #dcfce7);
+        color: var(--bitsnap-products-badge-new-foreground, #166534);
+    }
+
+    [data-bitsnap-products] [data-bitsnap-products-slot="badgeItem"][data-tone="sale"] {
+        background-color: var(--bitsnap-products-badge-sale-background, #b91c1c);
+        color: var(--bitsnap-products-badge-sale-foreground, #ffffff);
+        font-weight: 600;
+    }
+
+    [data-bitsnap-products] [data-bitsnap-products-slot="badgeItem"][data-tone="warning"] {
+        background-color: var(--bitsnap-products-badge-warning-background, #fef3c7);
+        color: var(--bitsnap-products-badge-warning-foreground, #92400e);
+    }
+
+    [data-bitsnap-products].dark [data-bitsnap-products-slot="badgeItem"][data-tone="info"] {
+        background-color: var(--bitsnap-products-badge-info-background, #0c4a6e);
+        color: var(--bitsnap-products-badge-info-foreground, #e0f2fe);
+    }
+
+    [data-bitsnap-products].dark [data-bitsnap-products-slot="badgeItem"][data-tone="new"] {
+        background-color: var(--bitsnap-products-badge-new-background, #14532d);
+        color: var(--bitsnap-products-badge-new-foreground, #dcfce7);
+    }
+
+    [data-bitsnap-products].dark [data-bitsnap-products-slot="badgeItem"][data-tone="sale"] {
+        background-color: var(--bitsnap-products-badge-sale-background, #f87171);
+        color: var(--bitsnap-products-badge-sale-foreground, #18181b);
+    }
+
+    [data-bitsnap-products].dark [data-bitsnap-products-slot="badgeItem"][data-tone="warning"] {
+        background-color: var(--bitsnap-products-badge-warning-background, #78350f);
+        color: var(--bitsnap-products-badge-warning-foreground, #fef3c7);
     }
 
     /* "3D" badge: dark pill readable over any product photo. */

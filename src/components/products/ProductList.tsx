@@ -21,6 +21,7 @@ import {
 } from "@/src/analytics/instrument";
 import { DEFAULT_LOCALE } from "../checkout/locale";
 import { addProductToCart, trackProductAdded } from "./add-to-cart";
+import { cardBadges, discountPercent, type PublicListBadge } from "./badges";
 import {
   getProductListSlotAppearance,
   resolveProductListAppearance,
@@ -61,8 +62,18 @@ export type ProductListItemContext = {
    * `quote` text ("Wyceń") instead.
    */
   price: string;
-  /** Formatted regular price when the product is discounted. */
+  /**
+   * Formatted lowest price of the 30 days before the discount when the
+   * product is discounted. Show it, struck, next to `price` with the
+   * `lowestPriceCaption` text.
+   */
   compareAtPrice: string | null;
+  /**
+   * Badges the built-in card would draw (since 1.39.0): `product.badges`
+   * sanitised, without `sale` when `compareAtPrice` is `null`. Draw `sale`
+   * only next to `compareAtPrice`.
+   */
+  badges: PublicListBadge[];
   /**
    * `true` when the card shows the `quote` text instead of a price. Such
    * products (`quoteOnly`) are never added to the cart: `addToCart` rejects.
@@ -301,11 +312,26 @@ function ProductCard({
   );
   const ratingStar = useSlot("ratingStar", "shrink-0");
   const ratingCount = useSlot("ratingCount");
-  const comparePrice = useSlot("comparePrice", "ml-2 text-sm font-normal");
+  const comparePrice = useSlot("comparePrice", "ml-2 inline-block text-sm font-normal");
+  const lowestPriceCaption = useSlot(
+    "lowestPriceCaption",
+    "pt-0.5 text-xs leading-snug",
+  );
   const badge = useSlot(
     "badge",
     "absolute left-3 top-3 px-2 py-0.5 text-xs font-medium",
   );
+  const badgeStack = useSlot(
+    "badges",
+    cn(
+      "pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-1",
+      product.has3d === true ? "right-16" : "right-3",
+    ),
+  );
+  const stackedBadgeClass = "max-w-full truncate px-2 py-0.5 text-xs font-medium";
+  const stackedStatus = useSlot("badge", stackedBadgeClass);
+  const badgeItem = useSlot("badgeItem", stackedBadgeClass);
+  const badgeIdBase = useId();
   const model3dBadge = useSlot(
     "model3dBadge",
     "absolute right-3 top-3 inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold",
@@ -318,6 +344,7 @@ function ProductCard({
     cardPrice.kind === "quote" ? texts.quote : cardPrice.price;
   const formattedCompare =
     cardPrice.kind === "price" ? cardPrice.compareAtPrice : null;
+  const badges = cardBadges(product, formattedCompare != null);
   // A quoted product is bought through its page, whatever `addToCart` says.
   const canAddToCart = product.addToCart && product.quoteOnly !== true;
 
@@ -332,6 +359,7 @@ function ProductCard({
           href,
           price: formattedPrice,
           compareAtPrice: formattedCompare,
+          badges,
           quote: cardPrice.kind === "quote",
           texts,
           locale,
@@ -349,9 +377,43 @@ function ProductCard({
       ? texts.subscription
       : null;
 
+  // With badges the status chip joins the stack, unless a badge already says
+  // why the product cannot be bought. The stack is hidden from assistive
+  // technology: the card link reads it through `aria-describedby`, so "-25%"
+  // is never announced alone after the link.
+  const statusInStack =
+    badgeText != null &&
+    !(
+      !product.available &&
+      badges.some((b) => b.key === "sold_out" || b.key === "coming_soon")
+    );
+  const statusId = `${badgeIdBase}s`;
+  const badgeId = (index: number) => `${badgeIdBase}b${index}`;
+  const saleDescriptionId = (index: number) => `${badgeIdBase}d${index}`;
+  const salePercent =
+    product.compareAtPrice != null
+      ? discountPercent(product.price, product.compareAtPrice)
+      : 0;
+  const isDescribedSale = (badge: PublicListBadge) =>
+    badge.key === "sale" && salePercent >= 1;
+  const describedBy =
+    badges.length > 0
+      ? [
+          ...(statusInStack ? [statusId] : []),
+          ...badges.map((badge, index) =>
+            isDescribedSale(badge) ? saleDescriptionId(index) : badgeId(index),
+          ),
+        ].join(" ")
+      : undefined;
+
   return (
     <li ref={element} {...card} data-unavailable={product.available ? undefined : ""}>
-      <a {...cardLink} href={href} onClick={trackClick}>
+      <a
+        {...cardLink}
+        href={href}
+        onClick={trackClick}
+        aria-describedby={describedBy}
+      >
         {imageSource != null ? (
           <div {...imageFrame}>
             <img
@@ -394,9 +456,43 @@ function ProductCard({
               </>
             ) : null}
           </p>
+          {formattedCompare != null ? (
+            <p {...lowestPriceCaption}>{texts.lowestPriceCaption}</p>
+          ) : null}
         </div>
       </a>
-      {badgeText != null ? (
+      {badges.length > 0 ? (
+        <div {...badgeStack} aria-hidden="true">
+          {statusInStack ? (
+            <span
+              {...stackedStatus}
+              id={statusId}
+              data-kind={product.available ? "subscription" : "unavailable"}
+            >
+              {badgeText}
+            </span>
+          ) : null}
+          {badges.map((badge, index) => (
+            <span
+              key={`${badge.key}-${index}`}
+              {...badgeItem}
+              id={badgeId(index)}
+              data-key={badge.key}
+              data-tone={badge.tone}
+              data-kind={badge.kind}
+            >
+              {badge.label}
+              {isDescribedSale(badge) ? (
+                <span id={saleDescriptionId(index)} hidden>
+                  {fillProductListText(texts.saleBadgeDescription, {
+                    percent: salePercent,
+                  })}
+                </span>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ) : badgeText != null ? (
         <span
           {...badge}
           data-kind={product.available ? "subscription" : "unavailable"}

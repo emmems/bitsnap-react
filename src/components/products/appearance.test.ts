@@ -30,13 +30,15 @@ describe("resolveProductListAppearance", () => {
         string
       >;
       for (const token of Object.keys(PRODUCT_LIST_TOKEN_VARIABLES)) {
-        // ratingStar and categoryIconSize are left out of the presets so the
-        // root style stays as it was (the stylesheet has the defaults).
+        // ratingStar, categoryIconSize and the badge tones are left out of
+        // the presets so the root style stays as it was (the stylesheet has
+        // the defaults; badge tones: PRODUCT_LIST_BADGE_TONE_PRESETS).
         if (
           token === "fontFamily" ||
           token === "fontSize" ||
           token === "ratingStar" ||
-          token === "categoryIconSize"
+          token === "categoryIconSize" ||
+          /^badge(Neutral|Info|New|Sale|Warning)/.test(token)
         ) {
           continue;
         }

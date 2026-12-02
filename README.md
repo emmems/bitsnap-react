@@ -75,6 +75,46 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.39.0
+
+- **`ProductList`: product badges.** `PublicListProduct` (and
+  `BitsnapModels.PublicListProductSchema`) gains optional `badges`
+  (`PublicListBadge[]`: `{ key, label, tone, kind }`, `label` already
+  localised by the server, highest priority first, at most 2 per card). Older
+  servers omit it. Unknown keys and kinds from a newer server pass through; an
+  unknown `tone` becomes `neutral`; entries without a key or label are dropped.
+- Cards with badges draw a stack over the top-left corner of the image (slot
+  `badges`, items slot `badgeItem` with `data-key`, `data-tone`, `data-kind`).
+  The "Niedostępny" / "Subskrypcja" chip joins the stack, and is left out when
+  a `sold_out` or `coming_soon` badge already says why the product cannot be
+  bought. The 3D chip stays top-right. **Cards without badges keep the 1.38.0
+  markup**, including the `badge` slot classes, so `elements.badge` overrides
+  keep working.
+- New tone tokens `badge{Neutral,Info,New,Sale,Warning}{Background,Foreground}`
+  (`--bitsnap-products-badge-<tone>-background|foreground`). `neutral` falls
+  back to `badgeBackground` / `badgeForeground`; the other tones have light
+  and dark defaults (`PRODUCT_LIST_BADGE_TONE_PRESETS` values, kept in the
+  stylesheet so the list root's inline variables do not change). Every pair
+  reaches WCAG AA 4.5:1.
+- **Markup change on discounted cards:** every card with `compareAtPrice`
+  (with or without badges) now shows the caption "Najniższa cena z 30 dni
+  przed obniżką" / "Lowest price in the 30 days before the discount" under
+  the price (slot `lowestPriceCaption`, text `lowestPriceCaption`). The struck
+  price is that 30-day lowest price. Check your `elements` / CSS overrides of
+  discounted cards. The struck price (`comparePrice`) is now `inline-block`,
+  so on narrow cards it wraps under the price instead of overflowing. Cards
+  without a discount are byte-identical to 1.38.0.
+- **Omnibus rule:** the `sale` badge ("-25%") is measured against the
+  lowest price of the 30 days before the discount, so draw it only next to
+  `compareAtPrice`. The list never draws `sale` on a card that does not show
+  `compareAtPrice` (quote-only products, a payload without it), and
+  `renderItem` gets `context.badges` with that rule already applied
+  (`product.badges` is the raw list). Custom frontends must follow the same
+  rule (Directive 2019/2161 art. 6a).
+- Accessibility: the stack is `aria-hidden`; the card link names it with
+  `aria-describedby` (each badge has an id; `sale` reads "Obniżka 25%
+  względem najniższej ceny z 30 dni", text `saleBadgeDescription`).
+
 ## 1.38.0
 
 - **`ProductList` & `useCategories`: category icons and rich-text intros.**
@@ -1503,6 +1543,21 @@ set it with the `ratingStar` token; slots `rating`, `ratingStar`,
 `ratingCount`. Without `showRating` nothing changes: no `rating` parameter and
 the same markup as 1.24.0, even when the data carries `rating`.
 
+### Badges (since 1.39.0)
+
+The server resolves badges per product ("-25%", "Wyprzedane", "Wkrótce",
+"Ostatnie sztuki", "Nowość") and sends them as `badges` on the list item; the
+card draws them over the image, coloured by `tone`. Nothing to turn on. The
+seller sets the rules in the Bitsnap dashboard.
+
+- Tones: `neutral`, `info`, `new`, `sale`, `warning`, each a background and a
+  text token (`badgeSaleBackground`, `badgeSaleForeground`, ...). Target one
+  badge from CSS with `[data-bitsnap-products-slot="badgeItem"][data-key="new"]`.
+- Discounted cards show the struck 30-day lowest price with the caption
+  `lowestPriceCaption` under the price. `sale` is never drawn without it.
+- In `renderItem`, draw `context.badges` (sale already filtered) rather than
+  `product.badges`, and keep `sale` next to `context.compareAtPrice`.
+
 ### Categories and sorting (since 1.37.0)
 
 ```tsx
@@ -1582,11 +1637,16 @@ fetches the first page. The component never reads `window` while rendering.
 Tokens: `fontFamily`, `fontSize`, `background`, `surface`, `foreground`,
 `mutedForeground`, `border`, `buttonBackground`, `buttonForeground`,
 `buttonHoverBackground`, `hoverSurface`, `focusRing`, `error`, `badgeBackground`,
-`badgeForeground`, `radius`, `ratingStar`, `categoryIconSize`. Slots (`PRODUCT_LIST_SLOT_NAMES`, also exposed as
+`badgeForeground`, `badgeNeutralBackground`, `badgeNeutralForeground`,
+`badgeInfoBackground`, `badgeInfoForeground`, `badgeNewBackground`,
+`badgeNewForeground`, `badgeSaleBackground`, `badgeSaleForeground`,
+`badgeWarningBackground`, `badgeWarningForeground`, `radius`, `ratingStar`,
+`categoryIconSize`. Slots (`PRODUCT_LIST_SLOT_NAMES`, also exposed as
 `data-bitsnap-products-slot`): `root`, `toolbar`, `categories`, `categoryChip`,
 `categoryIcon`, `categoryIntro`, `sort`, `sortLabel`, `sortSelect`, `grid`, `card`, `cardLink`, `image`,
 `imagePlaceholder`, `body`, `name`, `description`, `price`, `comparePrice`,
-`rating`, `ratingStar`, `ratingCount`, `badge`, `model3dBadge`, `actions`, `addToCartButton`, `selectButton`, `message`, `pagination`,
+`lowestPriceCaption`, `rating`, `ratingStar`, `ratingCount`, `badge`, `badges`,
+`badgeItem`, `model3dBadge`, `actions`, `addToCartButton`, `selectButton`, `message`, `pagination`,
 `paginationButton`, `pageIndicator`, `emptyState`, `error`, `retryButton`,
 `skeleton`. All rules are scoped to `[data-bitsnap-products]`.
 

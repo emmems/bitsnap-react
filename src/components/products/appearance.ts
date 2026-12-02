@@ -51,6 +51,27 @@ export type ProductListAppearanceTokens = {
   badgeBackground?: string;
   /** Badge text. */
   badgeForeground?: string;
+  /**
+   * Product badges (`badges`, since 1.39.0), background and text per tone.
+   * `neutral` falls back to `badgeBackground` / `badgeForeground`. The other
+   * tones default to `PRODUCT_LIST_BADGE_TONE_PRESETS`, which the stylesheet
+   * carries per theme (like `ratingStar`), so the list root keeps its
+   * variables.
+   */
+  badgeNeutralBackground?: string;
+  badgeNeutralForeground?: string;
+  /** "Wkrótce" (coming soon). */
+  badgeInfoBackground?: string;
+  badgeInfoForeground?: string;
+  /** "Nowość" (new). */
+  badgeNewBackground?: string;
+  badgeNewForeground?: string;
+  /** "-25%" (discount against the 30-day lowest price). */
+  badgeSaleBackground?: string;
+  badgeSaleForeground?: string;
+  /** "Ostatnie sztuki" (last pieces). */
+  badgeWarningBackground?: string;
+  badgeWarningForeground?: string;
   /** Corner radius of cards, images and buttons. */
   radius?: string;
   /**
@@ -89,10 +110,13 @@ export const PRODUCT_LIST_SLOT_NAMES = [
   "description",
   "price",
   "comparePrice",
+  "lowestPriceCaption",
   "rating",
   "ratingStar",
   "ratingCount",
   "badge",
+  "badges",
+  "badgeItem",
   "model3dBadge",
   "actions",
   "addToCartButton",
@@ -152,6 +176,16 @@ export const PRODUCT_LIST_TOKEN_VARIABLES = {
   error: "--bitsnap-products-error",
   badgeBackground: "--bitsnap-products-badge-background",
   badgeForeground: "--bitsnap-products-badge-foreground",
+  badgeNeutralBackground: "--bitsnap-products-badge-neutral-background",
+  badgeNeutralForeground: "--bitsnap-products-badge-neutral-foreground",
+  badgeInfoBackground: "--bitsnap-products-badge-info-background",
+  badgeInfoForeground: "--bitsnap-products-badge-info-foreground",
+  badgeNewBackground: "--bitsnap-products-badge-new-background",
+  badgeNewForeground: "--bitsnap-products-badge-new-foreground",
+  badgeSaleBackground: "--bitsnap-products-badge-sale-background",
+  badgeSaleForeground: "--bitsnap-products-badge-sale-foreground",
+  badgeWarningBackground: "--bitsnap-products-badge-warning-background",
+  badgeWarningForeground: "--bitsnap-products-badge-warning-foreground",
   radius: "--bitsnap-products-radius",
   ratingStar: "--bitsnap-products-rating-star",
   categoryIconSize: "--bitsnap-products-category-icon-size",
@@ -201,6 +235,51 @@ export const PRODUCT_LIST_THEME_PRESETS: Record<
     badgeForeground: "#e4e4e7",
     radius: "8px",
     gridMinWidth: "9rem",
+  },
+};
+
+/**
+ * Light and dark defaults of the badge tone tokens (since 1.39.0). They are
+ * not in `PRODUCT_LIST_THEME_PRESETS`: `products.css` has the same values as
+ * the fallbacks of its variables per theme, so the root style of 1.38.0 stays.
+ * Every pair reaches WCAG AA (4.5:1) at `text-xs`. `neutral` is
+ * `badgeBackground` / `badgeForeground` of the theme preset.
+ */
+export const PRODUCT_LIST_BADGE_TONE_PRESETS: Record<
+  ProductListTheme,
+  Required<
+    Pick<
+      ProductListAppearanceTokens,
+      | "badgeInfoBackground"
+      | "badgeInfoForeground"
+      | "badgeNewBackground"
+      | "badgeNewForeground"
+      | "badgeSaleBackground"
+      | "badgeSaleForeground"
+      | "badgeWarningBackground"
+      | "badgeWarningForeground"
+    >
+  >
+> = {
+  light: {
+    badgeInfoBackground: "#e0f2fe",
+    badgeInfoForeground: "#075985",
+    badgeNewBackground: "#dcfce7",
+    badgeNewForeground: "#166534",
+    badgeSaleBackground: "#b91c1c",
+    badgeSaleForeground: "#ffffff",
+    badgeWarningBackground: "#fef3c7",
+    badgeWarningForeground: "#92400e",
+  },
+  dark: {
+    badgeInfoBackground: "#0c4a6e",
+    badgeInfoForeground: "#e0f2fe",
+    badgeNewBackground: "#14532d",
+    badgeNewForeground: "#dcfce7",
+    badgeSaleBackground: "#f87171",
+    badgeSaleForeground: "#18181b",
+    badgeWarningBackground: "#78350f",
+    badgeWarningForeground: "#fef3c7",
   },
 };
 

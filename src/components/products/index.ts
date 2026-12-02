@@ -19,6 +19,7 @@ export {
   type PublicListProduct,
 } from "./fetch";
 export { formatProductPrice } from "./format";
+export type { ProductBadgeKey, ProductBadgeTone, PublicListBadge } from "./badges";
 export {
   PRODUCT_LIST_SLOT_NAMES,
   type ProductListAppearance,

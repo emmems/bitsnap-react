@@ -219,6 +219,14 @@ Rules:
   DOMPurify to the catalog) and only after mount, so never in server HTML.
   The intro follows the category of the products on screen, not the chip
   just clicked. Tests: `category-media.test.tsx`.
+- Badges (since 1.39.0): optional `badges` (`{ key, label, tone, kind }`,
+  server-localised, unknown tone → `neutral`) render as a top-left stack
+  (`badges`/`badgeItem` slots, `badges.ts`) only when present; without them
+  the status chip keeps its 1.38 DOM. `sale` is never drawn without the
+  struck `compareAtPrice`, and every discounted card shows the
+  `lowestPriceCaption` (Omnibus). Tone defaults live in
+  `PRODUCT_LIST_BADGE_TONE_PRESETS` and as per-theme CSS fallbacks, not in the
+  theme presets. Tests: `badges.test.tsx` (incl. WCAG contrast).
 - Prices are minor units (grosze, cents).
 - Pass `initialData` (`{ items, totalCount }`, the first page) to render the
   products in the server HTML. Without it the server renders a skeleton and the

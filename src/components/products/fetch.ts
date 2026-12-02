@@ -1,6 +1,7 @@
 import { withClientParam } from "@/src/lib/client-header";
 import type { BitsnapModels } from "@/src/models";
 import { DEFAULT_HOST } from "../checkout/constants";
+import { sanitizeBadges } from "./badges";
 
 export type PublicListProduct = BitsnapModels.PublicListProduct;
 export type ProductListData = BitsnapModels.ProductListResponse;
@@ -228,18 +229,26 @@ export function sanitizeCategoryRefs(
 }
 
 function sanitizeProductItem(item: PublicListProduct): PublicListProduct {
-  if (typeof item !== "object" || item == null || !("categories" in item)) {
+  if (typeof item !== "object" || item == null) {
     return item;
   }
-  const categories = sanitizeCategoryRefs(
-    (item as Record<string, unknown>).categories,
-  );
-  if (categories != null) {
-    return { ...item, categories };
+  const raw = item as Record<string, unknown>;
+  const copy: Record<string, unknown> = { ...raw };
+  for (const [field, sanitize] of [
+    ["categories", sanitizeCategoryRefs],
+    ["badges", sanitizeBadges],
+  ] as const) {
+    if (!(field in raw)) {
+      continue;
+    }
+    const value = sanitize(raw[field]);
+    if (value != null) {
+      copy[field] = value;
+    } else {
+      delete copy[field];
+    }
   }
-  const copy = { ...item };
-  delete (copy as Record<string, unknown>).categories;
-  return copy;
+  return copy as PublicListProduct;
 }
 
 /** The URL when it is an absolute https URL, otherwise `null`. */
@@ -366,10 +375,13 @@ export async function fetchProductList(
     throw new ProductListError("Unexpected product list response");
   }
 
-  const hasCategories = payload.items.some(
-    (item) => typeof item === "object" && item != null && "categories" in item,
+  const needsSanitizing = payload.items.some(
+    (item) =>
+      typeof item === "object" &&
+      item != null &&
+      ("categories" in item || "badges" in item),
   );
-  if (!hasCategories) {
+  if (!needsSanitizing) {
     return payload;
   }
 

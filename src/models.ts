@@ -191,6 +191,65 @@ export namespace BitsnapModels {
     typeof PublicListProductRatingSchema
   >;
 
+  /** Badge tones a storefront maps to its palette. Since 1.39.0. */
+  export const PRODUCT_BADGE_TONES = [
+    "neutral",
+    "info",
+    "new",
+    "sale",
+    "warning",
+  ] as const;
+  export type ProductBadgeTone = (typeof PRODUCT_BADGE_TONES)[number];
+  /** Badge keys the server sends today; newer servers may send others. */
+  export type ProductBadgeKey =
+    | "sale"
+    | "sold_out"
+    | "coming_soon"
+    | "last_pieces"
+    | "new";
+
+  const BadgeEntrySchema = z.object({
+    key: z.string().min(1),
+    label: z.string().trim().min(1),
+    tone: z
+      .unknown()
+      .transform((tone): ProductBadgeTone =>
+        PRODUCT_BADGE_TONES.includes(tone as ProductBadgeTone)
+          ? (tone as ProductBadgeTone)
+          : "neutral",
+      ),
+    kind: z.string().min(1).catch("auto"),
+  });
+
+  /**
+   * A badge resolved by the server ("-25%", "Wyprzedane", "Nowość"): `label`
+   * is already localised. Unknown keys and kinds from a newer server pass
+   * through; an unknown `tone` becomes `"neutral"`. Since 1.39.0.
+   */
+  export type PublicListBadge = {
+    key: ProductBadgeKey | (string & {});
+    label: string;
+    tone: ProductBadgeTone;
+    kind: "auto" | "manual" | (string & {});
+  };
+
+  /**
+   * Badges of a card: invalid entries (no key or label) are dropped one by
+   * one, and an empty or malformed list becomes `undefined`.
+   */
+  export const PublicListBadgesSchema = z
+    .unknown()
+    .transform((value): PublicListBadge[] | undefined => {
+      if (!Array.isArray(value)) {
+        return undefined;
+      }
+      const badges = value.flatMap((entry) => {
+        const parsed = BadgeEntrySchema.safeParse(entry);
+        return parsed.success ? [parsed.data] : [];
+      });
+      return badges.length > 0 ? badges : undefined;
+    });
+
   /**
    * One card of the public product catalog
    * (`GET /api/integrations/{projectID}/public-commerce/product-list`).
@@ -249,6 +308,13 @@ export namespace BitsnapModels {
      * one visible category. Older backends omit it.
      */
     categories: z.array(PublicCategoryRefSchema).optional().catch(undefined),
+    /**
+     * Badges resolved by the server, highest priority first and already
+     * capped per card. Present only when non-empty. A `sale` badge always
+     * comes with `compareAtPrice`; draw it only next to that 30-day lowest
+     * price (Omnibus). Older backends omit it. Since 1.39.0.
+     */
+    badges: PublicListBadgesSchema.optional(),
   });
   export type PublicListProduct = z.infer<typeof PublicListProductSchema>;
 

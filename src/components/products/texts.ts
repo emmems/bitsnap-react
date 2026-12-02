@@ -36,6 +36,16 @@ export type ProductListTexts = {
   priceFrom: string;
   /** Screen reader label of the struck-through regular price. */
   originalPrice: string;
+  /**
+   * Caption under the price of a discounted card: the struck price is the
+   * lowest price of the 30 days before the discount (Omnibus). Since 1.39.0.
+   */
+  lowestPriceCaption: string;
+  /**
+   * Screen reader text of the `sale` badge ("-25%"); `{percent}` is the
+   * whole percent. Since 1.39.0.
+   */
+  saleBadgeDescription: string;
   /** Shown instead of the price of products priced by a quote (3D prints, services). */
   quote: string;
   /**
@@ -108,6 +118,9 @@ export const PRODUCT_LIST_TEXT_TABLES: LocaleTables<ProductListTextKey> = {
     model3dLabel: "3D model",
     priceFrom: "from {price}",
     originalPrice: "Original price",
+    lowestPriceCaption: "Lowest price in the 30 days before the discount",
+    saleBadgeDescription:
+      "{percent}% off the lowest price in the 30 days before the discount",
     quote: "Get a quote",
     ratingLabel: "Rated {average} out of 5, {reviews}",
     reviewsOne: "{count} review",
@@ -148,6 +161,8 @@ export const PRODUCT_LIST_TEXT_TABLES: LocaleTables<ProductListTextKey> = {
     model3dLabel: "Model 3D",
     priceFrom: "od {price}",
     originalPrice: "Cena przed obniżką",
+    lowestPriceCaption: "Najniższa cena z 30 dni przed obniżką",
+    saleBadgeDescription: "Obniżka {percent}% względem najniższej ceny z 30 dni",
     quote: "Wyceń",
     ratingLabel: "Ocena {average} na 5, {reviews}",
     reviewsOne: "{count} opinia",

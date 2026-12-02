@@ -10,6 +10,8 @@ import {
   type PublicCategory,
   type PublicCategoryList,
   type PublicCategoryRef,
+  type PublicListBadge,
+  type ProductBadgeTone,
 } from "bitsnap-react";
 import {
   fetchCategories as fetchCatalogCategories,
@@ -64,6 +66,19 @@ const categoryHtmlType: Equals<
   BitsnapModels.PublicCategory["descriptionHtml"],
   string | null
 > = true;
+const badgesType: Equals<
+  BitsnapModels.PublicListProduct["badges"],
+  PublicListBadge[] | undefined
+> = true;
+const badgesKeyIsOptional: {} extends Pick<BitsnapModels.PublicListProduct, "badges">
+  ? true
+  : false = true;
+const badgeTone: ProductBadgeTone | undefined = model.badges?.[0]?.tone;
+const futureBadge: PublicListBadge = { key: "bestseller", label: "Hit", tone: "neutral", kind: "manual" };
+void badgesType;
+void badgesKeyIsOptional;
+void badgeTone;
+void futureBadge;
 void categoryImageType;
 void categoryHtmlType;
 const listError: ProductListError = new CatalogProductListError(
@@ -120,7 +135,7 @@ export function Catalog(props: Partial<ProductListProps>) {
         onAddToCart={async (product) => {
           void product.id;
         }}
-        renderItem={(product, context) => <a href={context.href}>{product.name}</a>}
+        renderItem={(product, context) => <a href={context.href} data-badges={context.badges.length}>{product.name}</a>}
       />
       <CatalogProductList projectID="project" showRating appearance={{ tokens: { ratingStar: "#d97706" } }} {...props} />
       <CatalogProductList
