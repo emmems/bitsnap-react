@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { HOST } from "../checkout/constants";
 import {
   fetchCategories,
+  sanitizeCategoryList,
   type PublicCategory,
+  type PublicCategoryInit,
   type PublicCategoryList,
 } from "./fetch";
 
@@ -22,7 +24,10 @@ export type UseCategoriesOptions = {
    * and the categories are available on the first render. Later changes of
    * `projectID` or `host` fetch again.
    */
-  initialData?: PublicCategoryList | readonly PublicCategory[];
+  initialData?:
+    | PublicCategoryList
+    | { items: readonly PublicCategoryInit[] }
+    | readonly PublicCategoryInit[];
   /**
    * Set to `false` to skip fetching until categories are needed. Defaults to
    * `true`.
@@ -31,7 +36,12 @@ export type UseCategoriesOptions = {
 };
 
 export type UseCategoriesResult = {
-  /** Visible storefront categories ordered by position. Keeps previous items while reloading. */
+  /**
+   * Visible storefront categories ordered by position. Keeps previous items
+   * while reloading. Each has `imageUrl` (https or `null`) and
+   * `descriptionHtml` (server-sanitised HTML or `null`; sanitise it again
+   * before rendering) since 1.38.0.
+   */
   categories: PublicCategory[];
   /** `true` until the categories are available, also during server rendering when enabled without `initialData`. */
   isLoading: boolean;
@@ -48,14 +58,15 @@ type Snapshot = {
 };
 
 function unwrapInitialCategories(
-  initialData: PublicCategoryList | readonly PublicCategory[] | undefined,
+  initialData: UseCategoriesOptions["initialData"],
 ): PublicCategory[] | undefined {
   if (initialData == null) {
     return undefined;
   }
-  return Array.isArray(initialData)
-    ? [...initialData]
-    : [...(initialData as PublicCategoryList).items];
+  const items = Array.isArray(initialData)
+    ? initialData
+    : (initialData as { items: readonly PublicCategoryInit[] }).items;
+  return sanitizeCategoryList({ items })?.items ?? [];
 }
 
 /**

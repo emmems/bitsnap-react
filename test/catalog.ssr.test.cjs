@@ -239,9 +239,16 @@ test("showCategoryFilter and showSort render on the server from initialCategorie
       productCount: 2,
     },
   ];
+  // Pre-1.38 answers parse; the new fields default to null.
   assert.deepEqual(
     BitsnapModels.PublicCategoryListResponseSchema.parse({ items: categories }),
-    { items: categories },
+    {
+      items: categories.map((category) => ({
+        ...category,
+        imageUrl: null,
+        descriptionHtml: null,
+      })),
+    },
   );
   assert.equal(
     BitsnapModels.PublicCategoryListResponseSchema.parse({
@@ -284,4 +291,51 @@ test("showCategoryFilter and showSort render on the server from initialCategorie
   assert.match(html, /data-bitsnap-products-slot="sortSelect"/);
   assert.match(html, /<option value="price_asc" selected="">/);
   assert.match(html, /Sortuj/);
+});
+
+test("category icons render on the server; the rich-text intro never does", () => {
+  const categories = [
+    {
+      id: "cat_1",
+      slug: "kursy",
+      name: "Kursy",
+      description: null,
+      defaultSort: "manual",
+      productCount: 4,
+      imageUrl: "https://files.bitsnap.pl/cat/kursy.png",
+      descriptionHtml: "<p>Intro <strong>kursów</strong></p>",
+    },
+    {
+      id: "cat_2",
+      slug: "ebooki",
+      name: "E-booki",
+      description: null,
+      defaultSort: "newest",
+      productCount: 2,
+      imageUrl: "http://insecure.example/e.png",
+      descriptionHtml: null,
+    },
+  ];
+  const parsed = BitsnapModels.PublicCategoryListResponseSchema.parse({ items: categories });
+  assert.equal(parsed.items[0].imageUrl, "https://files.bitsnap.pl/cat/kursy.png");
+  assert.equal(parsed.items[1].imageUrl, null);
+
+  const html = withoutFetch(() =>
+    renderToString(
+      React.createElement(ProductList, {
+        projectID: "project-a",
+        showCategoryFilter: true,
+        category: "kursy",
+        initialData: { totalCount: 1, items: [product()] },
+        initialCategories: categories,
+      }),
+    ),
+  );
+  assert.match(
+    html,
+    /<button[^>]*data-category="kursy"[^>]*><img[^>]*data-bitsnap-products-slot="categoryIcon"[^>]*src="https:\/\/files\.bitsnap\.pl\/cat\/kursy\.png"[^>]*alt=""/,
+  );
+  assert.equal(html.match(/data-bitsnap-products-slot="categoryIcon"/g).length, 1);
+  assert.doesNotMatch(html, /insecure\.example/);
+  assert.doesNotMatch(html, /bitsnap-products__intro|kursów/);
 });

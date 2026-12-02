@@ -53,6 +53,18 @@ export namespace BitsnapModels {
   });
   export type Additional = z.infer<typeof AdditionalSchema>;
 
+  function httpsUrlOrNull(value: string | null | undefined): string | null {
+    if (typeof value !== "string" || value.trim() === "") {
+      return null;
+    }
+    try {
+      const url = new URL(value.trim());
+      return url.protocol === "https:" ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+
   export const PublicCategoryRefSchema = z.object({
     id: z.string().min(1),
     slug: z.string().min(1),
@@ -79,6 +91,25 @@ export namespace BitsnapModels {
     description: z.union([z.string(), z.null()]),
     defaultSort: ProductSortKeySchema.catch("newest"),
     productCount: z.number().int().min(0),
+    /**
+     * Category icon (https only; anything else becomes `null`). Older
+     * backends omit it. Since 1.38.0.
+     */
+    imageUrl: z
+      .string()
+      .nullish()
+      .transform((value) => httpsUrlOrNull(value))
+      .catch(null),
+    /**
+     * Rich-text description, sanitised by the server (p, br, h2-h4, strong,
+     * em, u, s, lists, blockquote, https/mailto links). Clients render it only
+     * after sanitising it again. Older backends omit it. Since 1.38.0.
+     */
+    descriptionHtml: z
+      .string()
+      .nullish()
+      .transform((value) => value ?? null)
+      .catch(null),
   });
   export type PublicCategory = z.infer<typeof PublicCategorySchema>;
 

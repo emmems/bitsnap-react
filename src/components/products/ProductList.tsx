@@ -34,12 +34,14 @@ import {
   parseCategorySlugs,
   type ProductSortKey,
   type PublicCategory,
+  type PublicCategoryInit,
   type PublicCategoryList,
   type PublicListProduct,
 } from "./fetch";
 import { productCardPrice } from "./format";
 import { createImpressionTracker } from "./impressions";
 import { formatProductRating } from "./rating";
+import { sanitizeCategoryHtml } from "./rich-text";
 import {
   fillProductListText,
   resolveProductListTexts,
@@ -111,7 +113,18 @@ export type ProductListProps = UseProductsOptions & {
    * Visible categories loaded on the server for `showCategoryFilter`, skipping
    * the initial client fetch.
    */
-  initialCategories?: PublicCategoryList | readonly PublicCategory[];
+  initialCategories?:
+    | PublicCategoryList
+    | { items: readonly PublicCategoryInit[] }
+    | readonly PublicCategoryInit[];
+  /**
+   * When exactly one category is selected and it has a rich-text description
+   * (`descriptionHtml`), show it above the grid. The description is sanitised
+   * again in the browser and rendered only after mount, never in server HTML.
+   * Loads the categories for a single selected category even without
+   * `showCategoryFilter`. Defaults to `true`.
+   */
+  showCategoryDescription?: boolean;
   /** Called when the buyer picks a category chip (`undefined` for "All"). */
   onCategoryChange?: (category: string | undefined) => void;
   /** Called when the buyer picks a sort option (`undefined` for default). */
@@ -507,6 +520,53 @@ function revealChipOnFocus(event: FocusEvent<HTMLButtonElement>) {
   event.currentTarget.scrollIntoView?.({ inline: "nearest", block: "nearest" });
 }
 
+/** Category icon in a chip; hidden when the image fails to load. */
+function CategoryChipIcon({ src }: { src: string }) {
+  const icon = useSlot("categoryIcon", "shrink-0 object-contain");
+  const [failedSrc, setFailedSrc] = useState<string | undefined>(undefined);
+  if (failedSrc === src) {
+    return null;
+  }
+  return (
+    <img
+      {...icon}
+      src={src}
+      alt=""
+      width={20}
+      height={20}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      draggable={false}
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
+
+/** `true` after the first client render; `false` on the server and during hydration. */
+function useMounted(): boolean {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted;
+}
+
+/**
+ * Rich-text intro of the single selected category. Rendered only after
+ * mount: the sanitiser needs a DOM, so server HTML never carries it.
+ */
+function CategoryIntro({ html }: { html: string }) {
+  const mounted = useMounted();
+  const intro = useSlot("categoryIntro", "bitsnap-products__intro");
+  const clean = useMemo(
+    () => (mounted ? sanitizeCategoryHtml(html) : ""),
+    [mounted, html],
+  );
+  if (clean === "") {
+    return null;
+  }
+  return <div {...intro} dangerouslySetInnerHTML={{ __html: clean }} />;
+}
+
 function CategoryFilterBar({
   categories,
   activeCategory,
@@ -553,6 +613,7 @@ function CategoryFilterBar({
             onFocus={revealChipOnFocus}
             onClick={() => onSelect(cat.slug)}
           >
+            {cat.imageUrl ? <CategoryChipIcon src={cat.imageUrl} /> : null}
             <span className="max-w-[14rem] truncate" title={cat.name}>
               {cat.name}
             </span>
@@ -735,6 +796,7 @@ function ProductListContent({
   showCartOnAdd,
   showCategoryFilter,
   showSort,
+  showCategoryDescription,
   initialCategories,
   activeCategory,
   activeSort,
@@ -748,6 +810,7 @@ function ProductListContent({
   showCartOnAdd: boolean;
   showCategoryFilter: boolean;
   showSort: boolean;
+  showCategoryDescription: boolean;
   initialCategories?: ProductListProps["initialCategories"];
   activeCategory: string | undefined;
   activeSort: ProductSortKey | undefined;
@@ -755,14 +818,35 @@ function ProductListContent({
   onSortChange: (sort: ProductSortKey | undefined) => void;
 }) {
   const { texts } = useListContext();
+  const { products, page, pageCount, setPage, isLoading, error, refetch } =
+    useProducts(options);
+
+  // The intro follows the category whose products are on screen: while the
+  // next category loads, the previous intro (and grid) stay, so the layout
+  // moves once, when the new products arrive.
+  const [shownCategory, setShownCategory] = useState(activeCategory);
+  if (!isLoading && shownCategory !== activeCategory) {
+    setShownCategory(activeCategory);
+  }
+  const shownSlugs = parseCategorySlugs(shownCategory);
+  const activeSlugs = parseCategorySlugs(activeCategory);
+  const wantsIntro =
+    showCategoryDescription &&
+    (activeSlugs.length === 1 || shownSlugs.length === 1);
+
   const { categories } = useCategories({
     projectID: options.projectID,
     host: options.host,
     initialData: initialCategories,
-    enabled: showCategoryFilter,
+    enabled: showCategoryFilter || wantsIntro,
   });
-  const { products, page, pageCount, setPage, isLoading, error, refetch } =
-    useProducts(options);
+  const introCategory =
+    showCategoryDescription && shownSlugs.length === 1
+      ? categories.find(
+          (cat) => cat.slug.trim().toLowerCase() === shownSlugs[0],
+        )
+      : undefined;
+  const introHtml = introCategory?.descriptionHtml ?? null;
   const instrument = useInstrumentContext();
   // The search text is never reported, only that the list was searched.
   const listId = options.search?.trim() ? "search" : "catalog";
@@ -919,6 +1003,9 @@ function ProductListContent({
             onSortChange={onSortChange}
           />
         ) : null}
+        {introHtml != null ? (
+          <CategoryIntro key={introCategory?.id} html={introHtml} />
+        ) : null}
         {body}
         {pageCount > 1 && error == null ? (
           <Pagination
@@ -960,6 +1047,7 @@ export function ProductList(props: ProductListProps) {
     showCartOnAdd = true,
     showCategoryFilter = false,
     showSort = false,
+    showCategoryDescription = true,
     initialCategories,
     onCategoryChange,
     onSortChange,
@@ -1072,6 +1160,7 @@ export function ProductList(props: ProductListProps) {
           showCartOnAdd={showCartOnAdd}
           showCategoryFilter={showCategoryFilter}
           showSort={showSort}
+          showCategoryDescription={showCategoryDescription}
           initialCategories={initialCategories}
           activeCategory={activeCategory}
           activeSort={activeSort}

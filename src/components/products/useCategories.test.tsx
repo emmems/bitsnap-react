@@ -35,6 +35,8 @@ const sampleCategories: PublicCategory[] = [
     description: null,
     defaultSort: "manual",
     productCount: 4,
+    imageUrl: null,
+    descriptionHtml: null,
   },
   {
     id: "cat_2",
@@ -43,6 +45,8 @@ const sampleCategories: PublicCategory[] = [
     description: "Książki elektroniczne",
     defaultSort: "newest",
     productCount: 2,
+    imageUrl: null,
+    descriptionHtml: null,
   },
 ];
 

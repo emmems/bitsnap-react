@@ -59,6 +59,13 @@ const defaultSortType: Equals<
   BitsnapModels.PublicCategory["defaultSort"],
   ProductSortKey
 > = true;
+const categoryImageType: Equals<BitsnapModels.PublicCategory["imageUrl"], string | null> = true;
+const categoryHtmlType: Equals<
+  BitsnapModels.PublicCategory["descriptionHtml"],
+  string | null
+> = true;
+void categoryImageType;
+void categoryHtmlType;
 const listError: ProductListError = new CatalogProductListError(
   "Bad request",
   400,
@@ -116,6 +123,15 @@ export function Catalog(props: Partial<ProductListProps>) {
         renderItem={(product, context) => <a href={context.href}>{product.name}</a>}
       />
       <CatalogProductList projectID="project" showRating appearance={{ tokens: { ratingStar: "#d97706" } }} {...props} />
+      <CatalogProductList
+        projectID="project"
+        category="books"
+        showCategoryDescription={false}
+        appearance={{ tokens: { categoryIconSize: "1rem" }, elements: { categoryIntro: { className: "prose" }, categoryIcon: { className: "rounded" } } }}
+        initialCategories={[
+          { id: "c1", slug: "books", name: "Books", description: null, defaultSort: "manual", productCount: 1 },
+        ]}
+      />
       <button onClick={() => setPage(page + 1)} disabled={isLoading || page >= pageCount}>
         {products.length} / {totalCount} {error?.message} {model.name}
         <span onClick={refetch} />

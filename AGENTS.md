@@ -200,7 +200,7 @@ Rules:
   `name_desc`, `price_asc`, `price_desc`, `bestselling`). `host` defaults to
   `https://bitsnap.pl`.
 - Categories endpoint: `GET {host}/api/integrations/{projectID}/public-commerce/categories`
-  (`fetchCategories`, `useCategories`). Returns `{ items: [{ id, slug, name, description, defaultSort, productCount }] }`.
+  (`fetchCategories`, `useCategories`). Returns `{ items: [{ id, slug, name, description, defaultSort, productCount, imageUrl, descriptionHtml }] }`.
 - Categories & sorting (since 1.37.0): `category` (`string | readonly string[]`)
   and `sort` (`ProductSortKey`) filter and sort `useProducts` and `ProductList`
   (changes reset to page 1; omitted `sort` lets a single category's default or
@@ -209,6 +209,16 @@ Rules:
   hidden when the shop has no visible categories) and a labeled `<select>`, with
   optional `initialCategories`, `onCategoryChange` and `onSortChange`.
   `fetchProductList` sanitizes `item.categories` defensively.
+- Category icons & intros (since 1.38.0): categories carry `imageUrl` (https
+  or `null`) and `descriptionHtml` (`null` when an older server omits them).
+  Chips show the icon (`categoryIcon` slot, `categoryIconSize` token, capped
+  at 1.75rem); a chip without one keeps the 1.37.0 markup. With exactly one
+  category shown and `showCategoryDescription` (default true), the
+  description renders above the grid as `.bitsnap-products__intro`, through
+  `sanitizeCategoryHtml` (`rich-text.ts`, a DOM allow-list; never add
+  DOMPurify to the catalog) and only after mount, so never in server HTML.
+  The intro follows the category of the products on screen, not the chip
+  just clicked. Tests: `category-media.test.tsx`.
 - Prices are minor units (grosze, cents).
 - Pass `initialData` (`{ items, totalCount }`, the first page) to render the
   products in the server HTML. Without it the server renders a skeleton and the

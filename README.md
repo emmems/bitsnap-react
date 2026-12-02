@@ -75,6 +75,35 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.38.0
+
+- **`ProductList` & `useCategories`: category icons and rich-text intros.**
+  - `PublicCategory` (and `BitsnapModels.PublicCategorySchema`) gains
+    `imageUrl` (https icon URL or `null`; any other scheme becomes `null`) and
+    `descriptionHtml` (server-sanitised HTML or `null`). Both default to
+    `null` when an older server omits them, so 1.37 answers still parse.
+    `initialData` / `initialCategories` may leave them out
+    (`PublicCategoryInit`).
+  - Category chips show the category's icon (20 px, `object-fit: contain`,
+    `alt=""`, lazy, `referrerpolicy="no-referrer"`) before the name. A chip
+    without an image renders exactly the 1.37.0 markup; an icon that fails to
+    load is removed. Size: token `categoryIconSize`
+    (`--bitsnap-products-category-icon-size`, default `1.25rem`, capped at
+    `1.75rem` so chips keep one height).
+  - New prop `showCategoryDescription` (default `true`): when exactly one
+    category is selected and it has `descriptionHtml`, the description shows
+    above the grid as `.bitsnap-products__intro` (slot `categoryIntro`), with
+    typography that inherits the list font. It is sanitised again in the
+    browser by a small built-in allow-list (no new dependency) and rendered
+    **only after mount**, never in server HTML: expect one layout shift on
+    load. While the next category loads, the previous intro stays, so the
+    layout moves once, together with the products.
+  - **Behaviour change:** with a single `category` and no
+    `showCategoryFilter` / `initialCategories`, the list now also requests
+    `/public-commerce/categories` to find the description. Pass
+    `showCategoryDescription={false}` to keep 1.37.0 requests.
+  - New slots: `categoryIcon`, `categoryIntro`. New token: `categoryIconSize`.
+
 ## 1.37.0
 
 - **`ProductList` & `useProducts`: product categories and sorting.**
@@ -1410,6 +1439,7 @@ import { ProductList, useProducts, useCategories, fetchCategories } from "bitsna
 | `initialCategories`  | Visible categories loaded on the server for `showCategoryFilter` (skips the initial client fetch). Since 1.37.0. |
 | `onCategoryChange`   | `(category: string \| undefined) => void`. Called when a category chip is picked (`undefined` for all). Since 1.37.0. |
 | `onSortChange`       | `(sort: ProductSortKey \| undefined) => void`. Called when a sort option is picked (`undefined` for default). Since 1.37.0. |
+| `showCategoryDescription` | Show the single selected category's `descriptionHtml` above the grid (client only, after mount). Defaults to `true`. Since 1.38.0. |
 | `initialData`        | First page (`{ items, totalCount }`) fetched on the server. Always used for the first request (so it must be page 1 for the same props). |
 | `productHref`        | `(product) => string`. Defaults to the relative `/p/{uniqueSlug}`, which works on a custom domain.   |
 | `appearance`         | `{ theme, tokens, elements }`, like the checkout. Light theme by default.                            |
@@ -1503,6 +1533,25 @@ Both controls are opt-in and off by default: omitting `showCategoryFilter`,
   for built-in state, or pass `category` + `onCategoryChange` and/or `sort` +
   `onSortChange` to sync with your own URL or state.
 
+### Category icons and intros (since 1.38.0)
+
+- **Icons**: a category with `imageUrl` shows it before its name in the chip.
+  Resize with `appearance.tokens.categoryIconSize` (or the CSS variable
+  `--bitsnap-products-category-icon-size`); values above `1.75rem` are capped
+  so every chip keeps the same height. Style it through the `categoryIcon`
+  slot. Icons are shown as uploaded: a dark icon on a selected (dark) chip
+  in the light theme may need a light variant.
+- **Intro**: when exactly one category is selected (by chip or `category`
+  prop) and it has `descriptionHtml`, the description renders above the grid
+  in `<div class="bitsnap-products__intro" data-bitsnap-products-slot="categoryIntro">`.
+  Allowed: `p`, `br`, `h2`-`h4`, `strong`/`b`, `em`/`i`, `u`, `s`, `ul`/`ol`/`li`,
+  `blockquote`, and `a` with an https or mailto `href` (forced
+  `rel="noopener noreferrer" target="_blank"`); every other tag is unwrapped
+  or dropped, every other attribute removed. Server rendering: the
+  description needs a DOM to be sanitised, so it appears only after the
+  component mounts (one layout shift). `showCategoryDescription={false}`
+  turns it off.
+
 ### Server rendering
 
 ```tsx
@@ -1533,9 +1582,9 @@ fetches the first page. The component never reads `window` while rendering.
 Tokens: `fontFamily`, `fontSize`, `background`, `surface`, `foreground`,
 `mutedForeground`, `border`, `buttonBackground`, `buttonForeground`,
 `buttonHoverBackground`, `hoverSurface`, `focusRing`, `error`, `badgeBackground`,
-`badgeForeground`, `radius`, `ratingStar`. Slots (`PRODUCT_LIST_SLOT_NAMES`, also exposed as
+`badgeForeground`, `radius`, `ratingStar`, `categoryIconSize`. Slots (`PRODUCT_LIST_SLOT_NAMES`, also exposed as
 `data-bitsnap-products-slot`): `root`, `toolbar`, `categories`, `categoryChip`,
-`sort`, `sortLabel`, `sortSelect`, `grid`, `card`, `cardLink`, `image`,
+`categoryIcon`, `categoryIntro`, `sort`, `sortLabel`, `sortSelect`, `grid`, `card`, `cardLink`, `image`,
 `imagePlaceholder`, `body`, `name`, `description`, `price`, `comparePrice`,
 `rating`, `ratingStar`, `ratingCount`, `badge`, `model3dBadge`, `actions`, `addToCartButton`, `selectButton`, `message`, `pagination`,
 `paginationButton`, `pageIndicator`, `emptyState`, `error`, `retryButton`,
@@ -1580,14 +1629,16 @@ const { categories, isLoading, error, refetch } = useCategories({
 
 Both `useCategories` and `fetchCategories` are exported from `bitsnap-react`
 and `bitsnap-react/catalog`. Each category has `{ id, slug, name, description,
-defaultSort, productCount }`. Pass `enabled: false` to `useCategories` to defer
+defaultSort, productCount, imageUrl, descriptionHtml }` (the last two since
+1.38.0, `null` when missing; `descriptionHtml` is server-sanitised, sanitise it
+again before rendering it yourself). Pass `enabled: false` to `useCategories` to defer
 fetching until needed.
 
 ### Embedding on your own site (CORS)
 
 The list calls `GET {host}/api/integrations/{projectID}/public-commerce/product-list`
 (and `GET {host}/api/integrations/{projectID}/public-commerce/categories` when
-`showCategoryFilter` or `useCategories` is used) from the browser. The domain of
+`showCategoryFilter`, `useCategories` or a single-category intro is used) from the browser. The domain of
 the embedding site must be known to the project: add it to the project's site,
 success or cancel URLs, or to the allowed domains in the Bitsnap dashboard.
 Otherwise the browser blocks the response. On a Bitsnap custom domain nothing has

@@ -13,6 +13,7 @@ export {
   type ProductListQuery,
   type ProductSortKey,
   type PublicCategory,
+  type PublicCategoryInit,
   type PublicCategoryList,
   type PublicCategoryRef,
   type PublicListProduct,

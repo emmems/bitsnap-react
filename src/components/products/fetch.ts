@@ -7,6 +7,15 @@ export type ProductListData = BitsnapModels.ProductListResponse;
 export type PublicCategoryRef = BitsnapModels.PublicCategoryRef;
 export type PublicCategory = BitsnapModels.PublicCategory;
 export type PublicCategoryList = BitsnapModels.PublicCategoryListResponse;
+/**
+ * A category as callers may pass it in (`initialData`, `initialCategories`):
+ * `imageUrl` and `descriptionHtml` may be missing, as from a pre-1.38 server.
+ */
+export type PublicCategoryInit = Omit<
+  PublicCategory,
+  "imageUrl" | "descriptionHtml"
+> &
+  Partial<Pick<PublicCategory, "imageUrl" | "descriptionHtml">>;
 
 /** Allowlisted product sort keys accepted by the Bitsnap public catalog API. */
 export const PRODUCT_SORT_KEYS = [
@@ -233,7 +242,27 @@ function sanitizeProductItem(item: PublicListProduct): PublicListProduct {
   return copy;
 }
 
-function sanitizeCategoryList(value: unknown): PublicCategoryList | undefined {
+/** The URL when it is an absolute https URL, otherwise `null`. */
+export function httpsUrlOrNull(value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") {
+    return null;
+  }
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Defensively sanitizes a categories answer (or caller-provided categories):
+ * drops entries without an id, slug or name, fills fields older servers omit
+ * and maps a non-https `imageUrl` to `null`.
+ */
+export function sanitizeCategoryList(
+  value: unknown,
+): PublicCategoryList | undefined {
   if (
     typeof value !== "object" ||
     value == null ||
@@ -275,6 +304,9 @@ function sanitizeCategoryList(value: unknown): PublicCategoryList | undefined {
       description,
       defaultSort,
       productCount,
+      imageUrl: httpsUrlOrNull(raw.imageUrl),
+      descriptionHtml:
+        typeof raw.descriptionHtml === "string" ? raw.descriptionHtml : null,
     });
   }
   return { items };

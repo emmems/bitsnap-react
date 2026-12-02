@@ -58,6 +58,11 @@ export type ProductListAppearanceTokens = {
    * root keeps its variables; the stylesheet uses amber per theme.
    */
   ratingStar?: string;
+  /**
+   * Width and height of the icon in a category chip (`imageUrl`). Capped at
+   * 1.75rem so chips keep one height. Defaults to 1.25rem. Since 1.38.0.
+   */
+  categoryIconSize?: string;
 };
 
 /**
@@ -69,6 +74,8 @@ export const PRODUCT_LIST_SLOT_NAMES = [
   "toolbar",
   "categories",
   "categoryChip",
+  "categoryIcon",
+  "categoryIntro",
   "sort",
   "sortLabel",
   "sortSelect",
@@ -147,6 +154,7 @@ export const PRODUCT_LIST_TOKEN_VARIABLES = {
   badgeForeground: "--bitsnap-products-badge-foreground",
   radius: "--bitsnap-products-radius",
   ratingStar: "--bitsnap-products-rating-star",
+  categoryIconSize: "--bitsnap-products-category-icon-size",
 } as const;
 
 export type ProductListTokenName = keyof typeof PRODUCT_LIST_TOKEN_VARIABLES;

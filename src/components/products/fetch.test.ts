@@ -362,6 +362,8 @@ describe("fetchCategories", () => {
           description: "Kursy online",
           defaultSort: "bestselling",
           productCount: 7,
+          imageUrl: null,
+          descriptionHtml: null,
         },
         {
           id: "cat_2",
@@ -370,6 +372,8 @@ describe("fetchCategories", () => {
           description: null,
           defaultSort: "newest",
           productCount: 0,
+          imageUrl: null,
+          descriptionHtml: null,
         },
       ],
     });
