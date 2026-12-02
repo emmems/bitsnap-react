@@ -3,8 +3,11 @@ import { HOST } from "../checkout/constants";
 import {
   clampPageSize,
   fetchProductList,
+  normalizeCategoryParam,
+  normalizeSortParam,
   pageCountFor,
   type ProductListData,
+  type ProductSortKey,
   type PublicListProduct,
 } from "./fetch";
 
@@ -37,6 +40,18 @@ export type UseProductsOptions = {
    * `initialData` should then come from a request with ratings too.
    */
   showRating?: boolean;
+  /**
+   * Filter by one category slug, a comma-separated list, or an array of slugs
+   * (max 10). A change resets to page 1.
+   */
+  category?: string | readonly string[];
+  /**
+   * Sort order (`manual`, `newest`, `updated`, `name_asc`, `name_desc`,
+   * `price_asc`, `price_desc`, `bestselling`). When omitted, a single category
+   * uses that category's default sort and otherwise the shop default applies.
+   * A change resets to page 1.
+   */
+  sort?: ProductSortKey;
 };
 
 export type UseProductsResult = {
@@ -70,6 +85,8 @@ type Snapshot = {
 export function useProducts(options: UseProductsOptions): UseProductsResult {
   const { projectID, locale, search, initialData } = options;
   const rating = options.showRating === true;
+  const category = normalizeCategoryParam(options.category);
+  const sort = normalizeSortParam(options.sort);
   // The library host is a mutable global; read it once so a later
   // `setCustomHost` does not change the query of a mounted list.
   const [defaultHost] = useState(() => HOST);
@@ -84,6 +101,8 @@ export function useProducts(options: UseProductsOptions): UseProductsResult {
     search?.trim() ?? null,
     pageSize,
     rating,
+    category ?? null,
+    sort ?? null,
   ]);
 
   const [pageState, setPageState] = useState({ queryKey, page: 1 });
@@ -124,6 +143,8 @@ export function useProducts(options: UseProductsOptions): UseProductsResult {
         limit: pageSize,
         offset: (page - 1) * pageSize,
         rating,
+        category,
+        sort,
       },
       controller.signal,
     ).then(

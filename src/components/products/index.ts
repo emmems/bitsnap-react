@@ -2,7 +2,21 @@ export { ProductList } from "./ProductList";
 export type { ProductListItemContext, ProductListProps } from "./ProductList";
 export { useProducts } from "./useProducts";
 export type { UseProductsOptions, UseProductsResult } from "./useProducts";
-export type { ProductListData, PublicListProduct } from "./fetch";
+export { useCategories } from "./useCategories";
+export type { UseCategoriesOptions, UseCategoriesResult } from "./useCategories";
+export {
+  fetchCategories,
+  PRODUCT_SORT_KEYS,
+  ProductListError,
+  type CategoriesQuery,
+  type ProductListData,
+  type ProductListQuery,
+  type ProductSortKey,
+  type PublicCategory,
+  type PublicCategoryList,
+  type PublicCategoryRef,
+  type PublicListProduct,
+} from "./fetch";
 export { formatProductPrice } from "./format";
 export {
   PRODUCT_LIST_SLOT_NAMES,

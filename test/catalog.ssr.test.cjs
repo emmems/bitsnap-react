@@ -2,7 +2,13 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const React = require("react");
 const { renderToString } = require("react-dom/server");
-const { ProductList, useProducts } = require("../dist/index.js");
+const {
+  ProductList,
+  useProducts,
+  useCategories,
+  fetchCategories,
+  PRODUCT_SORT_KEYS,
+} = require("../dist/index.js");
 const catalog = require("../dist/catalog.js");
 const { BitsnapModels } = require("../dist/models.js");
 
@@ -58,10 +64,20 @@ function withoutFetch(fn) {
 test("catalog entry exposes the product list API", () => {
   assert.equal(typeof ProductList, "function");
   assert.equal(typeof useProducts, "function");
+  assert.equal(typeof useCategories, "function");
+  assert.equal(typeof fetchCategories, "function");
+  assert.ok(Array.isArray(PRODUCT_SORT_KEYS));
+  assert.equal(PRODUCT_SORT_KEYS.length, 8);
   assert.equal(typeof catalog.ProductList, "function");
   assert.equal(typeof catalog.useProducts, "function");
+  assert.equal(typeof catalog.useCategories, "function");
+  assert.equal(typeof catalog.fetchCategories, "function");
+  assert.deepEqual(catalog.PRODUCT_SORT_KEYS, PRODUCT_SORT_KEYS);
   assert.equal(typeof catalog.formatProductPrice, "function");
   assert.ok(catalog.PRODUCT_LIST_SLOT_NAMES.includes("card"));
+  assert.ok(catalog.PRODUCT_LIST_SLOT_NAMES.includes("toolbar"));
+  assert.ok(catalog.PRODUCT_LIST_SLOT_NAMES.includes("categoryChip"));
+  assert.ok(catalog.PRODUCT_LIST_SLOT_NAMES.includes("sortSelect"));
 });
 
 test("product list schema accepts the endpoint payload", () => {
@@ -102,6 +118,9 @@ test("product list renders the first page on the server from initialData", () =>
   // 60 products with 24 per page.
   assert.match(html, /Strona 1 z 3/);
   assert.doesNotMatch(html, /role="status"/);
+  assert.doesNotMatch(html, /data-bitsnap-products-slot="toolbar"/);
+  assert.doesNotMatch(html, /data-bitsnap-products-slot="categories"/);
+  assert.doesNotMatch(html, /data-bitsnap-products-slot="sort"/);
 });
 
 test("default product href encodes the slug", () => {
@@ -199,4 +218,70 @@ test("showRating renders the card rating on the server; rating survives the sche
     renderToString(React.createElement(ProductList, { projectID: "project-a", initialData: data })),
   );
   assert.doesNotMatch(off, /rating|Ocena/);
+});
+
+test("showCategoryFilter and showSort render on the server from initialCategories; categories survive the schema", () => {
+  const categories = [
+    {
+      id: "cat_1",
+      slug: "kursy",
+      name: "Kursy",
+      description: null,
+      defaultSort: "manual",
+      productCount: 4,
+    },
+    {
+      id: "cat_2",
+      slug: "ebooki",
+      name: "E-booki",
+      description: "Książki",
+      defaultSort: "newest",
+      productCount: 2,
+    },
+  ];
+  assert.deepEqual(
+    BitsnapModels.PublicCategoryListResponseSchema.parse({ items: categories }),
+    { items: categories },
+  );
+  assert.equal(
+    BitsnapModels.PublicCategoryListResponseSchema.parse({
+      items: [{ ...categories[0], defaultSort: "future_sort_key" }],
+    }).items[0].defaultSort,
+    "newest",
+  );
+
+  const dataWithCategories = {
+    totalCount: 1,
+    items: [product({ categories: [{ id: "cat_1", slug: "kursy", name: "Kursy" }] })],
+  };
+  assert.deepEqual(
+    BitsnapModels.ProductListResponseSchema.parse(dataWithCategories),
+    dataWithCategories,
+  );
+
+  const html = withoutFetch(() =>
+    renderToString(
+      React.createElement(ProductList, {
+        projectID: "project-a",
+        showCategoryFilter: true,
+        showSort: true,
+        category: "kursy",
+        sort: "price_asc",
+        initialData: dataWithCategories,
+        initialCategories: categories,
+      }),
+    ),
+  );
+  assert.match(html, /data-bitsnap-products-slot="toolbar"/);
+  assert.match(html, /role="group"/);
+  assert.match(html, /aria-label="Kategorie produktów"/);
+  assert.match(html, /Wszystkie/);
+  assert.match(html, /Kursy/);
+  assert.match(html, /E-booki/);
+  assert.match(html, /<button[^>]*aria-pressed="true"[^>]*data-category="kursy"[^>]*>[\s\S]*?Kursy[\s\S]*?<\/button>/);
+  assert.match(html, /<button[^>]*aria-pressed="false"[^>]*data-category=""[^>]*>/);
+  assert.match(html, /<button[^>]*aria-pressed="false"[^>]*data-category="ebooki"[^>]*>/);
+  assert.match(html, /data-bitsnap-products-slot="sortSelect"/);
+  assert.match(html, /<option value="price_asc" selected="">/);
+  assert.match(html, /Sortuj/);
 });

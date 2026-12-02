@@ -167,11 +167,11 @@ client output path. Fix leaks and rotate exposed keys before deploying.
 
 ## Internals (for contributors)
 
-## Product list (`ProductList`, `useProducts`)
+## Product list (`ProductList`, `useProducts`, `useCategories`, `fetchCategories`)
 
 Renders a shop's product catalog. Used by the Bitsnap custom-domain home page
 and meant for embedding on merchants' own sites. Import from `bitsnap-react` or
-from `bitsnap-react/catalog` (list and hook only; the checkout is loaded lazily
+from `bitsnap-react/catalog` (list and hooks only; the checkout is loaded lazily
 on the first "Add to cart" click). Load `bitsnap-react/dist/index.css` once.
 
 Minimal embed:
@@ -194,8 +194,21 @@ export function Shop() {
 
 Rules:
 
-- Endpoint: `GET {host}/api/integrations/{projectID}/public-commerce/product-list?limit&offset&locale&search`
-  (`limit` default 24, max 48). `host` defaults to `https://bitsnap.pl`.
+- Endpoint: `GET {host}/api/integrations/{projectID}/public-commerce/product-list?limit&offset&locale&search&category&sort`
+  (`limit` default 24, max 48; `category` comma-separated slugs, max 10; `sort`
+  one of `PRODUCT_SORT_KEYS`: `manual`, `newest`, `updated`, `name_asc`,
+  `name_desc`, `price_asc`, `price_desc`, `bestselling`). `host` defaults to
+  `https://bitsnap.pl`.
+- Categories endpoint: `GET {host}/api/integrations/{projectID}/public-commerce/categories`
+  (`fetchCategories`, `useCategories`). Returns `{ items: [{ id, slug, name, description, defaultSort, productCount }] }`.
+- Categories & sorting (since 1.37.0): `category` (`string | readonly string[]`)
+  and `sort` (`ProductSortKey`) filter and sort `useProducts` and `ProductList`
+  (changes reset to page 1; omitted `sort` lets a single category's default or
+  the shop default apply). `showCategoryFilter` and `showSort` are opt-in (off
+  by default) and render accessible chips (`role="group"` + `aria-pressed`,
+  hidden when the shop has no visible categories) and a labeled `<select>`, with
+  optional `initialCategories`, `onCategoryChange` and `onSortChange`.
+  `fetchProductList` sanitizes `item.categories` defensively.
 - Prices are minor units (grosze, cents).
 - Pass `initialData` (`{ items, totalCount }`, the first page) to render the
   products in the server HTML. Without it the server renders a skeleton and the
@@ -230,8 +243,9 @@ Rules:
 - Styling: `appearance={{ theme, tokens, elements }}`, scoped to
   `[data-bitsnap-products]`. Texts: `texts`, Polish and English defaults by
   `locale`.
-- Do not use React Query, `setProjectID` or `setCustomHost` for the list
-  itself; `useProducts` takes everything as arguments.
+- Do not use React Query, `setProjectID` or `setCustomHost` for the list or
+  categories themselves; `useProducts` and `useCategories` take everything as
+  arguments.
 
 ## Cart checkout (`BitsnapCheckout`)
 

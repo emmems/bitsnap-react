@@ -53,6 +53,42 @@ export namespace BitsnapModels {
   });
   export type Additional = z.infer<typeof AdditionalSchema>;
 
+  export const PublicCategoryRefSchema = z.object({
+    id: z.string().min(1),
+    slug: z.string().min(1),
+    name: z.string().min(1),
+  });
+  export type PublicCategoryRef = z.infer<typeof PublicCategoryRefSchema>;
+
+  export const ProductSortKeySchema = z.enum([
+    "manual",
+    "newest",
+    "updated",
+    "name_asc",
+    "name_desc",
+    "price_asc",
+    "price_desc",
+    "bestselling",
+  ]);
+  export type ProductSortKey = z.infer<typeof ProductSortKeySchema>;
+
+  export const PublicCategorySchema = z.object({
+    id: z.string().min(1),
+    slug: z.string().min(1),
+    name: z.string().min(1),
+    description: z.union([z.string(), z.null()]),
+    defaultSort: ProductSortKeySchema.catch("newest"),
+    productCount: z.number().int().min(0),
+  });
+  export type PublicCategory = z.infer<typeof PublicCategorySchema>;
+
+  export const PublicCategoryListResponseSchema = z.object({
+    items: z.array(PublicCategorySchema),
+  });
+  export type PublicCategoryListResponse = z.infer<
+    typeof PublicCategoryListResponseSchema
+  >;
+
   export const ItemSchema = z.object({
     id: z.string(),
     ownerID: z.string().optional(),
@@ -71,6 +107,7 @@ export namespace BitsnapModels {
     variants: z.array(VariantSchema).optional(),
     estimatedDeliveryAt: z.number().optional(),
     pricing: ProductPricingSchema.optional(),
+    categories: z.array(PublicCategoryRefSchema).optional().catch(undefined),
   });
   export type Item = z.infer<typeof ItemSchema>;
 
@@ -175,6 +212,12 @@ export namespace BitsnapModels {
      * instead of failing the whole item, and with it the list.
      */
     rating: PublicListProductRatingSchema.optional().catch(undefined),
+    /**
+     * Visible storefront categories the product belongs to, ordered by
+     * category position. Present only when the product belongs to at least
+     * one visible category. Older backends omit it.
+     */
+    categories: z.array(PublicCategoryRefSchema).optional().catch(undefined),
   });
   export type PublicListProduct = z.infer<typeof PublicListProductSchema>;
 

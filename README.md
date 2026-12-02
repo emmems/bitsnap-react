@@ -75,6 +75,36 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.37.0
+
+- **`ProductList` & `useProducts`: product categories and sorting.**
+  - New optional query props `category` (`string | readonly string[]`, up to 10
+    slugs) and `sort` (`ProductSortKey`: `manual`, `newest`, `updated`,
+    `name_asc`, `name_desc`, `price_asc`, `price_desc`, `bestselling`). When
+    `sort` is omitted, a single category uses that category's default sort and
+    otherwise the shop default applies. Changing `category` or `sort` resets
+    to page 1.
+  - New opt-in UI props on `ProductList` (off by default, so existing callers
+    render and request identically to 1.36.0): `showCategoryFilter`, `showSort`,
+    `initialCategories`, `onCategoryChange`, `onSortChange`. Category chips use
+    `role="group"` + `aria-pressed` buttons, scroll horizontally on narrow
+    phones and wrap on wider screens, and stay hidden when the shop has no
+    visible categories.
+  - New exports from both `bitsnap-react` and `bitsnap-react/catalog`:
+    `useCategories`, `fetchCategories`, `PRODUCT_SORT_KEYS`, `ProductListError`,
+    and types `ProductSortKey`, `PublicCategory`, `PublicCategoryList`,
+    `PublicCategoryRef`, `CategoriesQuery`, `UseCategoriesOptions`,
+    `UseCategoriesResult`, `ProductListQuery`.
+  - `BitsnapModels.PublicListProductSchema` and `ItemSchema` accept optional
+    `categories`; `fetchProductList` sanitizes `categories` defensively.
+  - New slots (`PRODUCT_LIST_SLOT_NAMES`): `toolbar`, `categories`,
+    `categoryChip`, `sort`, `sortLabel`, `sortSelect`. New texts
+    (`ProductListTexts`, Polish and English defaults): `categoriesLabel`,
+    `allCategories`, `sortLabel`, `sortDefault`, `sortManual`, `sortNewest`,
+    `sortUpdated`, `sortNameAsc`, `sortNameDesc`, `sortPriceAsc`,
+    `sortPriceDesc`, `sortBestselling`. See
+    [Categories and sorting](#categories-and-sorting-since-1370).
+
 ## 1.34.0
 
 `PanelLogin` tells the server which shop it signs the customer in to: it sends
@@ -1361,27 +1391,34 @@ you pass `onAddToCart`. The CommonJS build of the entry re-exports
 smaller entry.
 
 ```tsx
-import { ProductList, useProducts } from "bitsnap-react/catalog";
+import { ProductList, useProducts, useCategories, fetchCategories } from "bitsnap-react/catalog";
 ```
 
 ### Props
 
-| Prop            | Meaning                                                                                              |
-| --------------- | ---------------------------------------------------------------------------------------------------- |
-| `projectID`     | Project (shop) ID. Required.                                                                         |
-| `host`          | Backend origin. Defaults to `https://bitsnap.pl` (or what `setCustomHost` set at first render). `""` = same origin. |
-| `locale`        | Language of the texts, price format and product translations. Defaults to `pl-PL`.                   |
-| `pageSize`      | Products per page, 1 to 48. Defaults to 24.                                                          |
-| `search`        | Text filter. A change goes back to page 1.                                                           |
-| `initialData`   | First page (`{ items, totalCount }`) fetched on the server. Always used for the first request (so it must be page 1 for the same props). |
-| `productHref`   | `(product) => string`. Defaults to the relative `/p/{uniqueSlug}`, which works on a custom domain.   |
-| `appearance`    | `{ theme, tokens, elements }`, like the checkout. Light theme by default.                            |
-| `texts`         | `Partial<ProductListTexts>`. Polish and English defaults, picked by `locale`.                        |
-| `renderItem`    | `(product, context) => ReactNode` replaces the content of a card (`context` has `href`, `price`).    |
-| `onAddToCart`   | `(product) => void \| Promise<void>`. Replaces the default add to cart.                              |
-| `showCartOnAdd` | Open the cart drawer after the default add to cart. Defaults to `true`.                              |
-| `showRating`    | Show the product's review rating on cards and ask for it (`?rating=1`). Defaults to `false`. Since 1.25.0. |
-| `className`     | Class of the root element.                                                                           |
+| Prop                 | Meaning                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------- |
+| `projectID`          | Project (shop) ID. Required.                                                                         |
+| `host`               | Backend origin. Defaults to `https://bitsnap.pl` (or what `setCustomHost` set at first render). `""` = same origin. |
+| `locale`             | Language of the texts, price format and product translations. Defaults to `pl-PL`.                   |
+| `pageSize`           | Products per page, 1 to 48. Defaults to 24.                                                          |
+| `search`             | Text filter. A change goes back to page 1.                                                           |
+| `category`           | Category slug, comma-separated list, or array of slugs (max 10). A change goes back to page 1. Since 1.37.0. |
+| `sort`               | Sort key (`manual`, `newest`, `updated`, `name_asc`, `name_desc`, `price_asc`, `price_desc`, `bestselling`). Omitted uses the single category's or shop's default. Since 1.37.0. |
+| `showCategoryFilter` | Show category filter chips above the grid (hidden when the shop has no visible categories). Defaults to `false`. Since 1.37.0. |
+| `showSort`           | Show a sort selector above the grid. Defaults to `false`. Since 1.37.0.                              |
+| `initialCategories`  | Visible categories loaded on the server for `showCategoryFilter` (skips the initial client fetch). Since 1.37.0. |
+| `onCategoryChange`   | `(category: string \| undefined) => void`. Called when a category chip is picked (`undefined` for all). Since 1.37.0. |
+| `onSortChange`       | `(sort: ProductSortKey \| undefined) => void`. Called when a sort option is picked (`undefined` for default). Since 1.37.0. |
+| `initialData`        | First page (`{ items, totalCount }`) fetched on the server. Always used for the first request (so it must be page 1 for the same props). |
+| `productHref`        | `(product) => string`. Defaults to the relative `/p/{uniqueSlug}`, which works on a custom domain.   |
+| `appearance`         | `{ theme, tokens, elements }`, like the checkout. Light theme by default.                            |
+| `texts`              | `Partial<ProductListTexts>`. Polish and English defaults, picked by `locale`.                        |
+| `renderItem`         | `(product, context) => ReactNode` replaces the content of a card (`context` has `href`, `price`).    |
+| `onAddToCart`        | `(product) => void \| Promise<void>`. Replaces the default add to cart.                              |
+| `showCartOnAdd`      | Open the cart drawer after the default add to cart. Defaults to `true`.                              |
+| `showRating`         | Show the product's review rating on cards and ask for it (`?rating=1`). Defaults to `false`. Since 1.25.0. |
+| `className`          | Class of the root element.                                                                           |
 
 Prices are in minor units (grosze, cents), as everywhere else in the library.
 Cards show "od {price}" when the variants differ in price, a struck-through
@@ -1436,6 +1473,36 @@ set it with the `ratingStar` token; slots `rating`, `ratingStar`,
 `ratingCount`. Without `showRating` nothing changes: no `rating` parameter and
 the same markup as 1.24.0, even when the data carries `rating`.
 
+### Categories and sorting (since 1.37.0)
+
+```tsx
+<ProductList
+  projectID="your-project-id"
+  showCategoryFilter
+  showSort
+  initialData={firstPage}
+  initialCategories={categories}
+/>
+```
+
+Both controls are opt-in and off by default: omitting `showCategoryFilter`,
+`showSort`, `category` and `sort` keeps requests and markup identical to
+1.36.0.
+
+- **`showCategoryFilter`**: loads visible categories from
+  `GET {host}/api/integrations/{projectID}/public-commerce/categories` (or uses
+  `initialCategories` without fetching) and renders accessible filter chips
+  (`role="group"` with `aria-pressed` buttons) above the grid. When the shop
+  has no visible categories, the chips are hidden.
+- **`showSort`**: renders a labeled `<select>` with "Domyślne" / "Default"
+  (omits `sort`, letting a single category's `defaultSort` or the shop default
+  apply) plus buyer sort options (`newest`, `bestselling`, `price_asc`,
+  `price_desc`, `name_asc`, `name_desc`; `manual` and `updated` also appear if
+  passed as the active `sort`).
+- **Controlled or uncontrolled**: pass `showCategoryFilter` / `showSort` alone
+  for built-in state, or pass `category` + `onCategoryChange` and/or `sort` +
+  `onSortChange` to sync with your own URL or state.
+
 ### Server rendering
 
 ```tsx
@@ -1467,7 +1534,8 @@ Tokens: `fontFamily`, `fontSize`, `background`, `surface`, `foreground`,
 `mutedForeground`, `border`, `buttonBackground`, `buttonForeground`,
 `buttonHoverBackground`, `hoverSurface`, `focusRing`, `error`, `badgeBackground`,
 `badgeForeground`, `radius`, `ratingStar`. Slots (`PRODUCT_LIST_SLOT_NAMES`, also exposed as
-`data-bitsnap-products-slot`): `root`, `grid`, `card`, `cardLink`, `image`,
+`data-bitsnap-products-slot`): `root`, `toolbar`, `categories`, `categoryChip`,
+`sort`, `sortLabel`, `sortSelect`, `grid`, `card`, `cardLink`, `image`,
 `imagePlaceholder`, `body`, `name`, `description`, `price`, `comparePrice`,
 `rating`, `ratingStar`, `ratingCount`, `badge`, `model3dBadge`, `actions`, `addToCartButton`, `selectButton`, `message`, `pagination`,
 `paginationButton`, `pageIndicator`, `emptyState`, `error`, `retryButton`,
@@ -1479,7 +1547,13 @@ Build your own layout on the same data:
 
 ```tsx
 const { products, totalCount, page, pageCount, setPage, isLoading, error, refetch } =
-  useProducts({ projectID: "your-project-id", pageSize: 12, search });
+  useProducts({
+    projectID: "your-project-id",
+    pageSize: 12,
+    search,
+    category: "kursy",
+    sort: "price_asc",
+  });
 ```
 
 It uses a plain `fetch` without credentials, does not read the global project ID
@@ -1489,13 +1563,35 @@ rendering and uses `initialData` for the first request instead of fetching
 current page, `page` falls back to the last page. `page` starts at 1; `products` keeps the previous page while the next one
 loads.
 
+### `useCategories` and `fetchCategories` (since 1.37.0)
+
+```tsx
+import { fetchCategories, useCategories } from "bitsnap-react/catalog";
+
+// Server (or anywhere without React):
+const { items } = await fetchCategories({ projectID: "your-project-id" });
+
+// Client hook (plain useState/useEffect, no React Query, credentials: "omit"):
+const { categories, isLoading, error, refetch } = useCategories({
+  projectID: "your-project-id",
+  initialData: items, // optional: skips the first client fetch
+});
+```
+
+Both `useCategories` and `fetchCategories` are exported from `bitsnap-react`
+and `bitsnap-react/catalog`. Each category has `{ id, slug, name, description,
+defaultSort, productCount }`. Pass `enabled: false` to `useCategories` to defer
+fetching until needed.
+
 ### Embedding on your own site (CORS)
 
 The list calls `GET {host}/api/integrations/{projectID}/public-commerce/product-list`
-from the browser. The domain of the embedding site must be known to the project:
-add it to the project's site, success or cancel URLs, or to the allowed domains
-in the Bitsnap dashboard. Otherwise the browser blocks the response. On a Bitsnap
-custom domain nothing has to be configured.
+(and `GET {host}/api/integrations/{projectID}/public-commerce/categories` when
+`showCategoryFilter` or `useCategories` is used) from the browser. The domain of
+the embedding site must be known to the project: add it to the project's site,
+success or cancel URLs, or to the allowed domains in the Bitsnap dashboard.
+Otherwise the browser blocks the response. On a Bitsnap custom domain nothing has
+to be configured.
 
 ## 3D product viewer (`bitsnap-react/viewer3d`)
 
