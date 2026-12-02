@@ -433,6 +433,41 @@ describe("ProductList category chips (showCategoryFilter)", () => {
       page.win.Element.prototype.scrollIntoView = original;
     }
   });
+
+  it("matches category slugs case-insensitively and avoids narrow-viewport overflow classes", async () => {
+    mockApi();
+    const mixedCaseCategories: PublicCategory[] = [
+      { ...CATEGORIES[0], slug: " Kursy " },
+      CATEGORIES[1],
+    ];
+    const { container } = await mount({
+      showCategoryFilter: true,
+      showSort: true,
+      category: "kursy",
+      initialCategories: mixedCaseCategories,
+    });
+
+    const group = container.querySelector('[data-bitsnap-products-slot="categories"]')!;
+    assert.equal(group.classList.contains("-mx-1"), false);
+    assert.equal(group.classList.contains("max-w-full"), true);
+
+    const chips = [
+      ...group.querySelectorAll<HTMLButtonElement>(
+        '[data-bitsnap-products-slot="categoryChip"]',
+      ),
+    ];
+    assert.deepEqual(
+      chips.map((c) => c.getAttribute("aria-pressed")),
+      ["false", "true", "false"],
+    );
+
+    const sort = container.querySelector('[data-bitsnap-products-slot="sort"]')!;
+    const sortSelect = container.querySelector('[data-bitsnap-products-slot="sortSelect"]')!;
+    assert.equal(sort.classList.contains("max-w-full"), true);
+    assert.equal(sort.classList.contains("min-w-0"), true);
+    assert.equal(sortSelect.classList.contains("max-w-full"), true);
+    assert.equal(sortSelect.classList.contains("min-w-0"), true);
+  });
 });
 
 describe("ProductList sort selector (showSort)", () => {

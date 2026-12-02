@@ -519,7 +519,7 @@ function CategoryFilterBar({
   const { texts } = useListContext();
   const group = useSlot(
     "categories",
-    "-mx-1 flex min-w-0 max-w-full flex-1 basis-60 items-center gap-2 overflow-x-auto snap-x snap-proximity px-1 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0",
+    "flex min-w-0 max-w-full flex-1 basis-60 items-center gap-2 overflow-x-auto snap-x snap-proximity py-1 sm:flex-wrap sm:overflow-visible",
   );
   const chip = useSlot("categoryChip", CHIP_CLASS);
   const activeSlugs = parseCategorySlugs(activeCategory);
@@ -542,7 +542,7 @@ function CategoryFilterBar({
         <span className="max-w-[14rem] truncate">{texts.allCategories}</span>
       </button>
       {categories.map((cat) => {
-        const selected = activeSlugs.includes(cat.slug);
+        const selected = activeSlugs.includes(cat.slug.trim().toLowerCase());
         return (
           <button
             key={cat.id}
@@ -576,12 +576,12 @@ function SortControl({
   const selectId = useId();
   const sortSlot = useSlot(
     "sort",
-    cn("inline-flex shrink-0 items-center gap-2", alignEnd && "ml-auto"),
+    cn("inline-flex max-w-full min-w-0 shrink-0 items-center gap-2", alignEnd && "ml-auto"),
   );
   const labelSlot = useSlot("sortLabel", "text-sm font-medium whitespace-nowrap");
   const selectSlot = useSlot(
     "sortSelect",
-    "min-h-10 sm:min-h-9 appearance-none pl-3 pr-8 text-sm font-medium cursor-pointer transition-colors motion-reduce:transition-none",
+    "min-h-10 sm:min-h-9 max-w-full min-w-0 appearance-none pl-3 pr-8 text-sm font-medium cursor-pointer transition-colors motion-reduce:transition-none",
   );
   const extraSort =
     value != null && !BUYER_SORT_KEYS.includes(value) ? value : undefined;
@@ -591,7 +591,7 @@ function SortControl({
       <label {...labelSlot} htmlFor={selectId}>
         {texts.sortLabel}
       </label>
-      <span className="relative inline-flex items-center">
+      <span className="relative inline-flex max-w-full min-w-0 items-center">
         <select
           id={selectId}
           {...selectSlot}
