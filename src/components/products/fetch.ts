@@ -30,6 +30,14 @@ export function isProductSortKey(value: unknown): value is ProductSortKey {
 
 export const DEFAULT_PAGE_SIZE = 24;
 export const MAX_PAGE_SIZE = 48;
+/** At most this many category slugs in one public `?category=` filter. */
+export const MAX_CATEGORY_SLUGS = 10;
+/** Longest category slug accepted by the backend. */
+export const MAX_CATEGORY_SLUG_LENGTH = 80;
+
+// C0 controls (NUL included), DEL and C1 controls.
+// eslint-disable-next-line no-control-regex
+const CATEGORY_CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 
 export type ProductListQuery = {
   projectID: string;
@@ -85,7 +93,11 @@ export function normalizeHost(host: string): string {
   return host.replace(/\/+$/, "");
 }
 
-/** Parses one slug, a comma list, or an array into unique, trimmed, lowercase slugs. */
+/**
+ * Parses one slug, a comma list, or an array into canonical, sorted, unique,
+ * trimmed, lowercase slugs matching the backend contract: drops slugs over 80
+ * characters or containing control characters, and caps at 10 slugs.
+ */
 export function parseCategorySlugs(
   category: string | readonly string[] | undefined,
 ): string[] {
@@ -101,13 +113,22 @@ export function parseCategorySlugs(
     }
     for (const part of value.split(",")) {
       const slug = part.trim().toLowerCase();
-      if (slug.length > 0 && !seen.has(slug)) {
-        seen.add(slug);
-        result.push(slug);
+      if (
+        slug.length === 0 ||
+        slug.length > MAX_CATEGORY_SLUG_LENGTH ||
+        CATEGORY_CONTROL_CHARS.test(slug) ||
+        seen.has(slug)
+      ) {
+        continue;
+      }
+      seen.add(slug);
+      result.push(slug);
+      if (result.length >= MAX_CATEGORY_SLUGS) {
+        return result.sort();
       }
     }
   }
-  return result;
+  return result.sort();
 }
 
 /** Serializes category slugs for `?category=`, or `undefined` when none. */

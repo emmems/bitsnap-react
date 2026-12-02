@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { withClientParam } from "../../lib/client-header.ts";
+import { BitsnapModels } from "../../models.ts";
 import { afterEach, describe, it } from "node:test";
 import {
   buildCategoriesURL,
@@ -7,7 +8,11 @@ import {
   clampPageSize,
   fetchCategories,
   fetchProductList,
+  MAX_CATEGORY_SLUG_LENGTH,
+  MAX_CATEGORY_SLUGS,
+  normalizeCategoryParam,
   pageCountFor,
+  parseCategorySlugs,
   PRODUCT_SORT_KEYS,
   ProductListError,
   sanitizeCategoryRefs,
@@ -68,19 +73,71 @@ describe("buildProductListURL", () => {
     assert.ok(buildProductListURL({ ...base, projectID: "a/b" }).includes("/a%2Fb/"));
   });
 
-  it("adds category (single, comma list, or array) normalized and deduplicated", () => {
+  it("adds category (single, comma list, or array) normalized, sorted, deduplicated, filtered and capped", () => {
     const single = new URL(buildProductListURL({ ...base, category: "  Ebooks " }));
     assert.equal(single.searchParams.get("category"), "ebooks");
 
     const list = new URL(
       buildProductListURL({ ...base, category: ["Courses", "ebooks, audio", "courses", " "] }),
     );
-    assert.equal(list.searchParams.get("category"), "courses,ebooks,audio");
+    assert.equal(list.searchParams.get("category"), "audio,courses,ebooks");
+
+    // Different input orders yield the same canonical query string.
+    assert.equal(
+      buildProductListURL({ ...base, category: ["ebooks", "courses", "audio"] }),
+      buildProductListURL({ ...base, category: ["audio", "courses", "ebooks"] }),
+    );
 
     for (const empty of [undefined, "", " , ", [], ["  "]]) {
       const url = new URL(buildProductListURL({ ...base, category: empty }));
       assert.equal(url.searchParams.has("category"), false, `empty=${JSON.stringify(empty)}`);
     }
+  });
+
+  it("drops category slugs over 80 chars or with control characters and caps at 10", () => {
+    const exact80 = "a".repeat(MAX_CATEGORY_SLUG_LENGTH);
+    const over80 = "b".repeat(MAX_CATEGORY_SLUG_LENGTH + 1);
+    assert.deepEqual(
+      parseCategorySlugs([
+        exact80,
+        over80,
+        "bad\u0000nul",
+        "bad\u001fctrl",
+        "bad\ncrlf",
+        "bad\u007fdel",
+        "bad\u0080c1",
+        "bad\u009fc1",
+        "valid-slug",
+      ]),
+      [exact80, "valid-slug"],
+    );
+
+    assert.equal(
+      normalizeCategoryParam([over80, "bad\u0000slug"]),
+      undefined,
+    );
+
+    const many = [
+      "bad\u0000skip",
+      over80,
+      "cat-01",
+      "cat-01",
+      ...Array.from({ length: 12 }, (_, i) => `cat-${String(i + 1).padStart(2, "0")}`),
+    ];
+    const parsed = parseCategorySlugs(many);
+    assert.equal(parsed.length, MAX_CATEGORY_SLUGS);
+    assert.deepEqual(parsed, [
+      "cat-01",
+      "cat-02",
+      "cat-03",
+      "cat-04",
+      "cat-05",
+      "cat-06",
+      "cat-07",
+      "cat-08",
+      "cat-09",
+      "cat-10",
+    ]);
   });
 
   it("adds sort only for valid allowlisted keys and omits it for old callers", () => {
@@ -323,5 +380,32 @@ describe("fetchCategories", () => {
     globalThis.fetch = (async () =>
       new Response(JSON.stringify({ items: "nope" }), { status: 200 })) as typeof fetch;
     await assert.rejects(fetchCategories({ projectID: "abc" }), ProductListError);
+  });
+});
+
+describe("PublicCategorySchema", () => {
+  it("falls back to newest on an unknown future defaultSort without throwing", () => {
+    const parsed = BitsnapModels.PublicCategoryListResponseSchema.parse({
+      items: [
+        {
+          id: "cat_1",
+          slug: "kursy",
+          name: "Kursy",
+          description: null,
+          defaultSort: "future_sort_key",
+          productCount: 3,
+        },
+        {
+          id: "cat_2",
+          slug: "ebooki",
+          name: "E-booki",
+          description: "Opis",
+          defaultSort: "price_asc",
+          productCount: 5,
+        },
+      ],
+    });
+    assert.equal(parsed.items[0].defaultSort, "newest");
+    assert.equal(parsed.items[1].defaultSort, "price_asc");
   });
 });

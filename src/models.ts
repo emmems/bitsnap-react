@@ -77,7 +77,7 @@ export namespace BitsnapModels {
     slug: z.string().min(1),
     name: z.string().min(1),
     description: z.union([z.string(), z.null()]),
-    defaultSort: ProductSortKeySchema,
+    defaultSort: ProductSortKeySchema.catch("newest"),
     productCount: z.number().int().min(0),
   });
   export type PublicCategory = z.infer<typeof PublicCategorySchema>;

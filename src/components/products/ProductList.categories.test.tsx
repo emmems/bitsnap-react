@@ -159,7 +159,7 @@ describe("ProductList backward compatibility", () => {
     });
 
     assert.equal(requests.length, 1);
-    assert.equal(requests[0].searchParams.get("category"), "kursy,ebooki");
+    assert.equal(requests[0].searchParams.get("category"), "ebooki,kursy");
     assert.equal(requests[0].searchParams.get("sort"), "price_asc");
 
     // New array reference with the same slugs must not trigger another fetch.
