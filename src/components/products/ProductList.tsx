@@ -402,6 +402,12 @@ function ProductCard({
       : 0;
   const isDescribedSale = (badge: PublicListBadge) =>
     badge.key === "sale" && salePercent >= 1;
+  function describeSale(label: string): string {
+    const discount = fillProductListText(texts.saleBadgeDescription, { percent: salePercent });
+    // The server localizes the whole suffix, including the preposition and optional year.
+    const end = /^-\d+%(\s+.+)$/.exec(label)?.[1] ?? "";
+    return discount + end;
+  }
   const describedBy =
     badges.length > 0
       ? [
@@ -494,9 +500,7 @@ function ProductCard({
               {badge.label}
               {isDescribedSale(badge) ? (
                 <span id={saleDescriptionId(index)} hidden>
-                  {fillProductListText(texts.saleBadgeDescription, {
-                    percent: salePercent,
-                  })}
+                  {describeSale(badge.label)}
                 </span>
               ) : null}
             </span>

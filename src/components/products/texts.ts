@@ -47,7 +47,8 @@ export type ProductListTexts = {
   lowestPriceCaption: string;
   /**
    * Screen reader text of the `sale` badge ("-25%"); `{percent}` is the
-   * whole percent. Only the percent: the price line already reads what it is
+   * whole percent. A timed sale appends the server-localized end date.
+   * The price line already reads what the discount is
    * measured against (`lowestPriceCaption`). Since 1.39.0.
    */
   saleBadgeDescription: string;

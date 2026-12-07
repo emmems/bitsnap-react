@@ -75,6 +75,11 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.40.0
+
+- Catalog product links announce the end date of a timed sale alongside its discount,
+  including when the shop customizes `saleBadgeDescription`.
+
 ## 1.39.0
 
 - **`ProductList`: product badges.** `PublicListProduct` (and

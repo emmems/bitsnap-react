@@ -216,6 +216,26 @@ describe("ProductList badges", () => {
     assert.doesNotMatch(description ?? "", /30 dni|najniższ/i);
   });
 
+  for (const [locale, label, override, expected] of [
+    ["pl", "-25% do 12.12", undefined, "Obniżka 25% do 12.12"],
+    ["en", "-25% until 12 Dec 2027", undefined, "25% off until 12 Dec 2027"],
+    ["en", "-25% until 12 Dec", "Save {percent}%", "Save 25% until 12 Dec"],
+    ["en", "-25%", "Save {percent}%", "Save 25%"],
+  ] as const) {
+    it(`describes the sale once as "${expected}"`, () => {
+      const item = product(1, { compareAtPrice: 10000, badges: [{ ...sale, label }] });
+      const card = cardOf(render([item], {
+        locale,
+        texts: override ? { saleBadgeDescription: override } : undefined,
+      }), "slug-1");
+      const ids = attr(card, "aria-describedby")?.split(" ");
+      assert.equal(ids?.length, 1);
+      assert.ok(card.includes(`id="${ids[0]}" hidden="">${expected}</span>`));
+      assert.ok(card.includes(`data-kind="auto">${label}<span`));
+      assert.match(card, /slot="badges"[^>]*aria-hidden="true"/);
+    });
+  }
+
   it("wraps a discounted price line with a column gap, so the struck price never keeps an indent", () => {
     const card = cardOf(
       render([product(1, { compareAtPrice: 10000, priceFrom: true, variantCount: 3 })]),
