@@ -13,7 +13,11 @@ import { setLocale } from "../components/checkout/locale";
 import { resetPanelOriginCache } from "../captcha/panel-origin.ts";
 import { setPanelConfig } from "./config.ts";
 import { emailChangeFailureKind } from "./login-adapter.ts";
+import { clearPendingEmailChanges, emailChangePendingKey, hasPendingEmailChange } from "./email-change-pending.ts";
 import { getPanelEmail, getPanelSession, savePanelSession } from "./session-storage.ts";
+
+/** The pending change of the signed-in account (anna@example.com) on the default host. */
+const PENDING_KEY = "bitsnap-login-pending:email-change::anna%40example.com";
 
 const page = setupReactPage("https://konto.bitsnap.pl/panel?state=%22profile%22");
 
@@ -135,6 +139,7 @@ async function requestCode(address = "anna.nowa@example.com") {
   const change = doc().querySelector<HTMLButtonElement>('button[aria-label="Zmień adres e-mail"]');
   assert.ok(change, "the e-mail row offers the change");
   await click(change!);
+  await settle();
   await type(emailInput()!, address);
   await submit(doc().querySelector("form")!);
   await settle();
@@ -168,7 +173,7 @@ describe("PanelProfile: e-mail change", () => {
     assert.equal(requests[0].locale, "pl-PL");
     assert.match(doc().body.textContent ?? "", /Wysłaliśmy kod na anna\.nowa@example\.com/);
     assert.match(doc().body.textContent ?? "", /Dostępy, kursy i biblioteka przejdą na nowy adres/);
-    assert.ok(page.win.sessionStorage.getItem("bitsnap-login-pending:email-change::"), "pending step under its own key");
+    assert.ok(page.win.sessionStorage.getItem(PENDING_KEY), "pending step under its own key");
     assert.equal(page.win.sessionStorage.getItem("bitsnap-login-pending:panel::"), null, "never the login's key");
 
     await enterCode("012345");
@@ -180,7 +185,7 @@ describe("PanelProfile: e-mail change", () => {
     assert.equal(getPanelSession(), "new-token");
     assert.equal(getPanelEmail(), "anna.nowa@example.com");
     assert.equal(page.win.sessionStorage.getItem("bitsnap-panel-email-changed"), "anna.nowa@example.com");
-    assert.equal(page.win.sessionStorage.getItem("bitsnap-login-pending:email-change::"), null);
+    assert.equal(page.win.sessionStorage.getItem(PENDING_KEY), null);
   });
 
   it("shows the success message once after the reload", async () => {
@@ -221,7 +226,7 @@ describe("PanelProfile: e-mail change", () => {
     assert.equal(codeInput(), null, "left the code step");
     assert.equal(emailInput()?.value, "anna.nowa@example.com");
     assert.equal(alertText(), "Kod wygasł. Wyślij nowy kod.");
-    assert.equal(page.win.sessionStorage.getItem("bitsnap-login-pending:email-change::"), null);
+    assert.equal(page.win.sessionStorage.getItem(PENDING_KEY), null);
   });
 
   it("an address already in use is reported after the code, back on step 1", async () => {
@@ -263,12 +268,49 @@ describe("PanelProfile: e-mail change", () => {
     await mount();
     const change = doc().querySelector<HTMLButtonElement>('button[aria-label="Zmień adres e-mail"]')!;
     await click(change);
+    await settle();
     assert.ok(emailInput());
     await click(button("Anuluj")!);
     assert.equal(emailInput(), null);
     const again = doc().querySelector<HTMLButtonElement>('button[aria-label="Zmień adres e-mail"]');
     assert.equal(doc().activeElement, again);
     assert.equal(requests.length, 0);
+  });
+
+  it("a pending change belongs to its account: another buyer on this tab never sees it", async () => {
+    await mount();
+    await requestCode();
+    assert.ok(codeInput(), "anna is on the code step");
+    assert.equal(emailChangePendingKey(undefined, " Anna@Example.com "), PENDING_KEY);
+    await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    doc().body.innerHTML = "";
+
+    // Anna comes back: the code step is restored.
+    await mount();
+    assert.ok(codeInput(), "restored for the same account");
+    await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    doc().body.innerHTML = "";
+
+    // Someone else signs in on this tab: no code step, no address of anna's.
+    savePanelSession(undefined, "other-token", "jan@example.com");
+    await mount("jan@example.com");
+    assert.equal(codeInput(), null);
+    assert.equal(emailInput(), null);
+    assert.doesNotMatch(doc().body.textContent ?? "", /anna\.nowa@example\.com/);
+  });
+
+  it("logout drops every pending change of this host and nothing else", () => {
+    page.win.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ email: "anna.nowa@example.com", resendAt: 0, sentAt: Date.now() }));
+    page.win.sessionStorage.setItem(emailChangePendingKey(undefined, "jan@example.com"), "{}");
+    page.win.sessionStorage.setItem(emailChangePendingKey("https://other.example", "anna@example.com"), "{}");
+    page.win.sessionStorage.setItem("bitsnap-login-pending:panel::", "{}");
+    assert.ok(hasPendingEmailChange(undefined, "anna@example.com"));
+
+    clearPendingEmailChanges(undefined);
+    assert.equal(page.win.sessionStorage.getItem(PENDING_KEY), null);
+    assert.equal(page.win.sessionStorage.getItem(emailChangePendingKey(undefined, "jan@example.com")), null);
+    assert.ok(page.win.sessionStorage.getItem(emailChangePendingKey("https://other.example", "anna@example.com")));
+    assert.ok(page.win.sessionStorage.getItem("bitsnap-login-pending:panel::"));
   });
 
   it("a shop panel shows no change button, only a link to the account", async () => {

@@ -10,7 +10,6 @@ import { Label } from "../../ui/label";
 import { Spinner } from "../../ui/spinner";
 import { kindFromRpcError } from "../../ui/email-code-login/errors";
 import { OtpCodeField } from "../../ui/email-code-login/OtpCodeField";
-import { pendingLoginKey, readPendingLogin } from "../../ui/email-code-login/pending";
 import { fillText, resolveEmailCodeTexts } from "../../ui/email-code-login/texts";
 import {
   useEmailCodeLogin,
@@ -18,18 +17,13 @@ import {
   type FailureKind,
   type LoginNotice,
 } from "../../ui/email-code-login/useEmailCodeLogin";
+import { EMAIL_CHANGED_FLASH_KEY, emailChangePendingKey } from "../email-change-pending";
 import { emailChangeFailureKind } from "../login-adapter";
 import { clearPanelSession, savePanelSession } from "../session-storage";
 import type { PanelTexts } from "../texts";
 
 /** What the confirm call gives back: the new session, or none when minting it failed. */
 type EmailChangeResult = { accessToken: string; email: string };
-
-/** `sessionStorage` flag that carries the success message over the reload. */
-export const EMAIL_CHANGED_FLASH_KEY = "bitsnap-panel-email-changed";
-
-/** The pending step of a change, separate from a pending login (plan 2.4). */
-export const emailChangePendingKey = (host?: string) => pendingLoginKey("email-change", undefined, host);
 
 /** Failures of a code that a new address fixes, not a new code: back to step 1. */
 const BACK_TO_ADDRESS = new Set<FailureKind>(["expired", "emailInUse", "emailBlocked"]);
@@ -41,23 +35,6 @@ const FIELD =
 const LINK =
   "inline-flex min-h-11 items-center rounded-sm px-1 text-sm underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:no-underline disabled:opacity-50";
 const MUTED = "text-sm leading-5 text-(--panel-muted)";
-
-/** Reads (and removes) the address the last change moved this device to. */
-export function takeEmailChangedFlash(): string | null {
-  try {
-    if (typeof window === "undefined") return null;
-    const email = window.sessionStorage.getItem(EMAIL_CHANGED_FLASH_KEY);
-    if (email != null) window.sessionStorage.removeItem(EMAIL_CHANGED_FLASH_KEY);
-    return email;
-  } catch {
-    return null;
-  }
-}
-
-/** Whether a change is waiting for its code (restored after a reload or an app switch). */
-export function hasPendingEmailChange(host?: string): boolean {
-  return readPendingLogin(emailChangePendingKey(host)) != null;
-}
 
 export type PanelEmailChangeProps = {
   accessToken: string;
@@ -138,7 +115,7 @@ export function PanelEmailChange({ accessToken, currentEmail, host, texts, panel
   const change = useEmailCodeLogin<EmailChangeResult>({
     adapter,
     texts: codeTexts,
-    storageKey: emailChangePendingKey(host),
+    storageKey: emailChangePendingKey(host, currentEmail),
     onVerified: ({ accessToken: token, email }) => {
       if (!token) {
         // The old session was revoked with the change: drop it, then offer a new sign-in.

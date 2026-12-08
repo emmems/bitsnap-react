@@ -8,7 +8,8 @@ import { NotificationSettings } from "../notifications/NotificationSettings";
 import { usePanelConfig } from "../PanelProvider";
 import { getPanelSession } from "../session-storage";
 import { getPanelTexts } from "../texts";
-import { PanelEmailChange, hasPendingEmailChange, takeEmailChangedFlash } from "./PanelEmailChange";
+import { hasPendingEmailChange, takeEmailChangedFlash } from "../email-change-pending";
+import { PanelEmailChange } from "./PanelEmailChange";
 
 interface PanelProfileComponentProps {
   email: string | null;
@@ -49,7 +50,7 @@ export default function PanelProfileComponent({ email, logout, onLocaleChange, a
   const isGlobal = !projectID;
   const token = accessToken ?? getPanelSession(projectID, host);
   const canChange = isGlobal && !!token && !!email;
-  const [changing, setChanging] = useState(() => canChange && hasPendingEmailChange(host));
+  const [changing, setChanging] = useState(() => canChange && !!email && hasPendingEmailChange(host, email));
   const [changedTo] = useState(() => (isGlobal ? takeEmailChangedFlash() : null));
   const panelURL = useGlobalPanelURL(host);
   const changeButton = useRef<HTMLButtonElement>(null);
