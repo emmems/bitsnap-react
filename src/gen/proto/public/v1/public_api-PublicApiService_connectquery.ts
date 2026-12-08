@@ -50,6 +50,18 @@ export const userPanelLogout = PublicApiService.method.userPanelLogout;
 export const userPanelDeleteAccount = PublicApiService.method.userPanelDeleteAccount;
 
 /**
+ * Buyer e-mail change (global panel session only). Both are writes: the names do not start with Get/Resolve.
+ *
+ * @generated from rpc public_api.v1.PublicApiService.UserPanelRequestEmailChange
+ */
+export const userPanelRequestEmailChange = PublicApiService.method.userPanelRequestEmailChange;
+
+/**
+ * @generated from rpc public_api.v1.PublicApiService.UserPanelConfirmEmailChange
+ */
+export const userPanelConfirmEmailChange = PublicApiService.method.userPanelConfirmEmailChange;
+
+/**
  * @generated from rpc public_api.v1.PublicApiService.UserPanelGetProducts
  */
 export const userPanelGetProducts = PublicApiService.method.userPanelGetProducts;
@@ -96,6 +108,16 @@ export const pushRegisterCreatorDevice = PublicApiService.method.pushRegisterCre
  * @generated from rpc public_api.v1.PublicApiService.PushUnregisterCreatorDevice
  */
 export const pushUnregisterCreatorDevice = PublicApiService.method.pushUnregisterCreatorDevice;
+
+/**
+ * Whether the creator panel is switched on (Settings → Aplikacja mobilna) for the e-mail of the mobile
+ * session. False for an unknown e-mail and for a switched-off panel alike. Invalid token: Unauthenticated.
+ * It only decides whether the app shows the panel entry; the panel sign-in is still bound to the Clerk
+ * user id (`/app/mobile-login/confirm`), never to this e-mail match.
+ *
+ * @generated from rpc public_api.v1.PublicApiService.GetMobileAppSettings
+ */
+export const getMobileAppSettings = PublicApiService.method.getMobileAppSettings;
 
 /**
  * iOS SHOP methods
@@ -185,6 +207,20 @@ export const updateNotificationSettings = PublicApiService.method.updateNotifica
  * @generated from rpc public_api.v1.PublicApiService.GetNotificationHistory
  */
 export const getNotificationHistory = PublicApiService.method.getNotificationHistory;
+
+/**
+ * Public sign-up form of a notification subscription page. The only place that records SMS consent of a
+ * new subscriber (Turnstile + rate limits); with the shop's double opt-in on, ConfirmSmsSubscription
+ * records it after the code.
+ *
+ * @generated from rpc public_api.v1.PublicApiService.SubscribeToNotifications
+ */
+export const subscribeToNotifications = PublicApiService.method.subscribeToNotifications;
+
+/**
+ * @generated from rpc public_api.v1.PublicApiService.ConfirmSmsSubscription
+ */
+export const confirmSmsSubscription = PublicApiService.method.confirmSmsSubscription;
 
 /**
  * Product V2 requests
