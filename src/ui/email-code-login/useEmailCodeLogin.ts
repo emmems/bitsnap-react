@@ -28,6 +28,14 @@ export type FailureKind =
    * this shop. Asking again fails the same way, so there is no new-code loop.
    */
   | "sendRefused"
+  /** E-mail change: the new address already belongs to another account. */
+  | "emailInUse"
+  /** E-mail change: the new address is the current one. */
+  | "emailUnchanged"
+  /** E-mail change: the account cannot move to this address. */
+  | "emailBlocked"
+  /** The session may not do this; a new sign-in helps, a retry does not. */
+  | "signInAgain"
   | "network"
   | "unknown";
 
@@ -130,6 +138,14 @@ function describeFailure(
       return { kind: "error", text: texts.wrongShop };
     case "sendRefused":
       return { kind: "error", text: texts.sendRefused };
+    case "emailInUse":
+      return { kind: "error", text: texts.emailInUse };
+    case "emailUnchanged":
+      return { kind: "error", text: texts.emailUnchanged };
+    case "emailBlocked":
+      return { kind: "error", text: texts.emailBlocked };
+    case "signInAgain":
+      return { kind: "error", text: texts.signInAgain };
     case "network":
       return { kind: "error", text: texts.network };
     default:
@@ -247,7 +263,8 @@ export function useEmailCodeLogin<T = void>(
       if (
         kind !== "wrongCode" &&
         kind !== "invalidEmail" &&
-        kind !== "alreadySent"
+        kind !== "alreadySent" &&
+        kind !== "emailUnchanged"
       ) {
         latest.current.onFailure?.(kind, cause);
       }

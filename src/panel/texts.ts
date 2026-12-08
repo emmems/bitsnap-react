@@ -15,6 +15,26 @@ export type PanelTexts = {
   profileHeading: string;
   emailLabel: string;
   noData: string;
+  /** E-mail change (global panel only). */
+  emailChangeAction: string;
+  emailChangeActionLabel: string;
+  emailChangeHeading: string;
+  emailChangeStepEmail: string;
+  emailChangeCurrent: string;
+  emailChangeNewLabel: string;
+  emailChangeHint: string;
+  emailChangeWhatMoves: string;
+  emailChangeConfirm: string;
+  emailChangeConfirming: string;
+  emailChangeCancel: string;
+  /** Placeholder `{email}`. */
+  emailChangeDone: string;
+  /** Placeholder `{email}`. The address changed, but this device must sign in again. */
+  emailChangeDoneSignIn: string;
+  emailChangeSignIn: string;
+  emailChangeSignInAgain: string;
+  /** Shop panel; placeholder `{link}` is the global panel's host name. */
+  emailChangeShopNote: string;
   languageLabel: string;
   polishLanguage: string;
   englishLanguage: string;
@@ -148,6 +168,22 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "profileHeading": "Profil",
     "emailLabel": "E-mail",
     "noData": "Brak danych",
+    "emailChangeAction": "Zmień",
+    "emailChangeActionLabel": "Zmień adres e-mail",
+    "emailChangeHeading": "Zmień adres e-mail",
+    "emailChangeStepEmail": "Krok 1 z 2: podaj nowy adres e-mail.",
+    "emailChangeCurrent": "Obecny adres",
+    "emailChangeNewLabel": "Nowy adres e-mail",
+    "emailChangeHint": "Wyślemy na niego 6-cyfrowy kod. Dopóki go nie wpiszesz, nic się nie zmieni.",
+    "emailChangeWhatMoves": "Dostępy, kursy i biblioteka przejdą na nowy adres. Zamówienia i faktury wystawione wcześniej zostają na starym adresie. Po zmianie zalogujesz się tylko nowym adresem, a stary dostanie powiadomienie.",
+    "emailChangeConfirm": "Potwierdź zmianę",
+    "emailChangeConfirming": "Zmieniamy adres…",
+    "emailChangeCancel": "Anuluj",
+    "emailChangeDone": "Adres zmieniony. Zalogowaliśmy Cię adresem {email}. Panele pojedynczych sklepów poproszą o ponowne logowanie.",
+    "emailChangeDoneSignIn": "Adres zmieniony na {email}. Zaloguj się nowym adresem.",
+    "emailChangeSignIn": "Zaloguj się",
+    "emailChangeSignInAgain": "Zaloguj się ponownie",
+    "emailChangeShopNote": "Adres zmienisz na koncie Bitsnap: {link}",
     "languageLabel": "Język",
     "polishLanguage": "Polski",
     "englishLanguage": "English",
@@ -279,6 +315,22 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "profileHeading": "Profile",
     "emailLabel": "Email",
     "noData": "No data",
+    "emailChangeAction": "Change",
+    "emailChangeActionLabel": "Change email address",
+    "emailChangeHeading": "Change your email address",
+    "emailChangeStepEmail": "Step 1 of 2: enter your new email address.",
+    "emailChangeCurrent": "Current address",
+    "emailChangeNewLabel": "New email address",
+    "emailChangeHint": "We will send a 6-digit code to it. Nothing changes until you enter it.",
+    "emailChangeWhatMoves": "Access, courses and your library move to the new address. Orders and invoices issued before stay with the old address. After the change you sign in only with the new address, and the old one gets a notice.",
+    "emailChangeConfirm": "Confirm the change",
+    "emailChangeConfirming": "Changing the address…",
+    "emailChangeCancel": "Cancel",
+    "emailChangeDone": "Address changed. You are now signed in as {email}. Single-shop panels will ask you to sign in again.",
+    "emailChangeDoneSignIn": "Address changed to {email}. Sign in with the new address.",
+    "emailChangeSignIn": "Sign in",
+    "emailChangeSignInAgain": "Sign in again",
+    "emailChangeShopNote": "You can change the address in your Bitsnap account: {link}",
     "languageLabel": "Language",
     "polishLanguage": "Polski",
     "englishLanguage": "English",

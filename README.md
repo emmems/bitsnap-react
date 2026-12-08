@@ -75,6 +75,25 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.41.0
+
+- **Customer panel, "Konto": the buyer changes their own e-mail address.** On the
+  all-shops panel (no `projectID`) the e-mail row gets a "Zmień" button. Step 1
+  asks for the new address; step 2 takes the 6-digit code sent to it
+  (`PublicApiService.UserPanelRequestEmailChange` / `UserPanelConfirmEmailChange`,
+  needs a Bitsnap server that has them). On success this device stores the new
+  session (`savePanelSession`) and the panel reloads with a confirmation; the old
+  token is already revoked by the server, and single-shop panels ask for a new
+  sign-in. A shop panel shows no form, only a link to the all-shops panel
+  (the origin from `GET <host>/api/panel-origin`). The pending code step is kept
+  under its own key (`bitsnap-login-pending:email-change:…`), never the login's.
+- `FailureKind` gains `emailInUse`, `emailUnchanged`, `emailBlocked` and
+  `signInAgain`, with PL/EN texts in `EmailCodeTexts`
+  (`FailureMessage` values 28-30 and `UNAUTHORIZED` of the change calls).
+  An expired code, or an address that turns out taken or blocked after the
+  code, goes back to step 1 with the typed address kept.
+- New panel texts `emailChange*` in `PanelTexts`.
+
 ## 1.40.0
 
 - Catalog product links announce the end date of a timed sale alongside its discount,

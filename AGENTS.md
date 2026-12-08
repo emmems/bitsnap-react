@@ -103,6 +103,10 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
   framed from the panel origin the server reports at `GET <host>/api/panel-origin`
   (the API host when the server has none); the widget's message is accepted from
   that origin only. Code: `src/captcha/panel-origin.ts`.
+- Since 1.41.0 the all-shops panel's "Konto" screen lets the buyer change their
+  e-mail address (new address, then a 6-digit code sent to it). It needs a
+  session minted on the panel origin; shop panels only link to the all-shops
+  panel. Code: `src/panel/components/PanelEmailChange.tsx`.
 - The e-mail-code logins (`PanelLogin`, `BitsnapReturns`, notifications) show
   the shop logo from the shop settings above the form (Bitsnap's logo when the
   shop has none). `showLogo={false}` hides it; `logoUrl` / `logoDarkUrl`

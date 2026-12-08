@@ -61,6 +61,14 @@ export type EmailCodeTexts = {
   wrongShop: string;
   /** The server refused to send a code: this page may not sign in for this shop. */
   sendRefused: string;
+  /** E-mail change: the new address already belongs to another account. */
+  emailInUse: string;
+  /** E-mail change: the new address is the current one. */
+  emailUnchanged: string;
+  /** E-mail change: the account cannot move to this address (support decides). */
+  emailBlocked: string;
+  /** The session may not do this (expired, or made outside the panel): sign in again. */
+  signInAgain: string;
   network: string;
   generic: string;
 };
@@ -107,6 +115,12 @@ export const EMAIL_CODE_TEXT_TABLES: LocaleTables<EmailCodeTextKey> = {
       "Ten kod logowania jest do innego sklepu. Poproś o nowy kod na tej stronie.",
     sendRefused:
       "Logowanie na tej stronie jest teraz niedostępne. Skontaktuj się ze sklepem.",
+    emailInUse:
+      "Ten adres jest już przypisany do innego konta. Użyj innego adresu albo napisz do wsparcia.",
+    emailUnchanged: "To Twój obecny adres.",
+    emailBlocked: "Na ten adres nie możemy przenieść konta. Napisz do wsparcia.",
+    signInAgain:
+      "Ze względów bezpieczeństwa zaloguj się ponownie i spróbuj jeszcze raz.",
     network: "Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.",
     generic: "Coś poszło nie tak. Spróbuj ponownie.",
   },
@@ -149,6 +163,11 @@ export const EMAIL_CODE_TEXT_TABLES: LocaleTables<EmailCodeTextKey> = {
       "This sign-in code is for another shop. Request a new code on this page.",
     sendRefused:
       "Signing in on this page is not available right now. Please contact the shop.",
+    emailInUse:
+      "This address already belongs to another account. Use a different address or contact support.",
+    emailUnchanged: "This is your current address.",
+    emailBlocked: "We cannot move your account to this address. Please contact support.",
+    signInAgain: "For your security, sign in again and try once more.",
     network: "Cannot reach the server. Check your connection and try again.",
     generic: "Something went wrong. Please try again.",
   },

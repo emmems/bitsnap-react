@@ -460,6 +460,7 @@ useEffect(() => {
         {activeScreen === "profile" && (
           <PanelProfileComponent
             email={email}
+            accessToken={accessToken}
             logout={logout}
             onLocaleChange={() => refreshLocale(value => value + 1)}
           />
