@@ -27,6 +27,7 @@ import LazyPanelMessages from "./LazyPanelMessages";
 import { usePanelChat } from "../chat-visibility";
 import PublicOrderPage from "./PublicOrderPage";
 import { clearPanelSession, getPanelEmail, getPanelSession } from "../session-storage";
+import { clearPendingEmailChanges } from "../email-change-pending";
 import { clearQrCache } from "./products/ticket/qr-cache";
 
 export type PanelScreen =
@@ -145,6 +146,7 @@ const PanelPage = ({
       // Clear local state even when the logout call fails (e.g. offline).
       if (typeof window !== "undefined") {
         clearPanelSession(projectID, host);
+        clearPendingEmailChanges(host);
         clearQrCache();
         window.location.reload();
       }
@@ -460,6 +462,7 @@ useEffect(() => {
         {activeScreen === "profile" && (
           <PanelProfileComponent
             email={email}
+            accessToken={accessToken}
             logout={logout}
             onLocaleChange={() => refreshLocale(value => value + 1)}
           />

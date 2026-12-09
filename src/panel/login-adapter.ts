@@ -40,3 +40,30 @@ export function panelFailureKind(
       return "unknown";
   }
 }
+
+/**
+ * Kind of failure for each `FailureMessage` the e-mail change RPCs return
+ * (`UserPanelRequestEmailChange`, `UserPanelConfirmEmailChange`). The three
+ * address answers get their own kinds. `UNAUTHORIZED` here is never about a
+ * shop: the session may not change the address (it expired, was revoked, or
+ * was made outside the panel), so the buyer signs in again.
+ * `GENERATE_ACCESS_TOKEN_FAILED` is not a failure of the change (the address
+ * did change); the caller handles it before asking for a kind.
+ */
+export function emailChangeFailureKind(
+  failure: FailureMessage,
+  phase: "send" | "verify" = "verify",
+): FailureKind {
+  switch (failure) {
+    case FailureMessage.EMAIL_ALREADY_IN_USE:
+      return "emailInUse";
+    case FailureMessage.EMAIL_UNCHANGED:
+      return "emailUnchanged";
+    case FailureMessage.EMAIL_ADDRESS_BLOCKED:
+      return "emailBlocked";
+    case FailureMessage.UNAUTHORIZED:
+      return "signInAgain";
+    default:
+      return panelFailureKind(failure, phase);
+  }
+}
