@@ -13,6 +13,11 @@ export type BitsnapAnalyticsProviderProps = {
   /** Public project key (the `projectID` the rest of the SDK uses). */
   projectKey: string;
   env?: TrackerOptions["env"];
+  /**
+   * `"external"` when your own consent tool reports the choice with `setAnalyticsConsent()`;
+   * `"bitsnap"` when the page shows the Bitsnap banner of this project. See `TrackerOptions`.
+   */
+  consentSource?: TrackerOptions["consentSource"];
   /** `false` turns tracking off. */
   enabled?: boolean;
   endpoint?: string;
@@ -41,12 +46,13 @@ export function BitsnapAnalyticsProvider({
   env,
   enabled,
   endpoint,
+  consentSource,
   onEvent,
   autoPageViews,
   children,
 }: BitsnapAnalyticsProviderProps) {
   const tracker = useMemo(
-    () => initTracker({ projectKey, env, endpoint, enabled }),
+    () => initTracker({ projectKey, env, endpoint, enabled, consentSource }),
     // The tracker is a per-page singleton; `initTracker` applies env/endpoint/enabled changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [projectKey, env, endpoint],

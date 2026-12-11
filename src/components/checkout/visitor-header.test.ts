@@ -54,10 +54,12 @@ describe("X-Bitsnap-Visitor on checkout requests", () => {
       assert.equal(requests[0].headers["X-Bitsnap-Visitor"], ID);
       assert.ok(requests[0].headers["X-Bitsnap-Client"], "the client header stays");
 
+      // The banner on the seller's site is the page's consent source: without granted analytics
+      // the server is told not to compute its daily visitor id either.
       for (const choice of [false, null]) {
         consent(choice);
         await call();
-        assert.ok(!("X-Bitsnap-Visitor" in requests.at(-1)!.headers), `choice ${choice}`);
+        assert.equal(requests.at(-1)!.headers["X-Bitsnap-Visitor"], "denied", `choice ${choice}`);
       }
       delete (page.win as unknown as { BitsnapConsent?: unknown }).BitsnapConsent;
       await call();

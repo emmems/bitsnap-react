@@ -2392,7 +2392,48 @@ A small tracker that sends buyer-behaviour events (page views, product views, ca
 
 What an event holds: the event name, a timestamp, the page host and path (no query string, no fragment), the referrer's host, `utm_*` and `ref` from the landing URL, ids of the product/variant/order involved, and a few numbers (price in minor units, quantity). It never holds names, emails, phone numbers, addresses, IPs, coupon codes, form values or free text.
 
-Tracking stays off when `enabled` is `false`, when the browser sends Global Privacy Control (`navigator.globalPrivacyControl`), or when the browser is automated (`navigator.webdriver`). When [Bitsnap Consent](#cookie-consent-bitsnap-consent) is on the page and the visitor rejected analytics, the tracker stops and drops what it had queued. Without a stored choice it keeps going, because it stores nothing on the device (the `bs_vid_<projectKey>` cookie needs a granted choice).
+Tracking stays off when `enabled` is `false`, when the browser sends Global Privacy Control (`navigator.globalPrivacyControl`), or when the browser is automated (`navigator.webdriver`).
+
+**Consent (since 1.42.0).** What the tracker does depends on whether the page has a *consent source*:
+
+- **No consent source** (no Bitsnap banner of your project and no connected consent tool): the tracker measures without consent, as before. A rejection on some other Bitsnap banner on the page still stops it.
+- **The Bitsnap banner of your project** ([Bitsnap Consent](#cookie-consent-bitsnap-consent), project scope, or site scope on your own domain): nothing is sent until the visitor grants analytics. Until then the page's events wait in memory (at most 500, gone when the page closes) and go out only on acceptance, so the page on which the visitor accepts is still counted; a refusal drops them, a withdrawal stops tracking. Declare the banner up front with `data-consent-source="bitsnap"` (or `consentSource: "bitsnap"`), so a banner that loads after the tracker still counts; Bitsnap's own pages do that.
+- **Your own consent tool (CMP)**: connect it and pass its analytics (statistics) choice, see below. It wins over a Bitsnap banner.
+
+With Global Privacy Control, or with a consent source and no granted analytics, checkout requests also carry `X-Bitsnap-Visitor: denied`, so the Bitsnap server does not compute its daily visitor id from the IP and User-Agent either.
+
+#### Your own consent tool (CMP)
+
+Declare the source up front, then report the choice once your tool has loaded it and again on every change:
+
+```html
+<script src="https://bitsnap.pl/embed/v1/analytics.js" data-project="pk_…" data-consent-source="external" defer></script>
+<script>
+  // Cookiebot example: statistics = analytics. Use your tool's own callbacks.
+  function reportBitsnapConsent() {
+    window.bitsnap = window.bitsnap || { q: [] };
+    var granted = !!(window.Cookiebot && Cookiebot.consent && Cookiebot.consent.statistics);
+    if (window.bitsnap.consent) window.bitsnap.consent(granted);
+    else window.bitsnap.q.push(["consent", granted]);
+  }
+  window.addEventListener("CookiebotOnConsentReady", reportBitsnapConsent);
+  window.addEventListener("CookiebotOnAccept", reportBitsnapConsent);
+  window.addEventListener("CookiebotOnDecline", reportBitsnapConsent);
+</script>
+```
+
+Push the consent call before any queued `track` call, or let the script sort it: queued `consent` calls run first. In a bundle, use the exports of `bitsnap-react/analytics`:
+
+```ts
+import { setAnalyticsConsent } from "bitsnap-react/analytics";
+
+// <BitsnapAnalyticsProvider projectKey="pk_…" consentSource="external"> (or initTracker({ …, consentSource: "external" }))
+cmp.onChange((choice) => setAnalyticsConsent(choice.statistics === true));
+```
+
+`connectConsentManager()` declares the tool without a choice (same as `consentSource: "external"`). Until the first `setAnalyticsConsent(true)`, nothing is sent, no `bs_vid_<projectKey>` cookie is set, and events wait in memory (at most 500, gone when the page closes). `setAnalyticsConsent(false)` drops them and deletes the cookie.
+
+The Bitsnap creator dashboard (`data-source="dashboard"`) is always measured, also with a refusal or Global Privacy Control; it keeps no cookie.
 
 ### Script tag
 
@@ -2400,13 +2441,15 @@ Tracking stays off when `enabled` is `false`, when the browser sends Global Priv
 <script src="https://bitsnap.pl/embed/v1/analytics.js" data-project="pk_…" defer></script>
 ```
 
-The standalone file is `dist/embed/analytics.js` (about 7.8 KB gzipped, no React). It sends a `page_view` on load and when the path changes through `history.pushState`/`replaceState`/back-forward (a change of the query string or hash alone is not a new page). Attributes: `data-project` (required), `data-env="live|test"`, `data-endpoint` (default `https://collect.bitsnap.pl`), `data-auto="on|off"` (default `on`), `data-page-type="shop|catalog|product|cart|checkout|…"`.
+The standalone file is `dist/embed/analytics.js` (about 8.5 KB gzipped, no React). It sends a `page_view` on load and when the path changes through `history.pushState`/`replaceState`/back-forward (a change of the query string or hash alone is not a new page). Attributes: `data-project` (required), `data-env="live|test"`, `data-endpoint` (default `https://collect.bitsnap.pl`), `data-auto="on|off"` (default `on`), `data-page-type="shop|catalog|product|cart|checkout|…"`, `data-consent-source="external|bitsnap"` (see Consent above).
 
 Bitsnap's own pages set three more: `data-source="script|storefront|dashboard"` (default `script`), `data-channel="embed|hosted|custom_domain"` (default `embed`) and `data-visitor-id`, a 22-character id that is only honoured with `data-source="dashboard"` (on any other source the collector computes the visitor id itself). With `data-source="dashboard"` the script sends `app_page_view` (with the route) instead of `page_view`. Unknown values fall back to the defaults.
 
 ```js
 window.bitsnap.track("product_view", { price_minor: 4900, currency: "PLN", availability: "in_stock" }, { product_id: "…" });
 window.bitsnap.page("product");
+
+window.bitsnap.consent(true); // your consent tool's analytics choice
 
 // Before the script has loaded, queue calls instead:
 (window.bitsnap = window.bitsnap || { q: [] }).q.push(["track", "variant_selected", {}, { product_id: "…" }]);
@@ -2462,7 +2505,7 @@ For your own components, `useInstrument(projectKey, analytics)` returns the same
 
 ### Returning visitors: the `bs_vid_<projectKey>` cookie
 
-Without a cookie the server can only tell visitors apart for one day. When [Bitsnap Consent](#cookie-consent-bitsnap-consent) is on the page and the visitor grants **analytics**, the tracker sets one first-party cookie:
+Without a cookie the server can only tell visitors apart for one day. When [Bitsnap Consent](#cookie-consent-bitsnap-consent) (or your own consent tool, connected with `setAnalyticsConsent`) is on the page and the visitor grants **analytics**, the tracker sets one first-party cookie:
 
 | | |
 | --- | --- |
@@ -2471,12 +2514,12 @@ Without a cookie the server can only tell visitors apart for one day. When [Bits
 | Lifetime | 390 days (under the 13 months the CNIL allows), set once and not extended on later visits |
 | Domain | The widest registrable domain the browser accepts (like Google Analytics), host-only on `localhost` and IP hosts |
 | Attributes | `Path=/; SameSite=Lax`, plus `Secure` on https |
-| Set when | Bitsnap Consent reports `analytics` granted, on load or on the `bitsnap:consent` event |
-| Deleted when | `analytics` is withdrawn or the choice is reset: on the host and every parent domain |
+| Set when | Bitsnap Consent reports `analytics` granted, on load or on the `bitsnap:consent` event, or your consent tool calls `setAnalyticsConsent(true)` |
+| Deleted when | `analytics` is withdrawn or the choice is reset (`setAnalyticsConsent(false)` for your own tool): on the host and every parent domain |
 
 While analytics is granted and the cookie exists, every event carries it as `client_id`, and the requests that create a checkout or payment link (the cart's `/buy` and `/api/payment/link/auto` calls) send it as the `X-Bitsnap-Visitor` header. The server derives a stable visitor id from it, which lets your stats count returning visitors and credit a purchase to the visit that led to it. Without a granted choice (no banner, a refusal, a choice still loading, Global Privacy Control) there is no cookie, no `client_id` and no header, and tracking stays cookieless as before.
 
-The cookie only follows a banner that speaks for the project: a project-scope banner (`scope: "project"`) with the same project key, or, on your own site, a site-scope banner. A banner for another project never sets, reads or deletes it, and on bitsnap.pl (and its subdomains) the site-wide choice is bitsnap's own, so only a project-scope choice for your key counts.
+The cookie only follows a banner that speaks for the project: a project-scope banner (`scope: "project"`) with the same project key, or, on your own site, a site-scope banner (or a site-scope banner the tracker declared with `data-consent-source="bitsnap"`). With your own consent tool connected, it follows that tool's choice instead. A banner for another project never sets, reads or deletes it, and on bitsnap.pl (and its subdomains) the site-wide choice is bitsnap's own, so only a project-scope choice for your key counts.
 
 Declare the cookie in your banner's cookie list (category `analytics`, purpose "shop statistics: recognising returning visitors", lifetime 13 months): add `{ name: "Bitsnap statistics", category: "analytics", cookies: ["bs_vid_<projectKey>"] }` to `services` in the banner config, with your exact bare project key, which also lets the banner delete it on withdrawal from pages that run no tracker. Do not use a `bs_vid_*` prefix: the banner deletes every cookie that matches it, which on a site shared by several merchants (bitsnap.pl) would wipe other projects' ids too.
 

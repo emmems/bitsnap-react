@@ -22,16 +22,26 @@ import { resetAutoPageViews } from "./pageviews";
 import { randomBytes } from "./random";
 import {
   analyticsGranted,
+  bannerSpeaksFor,
+  connectExternalConsent,
   consentApi,
-  consentBelongsTo,
+  consentSourceOf,
+  declareBitsnapConsent,
   deleteVisitorCookie,
+  EXTERNAL_CONSENT_EVENT,
+  externalConsent,
   newVisitorId,
+  NO_ANALYTICS_CONSENT,
   readVisitorCookie,
   readVisitorId,
+  setExternalAnalyticsConsent,
   VISITOR_HEADER,
   writeVisitorCookie,
   type ConsentLike,
+  type ConsentSource,
 } from "./visitor";
+
+export type { ConsentSource } from "./visitor";
 
 export { startAutoPageViews } from "./pageviews";
 
@@ -57,6 +67,14 @@ export type TrackerOptions = {
   onEvent?: (event: ClientEvent) => void;
   /** `console.warn` dropped events. */
   debug?: boolean;
+  /**
+   * The page's consent source, known up front. `"bitsnap"`: the page shows the Bitsnap
+   * consent banner of this project (it may load after the tracker). `"external"`: your own
+   * consent tool reports the choice with `setAnalyticsConsent()`. With a source, nothing is
+   * sent until analytics is granted. Without one the tracker measures as it always did.
+   * Calling `setAnalyticsConsent()` connects an external source too.
+   */
+  consentSource?: ConsentSource;
 };
 
 /** Envelope fields a call site may set per event. */
@@ -103,6 +121,8 @@ export const DEFAULT_ENDPOINT = "https://collect.bitsnap.pl";
 
 const FLUSH_INTERVAL_MS = 5000;
 const FLUSH_AT = 20;
+/** Events kept in memory (never sent) while the consent choice is still loading. */
+const MAX_PENDING = 500;
 // Half the collector's 64 KB body limit, measured in UTF-8 bytes of the whole body.
 const MAX_BODY_BYTES = 32 * 1024;
 // Browsers share ~64 KB of in-flight keepalive requests; stay under it on pagehide.
@@ -216,6 +236,10 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
   const endpointUrl = (endpoint: string | undefined) => `${(endpoint || DEFAULT_ENDPOINT).replace(/\/+$/, "")}/e`;
   let url = endpointUrl(options.endpoint);
   const source = options.source ?? "sdk_react";
+  // The creator dashboard is always measured (owner decision): consent, refusal and GPC do not stop it.
+  const dashboard = source === "dashboard";
+  if (options.consentSource === "bitsnap") declareBitsnapConsent(win, key);
+  else if (options.consentSource === "external") connectExternalConsent(win);
   const channel = options.channel ?? "embed";
   const sdk = `bitsnap-react@${SDK_VERSION}`;
   const pageId = newPageId();
@@ -235,7 +259,10 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
   let timer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<(event: ClientEvent) => void>();
   if (options.onEvent) listeners.add(options.onEvent);
-  /** Events the listeners have not seen yet because consent was still loading. */
+  /**
+   * Events kept in memory while the consent choice is still loading: neither sent nor shown
+   * to the listeners. They go out once analytics is allowed and are dropped otherwise.
+   */
   let held: ClientEvent[] = [];
 
   // -- consent: respect a rejection, wait for the stored choice to load -----
@@ -260,14 +287,50 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
     );
   }
 
-  function consentDenied(): boolean {
-    attachConsent();
+  /** A rejection on a banner that is not this shop's consent source (the rule before 1.42.0). */
+  function legacyDenied(): boolean {
     try {
       if (!attached) return false;
       const state = attached.get();
       return (!!attached.denied && attached.denied("analytics")) || (!!state && state.c.analytics === false);
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * What happens to an event now: `send`, `hold` in memory while the choice is loading, or `drop`.
+   * - The dashboard always sends (owner decision), except from automated browsers.
+   * - Global Privacy Control and automated browsers drop everywhere else.
+   * - With a consent source (the project's Bitsnap banner, or the seller's own tool) only a
+   *   granted choice sends; a refusal and "no choice yet" drop.
+   * - Without a source the tracker measures as before: only a rejection on a banner drops.
+   */
+  function gate(): "send" | "hold" | "drop" {
+    try {
+      if (!enabled) return "drop";
+      const nav = win.navigator as { globalPrivacyControl?: boolean; webdriver?: boolean } | undefined;
+      if (nav?.webdriver === true) return "drop";
+      if (dashboard) return "send";
+      if (nav?.globalPrivacyControl === true) return "drop";
+      attachConsent();
+      const consentSource = consentSourceOf(win, key);
+      if (consentSource === "external") {
+        const choice = externalConsent(win)?.analytics;
+        return choice === true ? "send" : choice === false ? "drop" : "hold";
+      }
+      if (consentSource === "bitsnap") {
+        // Declared up front, but the banner script has not loaded yet (or not this project's banner).
+        if (!attached || !bannerSpeaksFor(win, key) || !consentReady) return "hold";
+        if (analyticsGranted(win, key)) return "send";
+        // A refusal drops; no choice yet keeps the page's events in memory, so the page on which
+        // the visitor accepts is still counted. Nothing leaves before the acceptance.
+        return legacyDenied() ? "drop" : "hold";
+      }
+      if (attached && !consentReady) return "hold";
+      return legacyDenied() ? "drop" : "send";
+    } catch {
+      return "drop";
     }
   }
 
@@ -286,10 +349,22 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
    */
   function syncVisitorCookie(final: boolean) {
     try {
+      if (dashboard) return; // the dashboard brings its own visitor id and keeps no cookie
       attachConsent();
+      const consentSource = consentSourceOf(win, key);
+      if (consentSource === "external") {
+        const choice = externalConsent(win)?.analytics;
+        if (choice === true) {
+          if (active() && readVisitorCookie(win.document, key) === null) writeVisitorCookie(win, key, newVisitorId());
+        } else if (choice === false) {
+          deleteVisitorCookie(win, key);
+        }
+        return;
+      }
       if (!attached) return;
-      // A banner of another project, or bitsnap's own on bitsnap.pl, neither grants nor withdraws this id.
-      if (!consentBelongsTo(win, key)) return;
+      // A banner of another project, or bitsnap's own on bitsnap.pl (unless declared as this
+      // tracker's source), neither grants nor withdraws this id.
+      if (!bannerSpeaksFor(win, key)) return;
       if (analyticsGranted(win, key)) {
         if (active() && readVisitorCookie(win.document, key) === null) writeVisitorCookie(win, key, newVisitorId());
       } else if (final) {
@@ -299,16 +374,20 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
   }
 
   function afterConsentChange() {
-    syncVisitorCookie(true);
-    if (consentDenied()) {
+    syncVisitorCookie(consentReady);
+    const verdict = gate();
+    if (verdict === "drop") {
       queue = [];
       held = [];
       clearTimer();
-    } else {
-      if (consentReady && held.length > 0) {
+    } else if (verdict === "send") {
+      if (held.length > 0) {
         const release = held;
         held = [];
-        release.forEach(notify);
+        release.forEach((event) => {
+          notify(event);
+          queue.push(event);
+        });
       }
       if (queue.length > 0) flush();
     }
@@ -316,13 +395,9 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
 
   // -- state ----------------------------------------------------------------
 
+  /** Tracking may send now (no choice still loading). */
   function active(): boolean {
-    if (!enabled) return false;
-    const nav = win.navigator;
-    if (nav && ((nav as { globalPrivacyControl?: boolean }).globalPrivacyControl === true || nav.webdriver === true)) {
-      return false;
-    }
-    return !consentDenied();
+    return gate() === "send";
   }
 
   function clearTimer() {
@@ -367,12 +442,13 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
     try {
       clearTimer();
       if (queue.length === 0) return;
-      if (!active()) {
+      const verdict = gate();
+      if (verdict === "drop") {
         queue = [];
         return;
       }
-      // Hold events until Bitsnap Consent has loaded the stored choice.
-      if (!consentReady) return;
+      // Keep the queue until the stored choice has loaded.
+      if (verdict === "hold") return;
       // The client id is added on the way out, so events held for the stored choice carry it too.
       syncVisitorCookie(consentReady);
       const clientId = readVisitorId(win, key);
@@ -385,7 +461,8 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
   // -- building -------------------------------------------------------------
 
   function emit(name: string, props: unknown, extra: TrackExtra | undefined) {
-    if (!active()) return;
+    const gated = gate();
+    if (gated === "drop") return;
     const cleaned = sanitizeProps(name, props);
     if (!cleaned.ok) {
       warn("dropped", name, cleaned.reason);
@@ -426,9 +503,13 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
       return;
     }
     const valid = event as unknown as ClientEvent;
-    // Listeners (the merchant's own tools) only see events once consent is known and not denied.
-    if (consentReady) notify(valid);
-    else held.push(valid);
+    // While the choice is loading the event stays in memory: not queued, not shown to the
+    // listeners (the merchant's own tools), released only once analytics is allowed.
+    if (gated === "hold") {
+      if (held.length < MAX_PENDING) held.push(valid);
+      return;
+    }
+    notify(valid);
     queue.push(valid);
     if (queue.length >= FLUSH_AT) flush();
     else schedule();
@@ -445,6 +526,7 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
   document.addEventListener("visibilitychange", onVisibility);
   win.addEventListener("bitsnap:consent", onConsent);
   win.addEventListener("bitsnap:consent:ready", onConsent);
+  win.addEventListener(EXTERNAL_CONSENT_EVENT, onConsent);
   attachConsent();
   syncVisitorCookie(consentReady);
 
@@ -496,6 +578,7 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
       document.removeEventListener("visibilitychange", onVisibility);
       win.removeEventListener("bitsnap:consent", onConsent);
       win.removeEventListener("bitsnap:consent:ready", onConsent);
+      win.removeEventListener(EXTERNAL_CONSENT_EVENT, onConsent);
     },
   };
 }
@@ -548,22 +631,58 @@ export function resetTracker() {
 /**
  * `X-Bitsnap-Visitor` for a request that creates a checkout or payment link:
  * the client id of `projectKey` (default: the running tracker's project), only
- * while tracking is on and Bitsnap Consent grants analytics. Empty otherwise.
+ * while tracking is on and analytics is granted. With Global Privacy Control, or
+ * when the page has a consent source (the project's Bitsnap banner or the seller's
+ * own consent tool) and analytics is not granted, the value is `denied`, so the
+ * server skips its daily visitor id too. Empty otherwise (the server measures as before).
  */
 export function visitorHeaders(projectKey?: string): Record<string, string> {
   try {
     if (typeof window === "undefined") return {};
     const tracker = instance;
+    const key = projectKey ? normalizeProjectKey(projectKey) : instanceKey;
     let id: string | null = null;
     if (tracker) {
       id = tracker.clientId(projectKey);
     } else {
       // No tracker of this bundle (e.g. only the analytics.js script runs): read the cookie it set.
-      const key = projectKey ? normalizeProjectKey(projectKey) : null;
       id = key ? readVisitorId(window, key) : null;
     }
-    return id ? { [VISITOR_HEADER]: id } : {};
+    if (id) return { [VISITOR_HEADER]: id };
+    const gpc = (window.navigator as { globalPrivacyControl?: boolean } | undefined)?.globalPrivacyControl === true;
+    if (key && (gpc || (consentSourceOf(window, key) && !analyticsGranted(window, key)))) {
+      return { [VISITOR_HEADER]: NO_ANALYTICS_CONSENT };
+    }
+    return {};
   } catch {
     return {};
   }
+}
+
+/**
+ * Connects your own consent tool (CMP) and passes its analytics choice: `true` when the
+ * visitor allows analytics (statistics) cookies, `false` when they refuse or withdraw.
+ * Call it once your tool has loaded the stored choice and again on every change. From the
+ * first call on, your tool is the page's consent source: until it reports `true`, the
+ * tracker keeps nothing but a short in-memory list, sends nothing, sets no cookie, and
+ * checkout requests tell Bitsnap not to compute its daily visitor id. Before this call
+ * (and without the Bitsnap banner) the tracker measures without consent.
+ */
+export function setAnalyticsConsent(granted: boolean): void {
+  try {
+    if (typeof window === "undefined") return;
+    setExternalAnalyticsConsent(window, granted === true);
+  } catch {}
+}
+
+/**
+ * Declares that your own consent tool will report the choice, before it has loaded: until
+ * `setAnalyticsConsent()` is called, events wait in memory and nothing is sent. Same as
+ * `consentSource: "external"`.
+ */
+export function connectConsentManager(): void {
+  try {
+    if (typeof window === "undefined") return;
+    connectExternalConsent(window);
+  } catch {}
 }
