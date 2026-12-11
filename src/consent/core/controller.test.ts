@@ -460,6 +460,15 @@ describe("stored consent", () => {
       assert.equal(readConsent(doc, "bitsnap_consent")?.c.analytics, true);
     });
 
+    it("says so through off(), and only once the config is known", async () => {
+      setupDom();
+      off();
+      const api = make({ projectKey: "Ab12Cd" });
+      assert.equal(api.off(), false, "unknown before ready");
+      await api.ready;
+      assert.equal(api.off(), true);
+    });
+
     it("still applies a stored choice, whatever its version", async () => {
       const dom = setupDom(`<script type="text/plain" data-bitsnap-consent="marketing" id="px">1</script>`);
       const doc = dom.window.document;

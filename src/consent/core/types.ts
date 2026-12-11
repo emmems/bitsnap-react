@@ -131,5 +131,10 @@ export type BitsnapConsentApi = {
   reset(): void;
   /** Resolves with the stored choice (or `null`) once config and stored choice are applied. */
   ready: Promise<ConsentState | null>;
+  /**
+   * `true` once the project's config says the banner is switched off: it never shows, and the
+   * Bitsnap tracker then measures as on a page without a banner (a refusal stored earlier still holds).
+   */
+  off(): boolean;
   destroy(): void;
 };
