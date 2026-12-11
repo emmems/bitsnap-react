@@ -1,4 +1,4 @@
-import { createTracker, isPageType, noopTracker, startAutoPageViews, type Tracker } from "./core";
+import { createTracker, isPageType, noopTracker, setAnalyticsConsent, startAutoPageViews, type Tracker } from "./core";
 import { sanitizePath, type Channel, type PageType, type Source } from "./contract";
 
 /** What the `<script>` tag may claim with `data-source` and `data-channel` (a subset of the contract's enums). */
@@ -15,6 +15,8 @@ type QueuedCall = ArrayLike<unknown>;
 type BitsnapGlobal = {
   track: Tracker["track"];
   page: Tracker["page"];
+  /** Passes the analytics choice of the seller's own consent tool (see `setAnalyticsConsent`). */
+  consent: (granted: boolean) => void;
   /** Calls made before the script loaded. Pushing after load runs the call at once. */
   q?: QueuedCall[] | { push(...calls: QueuedCall[]): number };
   loaded?: boolean;
@@ -40,6 +42,9 @@ export function init(script: HTMLElement | null): BitsnapGlobal | undefined {
     const dashboard = source === "dashboard";
     // Only the dashboard brings its own visitor id (the hashed user id); anywhere else the collector computes it.
     const visitorId = get("visitor-id");
+    // `bitsnap`: the page shows the project's Bitsnap banner; `external`: the seller's own consent tool.
+    const consentAttr = get("consent-source");
+    const consentSource = consentAttr === "bitsnap" || consentAttr === "external" ? consentAttr : undefined;
     const tracker = get("project")
       ? createTracker({
           projectKey: get("project")!,
@@ -48,6 +53,7 @@ export function init(script: HTMLElement | null): BitsnapGlobal | undefined {
           source,
           channel,
           visitorId: dashboard && visitorId && VISITOR_ID_RE.test(visitorId) ? visitorId : undefined,
+          consentSource,
         })
       : noopTracker;
     // Fixed route to report for every page_view of this script (otherwise derived from the URL).
@@ -72,12 +78,14 @@ export function init(script: HTMLElement | null): BitsnapGlobal | undefined {
           );
           previousRoute = route;
         },
+        consent: (granted) => setAnalyticsConsent(granted),
         loaded: true,
       };
     } else {
       api = {
         track: (event, props, extra) => tracker.track(event, props, extra),
         page: (pageTypeArg, extra) => tracker.page(pageTypeArg !== undefined ? pageTypeArg : type, extra),
+        consent: (granted) => setAnalyticsConsent(granted),
         loaded: true,
       };
     }
@@ -85,7 +93,7 @@ export function init(script: HTMLElement | null): BitsnapGlobal | undefined {
     const run = (call: QueuedCall) => {
       try {
         const [method, ...args] = Array.prototype.slice.call(call) as [string, ...never[]];
-        if (method === "track" || method === "page") (api[method] as (...a: unknown[]) => void)(...args);
+        if (method === "track" || method === "page" || method === "consent") (api[method] as (...a: unknown[]) => void)(...args);
       } catch {}
     };
     const queued = Array.isArray(existing?.q) ? existing!.q : [];

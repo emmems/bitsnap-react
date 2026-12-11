@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
-import { createTracker, initTracker, resetTracker, visitorHeaders, type Tracker } from "./core.ts";
+import { createTracker, initTracker, resetTracker, setAnalyticsConsent, visitorHeaders, type Tracker } from "./core.ts";
 import { clientIdCookieName, validateEnvelope } from "./contract.ts";
 import { newVisitorId, readVisitorId } from "./visitor.ts";
 import { createConsent } from "../consent/core/controller.ts";
@@ -432,13 +432,13 @@ describe("client_id", () => {
     const [before] = await page.events();
     assert.match(before.client_id!, ID_RE);
 
-    // A reset leaves no choice: the tracker may still run, but without an id.
+    // A reset leaves no choice: the banner is the page's consent source, so nothing is sent.
     consent.set(null);
     tracker.page();
     tracker.flush();
     const events = await page.events();
-    assert.equal(events.length, 2);
-    assert.ok(!("client_id" in events[1]));
+    assert.equal(events.length, 1);
+    assert.equal(cookies(page).length, 0, "the cookie is gone");
   });
 
   it("is not shown to the onEvent listener", async () => {
@@ -467,15 +467,15 @@ describe("X-Bitsnap-Visitor header", () => {
     assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": id });
     assert.equal(readVisitorId(page.win as unknown as Window, KEY), id);
     consent.set(false);
-    assert.deepEqual(visitorHeaders(KEY), {});
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" }, "refused on the page's banner");
   });
 
-  it("is empty with a leftover cookie but no granted consent, and on the server", async () => {
+  it("never carries a leftover cookie without granted consent, and is empty on the server", async () => {
     const page = setupPage();
     page.win.document.cookie = `${COOKIE}=dddddddddddddddddddddd; Path=/`;
-    assert.deepEqual(visitorHeaders(KEY), {});
+    assert.deepEqual(visitorHeaders(KEY), {}, "no consent source: the server measures as before");
     fakeConsent(page, null);
-    assert.deepEqual(visitorHeaders(KEY), {});
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" }, "banner without a choice");
     teardownPage();
     assert.deepEqual(visitorHeaders(KEY), {});
   });
@@ -513,6 +513,24 @@ describe("X-Bitsnap-Visitor header", () => {
     gpc.win.document.cookie = `${COOKIE}=eeeeeeeeeeeeeeeeeeeeee; Path=/`;
     Object.defineProperty(gpc.win.navigator, "globalPrivacyControl", { value: true });
     assert.deepEqual(visitorHeaders(KEY), {});
+  });
+});
+
+describe("X-Bitsnap-Visitor with the seller's own consent tool", () => {
+  it("is denied until the tool grants analytics, then carries the client id", async () => {
+    const page = setupPage();
+    make({ consentSource: "external" });
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" }, "no choice yet");
+    setAnalyticsConsent(false);
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" });
+    assert.equal(cookies(page).length, 0);
+    setAnalyticsConsent(true);
+    const [cookie] = cookies(page);
+    assert.ok(cookie, "the cookie follows the tool's consent");
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": cookie.value });
+    setAnalyticsConsent(false);
+    assert.equal(cookies(page).length, 0, "withdrawal deletes it");
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" });
   });
 });
 

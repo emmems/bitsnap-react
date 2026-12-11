@@ -1,7 +1,7 @@
 {
   "fixtures": {
     "analytics": {
-      "jsGzipKB": 6.8
+      "jsGzipKB": 7.0
     },
     "cart-main": {
       "forbidStatic": [
@@ -9,7 +9,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 181.8
+      "jsGzipKB": 182.3
     },
     "cart-main-ns": {
       "forbidStatic": [
@@ -17,7 +17,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 327.5
+      "jsGzipKB": 328.0
     },
     "cart-subpath": {
       "forbidStatic": [
@@ -31,10 +31,10 @@
         "node_modules/react-phone-number-input/",
         "node_modules/input-otp/"
       ],
-      "jsGzipKB": 121.8
+      "jsGzipKB": 122.0
     },
     "catalog": {
-      "jsGzipKB": 31.2
+      "jsGzipKB": 31.4
     },
     "chat": {
       "jsGzipKB": 74.8
@@ -58,7 +58,7 @@
       "jsGzipKB": 113.5
     },
     "viewer3d": {
-      "jsGzipKB": 16.8
+      "jsGzipKB": 16.9
     }
   },
   "css": {
@@ -66,5 +66,5 @@
     "dist/index.css": 26.2
   },
   "maxDependencies": 27,
-  "tarballBytes": 2050000
+  "tarballBytes": 2060000
 }

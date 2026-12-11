@@ -2392,7 +2392,48 @@ A small tracker that sends buyer-behaviour events (page views, product views, ca
 
 What an event holds: the event name, a timestamp, the page host and path (no query string, no fragment), the referrer's host, `utm_*` and `ref` from the landing URL, ids of the product/variant/order involved, and a few numbers (price in minor units, quantity). It never holds names, emails, phone numbers, addresses, IPs, coupon codes, form values or free text.
 
-Tracking stays off when `enabled` is `false`, when the browser sends Global Privacy Control (`navigator.globalPrivacyControl`), or when the browser is automated (`navigator.webdriver`). When [Bitsnap Consent](#cookie-consent-bitsnap-consent) is on the page and the visitor rejected analytics, the tracker stops and drops what it had queued. Without a stored choice it keeps going, because it stores nothing on the device (the `bs_vid_<projectKey>` cookie needs a granted choice).
+Tracking stays off when `enabled` is `false`, when the browser sends Global Privacy Control (`navigator.globalPrivacyControl`), or when the browser is automated (`navigator.webdriver`).
+
+**Consent (since 1.42.0).** What the tracker does depends on whether the page has a *consent source*:
+
+- **No consent source** (no Bitsnap banner of your project and no connected consent tool): the tracker measures without consent, as before. A rejection on some other Bitsnap banner on the page still stops it.
+- **The Bitsnap banner of your project** ([Bitsnap Consent](#cookie-consent-bitsnap-consent), project scope, or site scope on your own domain): nothing is sent until the visitor grants analytics. "No choice yet" sends nothing, a refusal drops what was waiting, a withdrawal stops it. While the stored choice is still loading, events wait in memory and go out only if it turns out to be a grant. Bitsnap's own pages declare the banner up front with `data-consent-source="bitsnap"`, so a banner that loads after the tracker still counts.
+- **Your own consent tool (CMP)**: connect it and pass its analytics (statistics) choice, see below. It wins over a Bitsnap banner.
+
+With a consent source and no granted analytics, checkout requests also carry `X-Bitsnap-Visitor: denied`, so the Bitsnap server does not compute its daily visitor id from the IP and User-Agent either.
+
+#### Your own consent tool (CMP)
+
+Declare the source up front, then report the choice once your tool has loaded it and again on every change:
+
+```html
+<script src="https://bitsnap.pl/embed/v1/analytics.js" data-project="pk_…" data-consent-source="external" defer></script>
+<script>
+  // Cookiebot example: statistics = analytics. Use your tool's own callbacks.
+  function reportBitsnapConsent() {
+    window.bitsnap = window.bitsnap || { q: [] };
+    var granted = !!(window.Cookiebot && Cookiebot.consent && Cookiebot.consent.statistics);
+    if (window.bitsnap.consent) window.bitsnap.consent(granted);
+    else window.bitsnap.q.push(["consent", granted]);
+  }
+  window.addEventListener("CookiebotOnConsentReady", reportBitsnapConsent);
+  window.addEventListener("CookiebotOnAccept", reportBitsnapConsent);
+  window.addEventListener("CookiebotOnDecline", reportBitsnapConsent);
+</script>
+```
+
+In a bundle, use the exports of `bitsnap-react/analytics`:
+
+```ts
+import { setAnalyticsConsent } from "bitsnap-react/analytics";
+
+// <BitsnapAnalyticsProvider projectKey="pk_…" consentSource="external"> (or initTracker({ …, consentSource: "external" }))
+cmp.onChange((choice) => setAnalyticsConsent(choice.statistics === true));
+```
+
+`connectConsentManager()` declares the tool without a choice (same as `consentSource: "external"`). Until the first `setAnalyticsConsent(true)`, nothing is sent, no `bs_vid_<projectKey>` cookie is set, and events wait in memory (at most 500, gone when the page closes). `setAnalyticsConsent(false)` drops them and deletes the cookie.
+
+The Bitsnap creator dashboard (`data-source="dashboard"`) is always measured, also with a refusal or Global Privacy Control; it keeps no cookie.
 
 ### Script tag
 
@@ -2400,13 +2441,15 @@ Tracking stays off when `enabled` is `false`, when the browser sends Global Priv
 <script src="https://bitsnap.pl/embed/v1/analytics.js" data-project="pk_…" defer></script>
 ```
 
-The standalone file is `dist/embed/analytics.js` (about 7.8 KB gzipped, no React). It sends a `page_view` on load and when the path changes through `history.pushState`/`replaceState`/back-forward (a change of the query string or hash alone is not a new page). Attributes: `data-project` (required), `data-env="live|test"`, `data-endpoint` (default `https://collect.bitsnap.pl`), `data-auto="on|off"` (default `on`), `data-page-type="shop|catalog|product|cart|checkout|…"`.
+The standalone file is `dist/embed/analytics.js` (about 7.8 KB gzipped, no React). It sends a `page_view` on load and when the path changes through `history.pushState`/`replaceState`/back-forward (a change of the query string or hash alone is not a new page). Attributes: `data-project` (required), `data-env="live|test"`, `data-endpoint` (default `https://collect.bitsnap.pl`), `data-auto="on|off"` (default `on`), `data-page-type="shop|catalog|product|cart|checkout|…"`, `data-consent-source="external|bitsnap"` (see Consent above).
 
 Bitsnap's own pages set three more: `data-source="script|storefront|dashboard"` (default `script`), `data-channel="embed|hosted|custom_domain"` (default `embed`) and `data-visitor-id`, a 22-character id that is only honoured with `data-source="dashboard"` (on any other source the collector computes the visitor id itself). With `data-source="dashboard"` the script sends `app_page_view` (with the route) instead of `page_view`. Unknown values fall back to the defaults.
 
 ```js
 window.bitsnap.track("product_view", { price_minor: 4900, currency: "PLN", availability: "in_stock" }, { product_id: "…" });
 window.bitsnap.page("product");
+
+window.bitsnap.consent(true); // your consent tool's analytics choice
 
 // Before the script has loaded, queue calls instead:
 (window.bitsnap = window.bitsnap || { q: [] }).q.push(["track", "variant_selected", {}, { product_id: "…" }]);

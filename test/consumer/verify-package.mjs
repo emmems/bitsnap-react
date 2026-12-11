@@ -560,7 +560,10 @@ assert.ok(
   // roots (host list, parent-domain split, full-chain expiry) took the script from ~8.08 KB to
   // 8.21 KB. Trimming the new code saved only a few bytes; the rest is the validated event
   // contract the tracker shares with the collector.
-  assert.ok(gzipped < 8448, `dist/embed/analytics.js is ${gzipped} bytes gzipped (limit 8448)`);
+  // 8.75 KB since 1.42.0: the consent source (the project's Bitsnap banner declared up front,
+  // the seller's own consent tool, `bitsnap.consent()` and the checkout `denied` marker) took
+  // the script from ~8.2 KB to ~8.5 KB.
+  assert.ok(gzipped < 8960, `dist/embed/analytics.js is ${gzipped} bytes gzipped (limit 8960)`);
 }
 
 // 3D viewer: `bitsnap-react/viewer3d` is ESM only and the only entry that can

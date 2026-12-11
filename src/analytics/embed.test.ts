@@ -197,3 +197,44 @@ describe("analytics embed", () => {
     assert.deepEqual(events[1].props, { route: "/app/explicit", previous_route: "/app/custom/:id" });
   });
 });
+
+describe("analytics embed: consent source", () => {
+  it("with data-consent-source=external sends nothing until the consent tool grants analytics through bitsnap.consent", async () => {
+    const page = setupPage("https://blog.example.test/a");
+    const api = init(script(page, 'data-project="Ab12Cd" data-consent-source="external"')) as unknown as {
+      consent: (granted: boolean) => void;
+      page: (type?: string | null) => void;
+    };
+    page.win.dispatchEvent(new page.win.Event("pagehide"));
+    assert.equal((await page.events()).length, 0, "the landing view waits for the consent tool");
+    api.consent(true);
+    page.win.dispatchEvent(new page.win.Event("pagehide"));
+    const events = await page.events();
+    assert.deepEqual(events.map((e) => e.event), ["page_view"], "released once granted");
+  });
+
+  it("runs a consent choice queued before the script loaded", async () => {
+    const page = setupPage("https://blog.example.test/a");
+    (page.win as unknown as { bitsnap: unknown }).bitsnap = { q: [["consent", false]] };
+    init(script(page, 'data-project="Ab12Cd"'));
+    page.win.dispatchEvent(new page.win.Event("pagehide"));
+    assert.equal((await page.events()).length, 0, "the queued refusal connected the consent tool");
+  });
+
+  it("with data-consent-source=bitsnap holds events until the project's banner has loaded", async () => {
+    const page = setupPage("https://shop.example.test/a");
+    init(script(page, 'data-project="Ab12Cd" data-consent-source="bitsnap"'));
+    page.win.dispatchEvent(new page.win.Event("pagehide"));
+    assert.equal(page.pendingBeacons(), 0);
+    (page.win as unknown as { BitsnapConsent: unknown }).BitsnapConsent = {
+      scope: "project",
+      projectKey: "Ab12Cd",
+      get: () => ({ c: { analytics: true } }),
+      ready: Promise.resolve(),
+    };
+    page.win.dispatchEvent(new page.win.Event("bitsnap:consent:ready"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    page.win.dispatchEvent(new page.win.Event("pagehide"));
+    assert.deepEqual((await page.events()).map((e) => e.event), ["page_view"]);
+  });
+});
