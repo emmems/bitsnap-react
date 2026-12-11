@@ -82,12 +82,13 @@ describe("<BitsnapConsent> and the first events", () => {
     release();
     await page.win.BitsnapConsent!.ready;
     await React.act(async () => {});
-    // The project's banner is the page's consent source: no stored choice means nothing is sent.
-    assert.deepEqual(events, [], "no stored choice: the held page_view is dropped");
+    // The project's banner is the page's consent source: with no stored choice nothing is sent,
+    // the page_view waits in memory and goes out once the visitor accepts.
+    assert.deepEqual(events, [], "no stored choice: the page_view keeps waiting");
     await React.act(async () => {
       page.win.BitsnapConsent!.acceptAll();
     });
-    assert.deepEqual(events, [], "an acceptance does not bring back what was dropped");
+    assert.deepEqual(events, ["page_view"], "released on acceptance");
     globalThis.fetch = originalFetch;
     await view.unmount();
   });

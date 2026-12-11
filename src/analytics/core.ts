@@ -22,9 +22,9 @@ import { resetAutoPageViews } from "./pageviews";
 import { randomBytes } from "./random";
 import {
   analyticsGranted,
+  bannerSpeaksFor,
   connectExternalConsent,
   consentApi,
-  consentBelongsTo,
   consentSourceOf,
   declareBitsnapConsent,
   deleteVisitorCookie,
@@ -321,8 +321,11 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
       }
       if (consentSource === "bitsnap") {
         // Declared up front, but the banner script has not loaded yet (or not this project's banner).
-        if (!attached || !consentBelongsTo(win, key) || !consentReady) return "hold";
-        return analyticsGranted(win, key) ? "send" : "drop";
+        if (!attached || !bannerSpeaksFor(win, key) || !consentReady) return "hold";
+        if (analyticsGranted(win, key)) return "send";
+        // A refusal drops; no choice yet keeps the page's events in memory, so the page on which
+        // the visitor accepts is still counted. Nothing leaves before the acceptance.
+        return legacyDenied() ? "drop" : "hold";
       }
       if (attached && !consentReady) return "hold";
       return legacyDenied() ? "drop" : "send";
@@ -359,8 +362,9 @@ function build(options: TrackerOptions, win: Window & typeof globalThis): Tracke
         return;
       }
       if (!attached) return;
-      // A banner of another project, or bitsnap's own on bitsnap.pl, neither grants nor withdraws this id.
-      if (!consentBelongsTo(win, key)) return;
+      // A banner of another project, or bitsnap's own on bitsnap.pl (unless declared as this
+      // tracker's source), neither grants nor withdraws this id.
+      if (!bannerSpeaksFor(win, key)) return;
       if (analyticsGranted(win, key)) {
         if (active() && readVisitorCookie(win.document, key) === null) writeVisitorCookie(win, key, newVisitorId());
       } else if (final) {
@@ -627,10 +631,10 @@ export function resetTracker() {
 /**
  * `X-Bitsnap-Visitor` for a request that creates a checkout or payment link:
  * the client id of `projectKey` (default: the running tracker's project), only
- * while tracking is on and analytics is granted. When the page has a consent
- * source (the project's Bitsnap banner or the seller's own consent tool) and
- * analytics is not granted, the value is `denied`, so the server skips its daily
- * visitor id too. Empty otherwise (no source: the server measures as before).
+ * while tracking is on and analytics is granted. With Global Privacy Control, or
+ * when the page has a consent source (the project's Bitsnap banner or the seller's
+ * own consent tool) and analytics is not granted, the value is `denied`, so the
+ * server skips its daily visitor id too. Empty otherwise (the server measures as before).
  */
 export function visitorHeaders(projectKey?: string): Record<string, string> {
   try {
@@ -645,7 +649,8 @@ export function visitorHeaders(projectKey?: string): Record<string, string> {
       id = key ? readVisitorId(window, key) : null;
     }
     if (id) return { [VISITOR_HEADER]: id };
-    if (key && consentSourceOf(window, key) && !analyticsGranted(window, key)) {
+    const gpc = (window.navigator as { globalPrivacyControl?: boolean } | undefined)?.globalPrivacyControl === true;
+    if (key && (gpc || (consentSourceOf(window, key) && !analyticsGranted(window, key)))) {
       return { [VISITOR_HEADER]: NO_ANALYTICS_CONSENT };
     }
     return {};

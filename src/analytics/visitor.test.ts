@@ -497,7 +497,7 @@ describe("X-Bitsnap-Visitor header", () => {
     assert.deepEqual(visitorHeaders(KEY), {});
   });
 
-  it("is empty in an automated browser and with Global Privacy Control", async () => {
+  it("carries no client id in an automated browser or with Global Privacy Control", async () => {
     const page = setupPage();
     fakeConsent(page, true);
     page.win.document.cookie = `${COOKIE}=eeeeeeeeeeeeeeeeeeeeee; Path=/`;
@@ -512,7 +512,7 @@ describe("X-Bitsnap-Visitor header", () => {
     fakeConsent(gpc, true);
     gpc.win.document.cookie = `${COOKIE}=eeeeeeeeeeeeeeeeeeeeee; Path=/`;
     Object.defineProperty(gpc.win.navigator, "globalPrivacyControl", { value: true });
-    assert.deepEqual(visitorHeaders(KEY), {});
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" }, "no client id, and the server skips its daily id");
   });
 });
 
@@ -530,6 +530,15 @@ describe("X-Bitsnap-Visitor with the seller's own consent tool", () => {
     assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": cookie.value });
     setAnalyticsConsent(false);
     assert.equal(cookies(page).length, 0, "withdrawal deletes it");
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" });
+  });
+});
+
+describe("X-Bitsnap-Visitor with Global Privacy Control", () => {
+  it("is denied with GPC, also without a consent source", async () => {
+    const page = setupPage();
+    Object.defineProperty(page.win.navigator, "globalPrivacyControl", { value: true, configurable: true });
+    make();
     assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" });
   });
 });

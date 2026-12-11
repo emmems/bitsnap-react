@@ -98,7 +98,10 @@ export function init(script: HTMLElement | null): BitsnapGlobal | undefined {
     };
     const queued = Array.isArray(existing?.q) ? existing!.q : [];
     window.bitsnap = api;
-    queued.forEach(run);
+    // A consent choice queued before the script loaded applies to the events queued with it.
+    const isConsent = (call: QueuedCall) => call[0] === "consent";
+    queued.filter(isConsent).forEach(run);
+    queued.filter((call) => !isConsent(call)).forEach(run);
     api.q = {
       push(...calls) {
         calls.forEach(run);

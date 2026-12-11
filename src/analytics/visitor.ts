@@ -135,6 +135,21 @@ export function consentBelongsTo(win: Window, projectKey: string): boolean {
 }
 
 /**
+ * Whether the page's Bitsnap banner decides for `projectKey`: it belongs to the project
+ * (`consentBelongsTo`), or the page declared the Bitsnap banner as this tracker's source and
+ * the banner is site-wide (bitsnap.pl's own banner for its marketing statistics). A declared
+ * source never adopts the project banner of another project.
+ */
+export function bannerSpeaksFor(win: Window, projectKey: string): boolean {
+  try {
+    if (consentBelongsTo(win, projectKey)) return true;
+    return !!registry(win).bitsnap[projectKey] && consentApi(win)?.scope === "global";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `true` only while the seller's connected consent tool grants analytics, or (without one)
  * a banner that speaks for `projectKey` holds a valid choice that grants `analytics`.
  */
@@ -142,7 +157,7 @@ export function analyticsGranted(win: Window, projectKey: string): boolean {
   try {
     const external = externalConsent(win);
     if (external) return external.analytics === true;
-    return consentApi(win)?.get()?.c.analytics === true && consentBelongsTo(win, projectKey);
+    return consentApi(win)?.get()?.c.analytics === true && bannerSpeaksFor(win, projectKey);
   } catch {
     return false;
   }

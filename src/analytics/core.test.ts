@@ -718,25 +718,39 @@ describe("analytics tracker: consent source (1.42.0)", () => {
     assert.equal((await page.events()).length, 1);
   });
 
-  it("with the project's Bitsnap banner sends nothing without a choice, and only after acceptance", async () => {
+  it("with the project's Bitsnap banner sends nothing without a choice, then the waiting events on acceptance", async () => {
+    const page = setupPage();
+    const seen: ClientEvent[] = [];
+    const consent = banner(page, null, { scope: "project", projectKey: KEY });
+    const tracker = make({ onEvent: (e) => seen.push(e) });
+    await settleAll();
+    tracker.track("variant_selected", {});
+    tracker.flush();
+    assert.equal(page.pendingBeacons(), 0, "no choice yet: nothing leaves");
+    assert.equal(seen.length, 0, "listeners wait too");
+    consent.set(true);
+    tracker.track("variant_selected", {});
+    tracker.flush();
+    assert.equal((await page.events()).length, 2, "the waiting event and the new one");
+    consent.set(false);
+    tracker.track("variant_selected", {});
+    tracker.flush();
+    assert.equal((await page.events()).length, 2, "withdrawn: nothing more");
+  });
+
+  it("drops the waiting events on a refusal", async () => {
     const page = setupPage();
     const consent = banner(page, null, { scope: "project", projectKey: KEY });
     const tracker = make();
     await settleAll();
     tracker.track("variant_selected", {});
-    tracker.flush();
-    assert.equal((await page.events()).length, 0, "no choice yet");
-    consent.set(true);
-    tracker.track("variant_selected", {});
-    tracker.flush();
-    assert.equal((await page.events()).length, 1, "only the event after acceptance");
     consent.set(false);
-    tracker.track("variant_selected", {});
+    consent.set(true);
     tracker.flush();
-    assert.equal((await page.events()).length, 1, "withdrawn");
+    assert.equal((await page.events()).length, 0, "nothing from before the refusal");
   });
 
-  it("holds events while a declared banner has not loaded yet (tracker before banner), drops them without a choice", async () => {
+  it("holds events while a declared banner has not loaded yet (tracker before banner)", async () => {
     const page = setupPage();
     const seen: ClientEvent[] = [];
     const tracker = make({ consentSource: "bitsnap", onEvent: (e) => seen.push(e) });
@@ -744,12 +758,47 @@ describe("analytics tracker: consent source (1.42.0)", () => {
     tracker.flush();
     assert.equal(page.pendingBeacons(), 0, "the banner has not loaded");
     assert.equal(seen.length, 0, "listeners wait too");
-    banner(page, null, { scope: "project", projectKey: KEY });
+    const consent = banner(page, null, { scope: "project", projectKey: KEY });
     page.win.dispatchEvent(new page.win.Event("bitsnap:consent:ready"));
     await settleAll();
     tracker.flush();
-    assert.equal((await page.events()).length, 0, "no choice: the held events are dropped");
+    assert.equal(page.pendingBeacons(), 0, "no choice: still waiting");
+    consent.set(false);
+    tracker.flush();
+    assert.equal((await page.events()).length, 0, "refused: dropped");
     assert.equal(seen.length, 0);
+  });
+
+  it("keeps at most 500 waiting events", async () => {
+    const page = setupPage();
+    const consent = banner(page, null, { scope: "project", projectKey: KEY });
+    const tracker = make();
+    await settleAll();
+    for (let i = 0; i < 520; i++) tracker.track("variant_selected", {});
+    consent.set(true);
+    tracker.flush();
+    assert.equal((await page.events()).length, 500);
+  });
+
+  it("lets a declared tracker follow the site-wide banner on bitsnap.pl (marketing statistics)", async () => {
+    const page = setupPage("https://bitsnap.pl/cennik");
+    const consent = banner(page, null, { scope: "global", projectKey: null });
+    const tracker = make({ consentSource: "bitsnap" });
+    await settleAll();
+    tracker.track("variant_selected", {});
+    tracker.flush();
+    assert.equal(page.pendingBeacons(), 0, "waits for the choice");
+    consent.set(true);
+    tracker.flush();
+    assert.equal((await page.events()).length, 1);
+
+    const other = setupPage("https://bitsnap.pl/shop/x");
+    banner(other, true, { scope: "project", projectKey: "Other1" });
+    const declared = make({ consentSource: "bitsnap" });
+    await settleAll();
+    declared.track("variant_selected", {});
+    declared.flush();
+    assert.equal(other.pendingBeacons(), 0, "never adopts another project's banner");
   });
 
   it("releases events held for a declared banner once its stored choice grants analytics", async () => {
@@ -849,5 +898,14 @@ describe("analytics tracker: consent source (1.42.0)", () => {
     assert.equal(events.length, 1);
     assert.equal(events[0].event, "gateway_connect_started");
     assert.equal(page.win.document.cookie.includes("bs_vid_"), false, "no client id cookie on the dashboard");
+  });
+
+  it("still skips automated browsers on the dashboard", async () => {
+    const page = setupPage("https://bitsnap.pl/app");
+    Object.defineProperty(page.win.navigator, "webdriver", { value: true, configurable: true });
+    const tracker = make({ source: "dashboard", channel: "panel" });
+    tracker.track("gateway_connect_started", { gateway: "stripe" } as never, { path: "/app" });
+    tracker.flush();
+    assert.equal((await page.events()).length, 0);
   });
 });
