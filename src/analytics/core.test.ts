@@ -9,6 +9,7 @@ import {
   resetTracker,
   setAnalyticsConsent,
   uuidv7,
+  visitorHeaders,
   type Tracker,
 } from "./core.ts";
 import { validateEnvelope, type ClientEvent } from "./contract.ts";
@@ -810,6 +811,49 @@ describe("analytics tracker: consent source (1.42.0)", () => {
     await settleAll();
     tracker.flush();
     assert.equal((await page.events()).length, 1);
+  });
+
+  it("measures as before when the declared banner's project switched it off (1.42.1)", async () => {
+    const page = setupPage();
+    const seen: ClientEvent[] = [];
+    const tracker = make({ consentSource: "bitsnap", onEvent: (e) => seen.push(e) });
+    tracker.track("variant_selected", {});
+    tracker.flush();
+    assert.equal(page.pendingBeacons(), 0, "held until the banner knows its config");
+    assert.deepEqual(visitorHeaders(KEY), { "X-Bitsnap-Visitor": "denied" }, "no answer yet: the server skips the daily id");
+    let off = false;
+    (page.win as unknown as Win).BitsnapConsent = {
+      scope: "project",
+      projectKey: KEY,
+      get: () => null,
+      denied: () => false,
+      off: () => off,
+      ready: new Promise<void>((resolve) => setTimeout(() => ((off = true), resolve()), 0)),
+    };
+    tracker.track("variant_selected", {});
+    await settleAll();
+    await settleAll();
+    tracker.flush();
+    assert.equal((await page.events()).length, 2, "the banner never shows: the held events go out");
+    assert.equal(seen.length, 2);
+    assert.deepEqual(visitorHeaders(KEY), {}, "no source: no denied marker");
+  });
+
+  it("keeps a refusal stored before the project switched its banner off", async () => {
+    const page = setupPage();
+    (page.win as unknown as Win).BitsnapConsent = {
+      scope: "project",
+      projectKey: KEY,
+      get: () => ({ c: { analytics: false } }),
+      denied: () => true,
+      off: () => true,
+      ready: Promise.resolve(),
+    };
+    const tracker = make({ consentSource: "bitsnap" });
+    await settleAll();
+    tracker.track("variant_selected", {});
+    tracker.flush();
+    assert.equal((await page.events()).length, 0);
   });
 
   it("does not take a banner of another project for this shop's source", async () => {

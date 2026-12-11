@@ -57,6 +57,8 @@ export function createConsent(options: ConsentOptions = {}): BitsnapConsentApi {
   let ui: ConsentUI | null = null;
   let loaded = false;
   let destroyed = false;
+  /** Set from the project's config: a banner that is switched off never shows. */
+  let bannerOff = false;
   let removeOpenListener: (() => void) | undefined;
   /** Choices made before `ready`: they run inside it, before anyone waiting on `ready` is released. */
   const pending: Array<() => void> = [];
@@ -227,7 +229,7 @@ export function createConsent(options: ConsentOptions = {}): BitsnapConsentApi {
     // A project whose config could not be loaded has an unknown banner version: keep the
     // stored choice instead of asking again on every network failure.
     const versionKnown = !projectKey || remote?.config != null;
-    const bannerOff = remote?.enabled === false;
+    bannerOff = remote?.enabled === false;
     if (preview) {
       ensureUI()?.showBanner();
     } else if (initial && (bannerOff || !versionKnown || initial.bv === config.version)) {
@@ -256,6 +258,7 @@ export function createConsent(options: ConsentOptions = {}): BitsnapConsentApi {
     scope: options.scope === "project" && projectKey ? "project" : "global",
     projectKey,
     get: () => copy(state),
+    off: () => bannerOff,
     inset: () => state ? 0 : ui?.inset() ?? 0,
     // A choice made on an older banner version has no `get()`, but a refusal in it still holds.
     denied: (category) => (state ?? stale)?.c[category] === false,

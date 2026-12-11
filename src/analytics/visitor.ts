@@ -12,6 +12,8 @@ export type ConsentLike = {
   /** Also true for a refusal made on an older banner version, which `get()` no longer returns. */
   denied?(category: "analytics"): boolean;
   ready?: Promise<unknown>;
+  /** From 1.42.1: the project's config switched the banner off, so it never shows. */
+  off?(): boolean;
 };
 
 /** Sent to the Bitsnap server on the requests that create a checkout or payment link. */
@@ -92,9 +94,12 @@ export function externalConsent(win: Window): { analytics?: boolean } | null {
 export function consentSourceOf(win: Window, projectKey: string): ConsentSource | null {
   try {
     if (externalConsent(win)) return "external";
-    if (registry(win).bitsnap[projectKey]) return "bitsnap";
-    if (consentApi(win) && consentBelongsTo(win, projectKey)) return "bitsnap";
-    return null;
+    const api = consentApi(win);
+    if (!registry(win).bitsnap[projectKey] && !(api && consentBelongsTo(win, projectKey))) return null;
+    // A banner that its project's config switched off never shows, so it is no source: the
+    // page is measured as one without a banner (otherwise its events would wait forever).
+    if (api && bannerSpeaksFor(win, projectKey) && api.off?.() === true) return null;
+    return "bitsnap";
   } catch {
     return null;
   }
