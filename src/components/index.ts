@@ -18,6 +18,7 @@ export {
 export { type CheckoutTexts } from "./checkout/texts";
 export { type CartPresentation } from "./checkout/presentation";
 export * from "./products";
+export * from "./testimonials";
 export { BitsnapReturns, type BitsnapReturnsProps } from "./returns/BitsnapReturns";
 export {
   BitsnapReturnsProvider,

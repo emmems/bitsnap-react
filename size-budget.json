@@ -17,7 +17,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 328.2
+      "jsGzipKB": 334.2
     },
     "cart-subpath": {
       "forbidStatic": [
@@ -34,7 +34,7 @@
       "jsGzipKB": 122.0
     },
     "catalog": {
-      "jsGzipKB": 31.4
+      "jsGzipKB": 31.6
     },
     "chat": {
       "jsGzipKB": 74.8
@@ -63,8 +63,9 @@
   },
   "css": {
     "dist/cart.css": 4.52,
-    "dist/index.css": 26.2
+    "dist/index.css": 27.3,
+    "dist/testimonials.css": 1.9
   },
   "maxDependencies": 27,
-  "tarballBytes": 2065000
+  "tarballBytes": 2115000
 }

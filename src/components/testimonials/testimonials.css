@@ -1,0 +1,445 @@
+/*
+ * bitsnap-react ShopTestimonials stylesheet.
+ *
+ * Hand-written and unlayered, like `cart.css`: it is NOT processed by Tailwind
+ * or the `.bitsnap-react` prefixer. `scripts/build-cart-css.mjs` minifies it
+ * to `dist/testimonials.css` (`bitsnap-react/testimonials.css`) and appends the
+ * same text to `dist/index.css`, so main-entry users need no new import.
+ *
+ * Rules of this file (`testimonials-css.test.ts` checks them):
+ * - Every selector starts with `[data-bitsnap-testimonials`, so nothing
+ *   reaches the host page.
+ * - No Tailwind theme variable; px, never rem (a host `html { font-size }`
+ *   cannot shrink the widget).
+ * - Specificity at most (0,2,0), theme qualifiers in `:where()`, so a merchant
+ *   rule "SDK selector plus one class" always wins.
+ * - Colours come from `--bitsnap-testimonials-*` variables (the `appearance`
+ *   prop writes them on the root) with the light palette as the fallback.
+ */
+
+[data-bitsnap-testimonials="root"] {
+    display: block;
+    box-sizing: border-box;
+    font-family: var(--bitsnap-testimonials-font-family, inherit);
+    font-size: var(--bitsnap-testimonials-font-size, 16px);
+    line-height: 1.5;
+    color: var(--bitsnap-testimonials-foreground, #18181b);
+    background: var(--bitsnap-testimonials-background, transparent);
+    color-scheme: light;
+}
+
+[data-bitsnap-testimonials="root"]:where([data-bitsnap-testimonials-theme="dark"]) {
+    color-scheme: dark;
+}
+
+[data-bitsnap-testimonials] *,
+[data-bitsnap-testimonials] *::before,
+[data-bitsnap-testimonials] *::after {
+    box-sizing: border-box;
+}
+
+[data-bitsnap-testimonials] .bst-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+[data-bitsnap-testimonials] button:focus-visible,
+[data-bitsnap-testimonials] li:focus-visible {
+    outline: 2px solid var(--bitsnap-testimonials-focus-ring, #71717a);
+    outline-offset: 2px;
+}
+
+/* ---- Header ------------------------------------------------------------ */
+
+[data-bitsnap-testimonials] .bst-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin: 0 0 20px;
+}
+
+[data-bitsnap-testimonials] .bst-heading {
+    margin: 0;
+    font-size: 1.375em;
+    font-weight: 600;
+    line-height: 1.25;
+    color: inherit;
+}
+
+[data-bitsnap-testimonials] .bst-summary {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+[data-bitsnap-testimonials] .bst-average {
+    font-size: 1.5em;
+    font-weight: 700;
+    line-height: 1;
+}
+
+[data-bitsnap-testimonials] .bst-count {
+    font-size: 0.875em;
+    color: var(--bitsnap-testimonials-muted-foreground, #52525b);
+}
+
+/* ---- Stars ------------------------------------------------------------- */
+
+[data-bitsnap-testimonials] .bst-stars {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    line-height: 0;
+    vertical-align: middle;
+}
+
+[data-bitsnap-testimonials] .bst-stars-empty,
+[data-bitsnap-testimonials] .bst-stars-fill {
+    display: inline-flex;
+    gap: 2px;
+    white-space: nowrap;
+}
+
+[data-bitsnap-testimonials] .bst-stars-empty {
+    color: var(--bitsnap-testimonials-rating-star-empty, #d4d4d8);
+}
+
+[data-bitsnap-testimonials] .bst-stars-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    overflow: hidden;
+    color: var(--bitsnap-testimonials-rating-star, #d97706);
+}
+
+[data-bitsnap-testimonials] .bst-stars svg {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+}
+
+/* ---- Grid and cards ----------------------------------------------------- */
+
+[data-bitsnap-testimonials] .bst-grid {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, var(--bitsnap-testimonials-grid-min-width, 280px)), 1fr)
+    );
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-bitsnap-testimonials] .bst-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 16px;
+    background: var(--bitsnap-testimonials-surface, #ffffff);
+    border: 1px solid var(--bitsnap-testimonials-border, #e4e4e7);
+    border-radius: var(--bitsnap-testimonials-radius, 8px);
+}
+
+[data-bitsnap-testimonials] .bst-product {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    font-size: 0.875em;
+    color: var(--bitsnap-testimonials-muted-foreground, #52525b);
+}
+
+[data-bitsnap-testimonials] .bst-product-image {
+    display: block;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    object-fit: cover;
+    background: var(--bitsnap-testimonials-border, #e4e4e7);
+    border-radius: calc(var(--bitsnap-testimonials-radius, 8px) * 0.75);
+}
+
+[data-bitsnap-testimonials] .bst-product-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+    color: var(--bitsnap-testimonials-foreground, #18181b);
+}
+
+[data-bitsnap-testimonials] .bst-product-more {
+    flex-shrink: 0;
+    font-size: 0.857em;
+}
+
+[data-bitsnap-testimonials] .bst-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 0.875em;
+}
+
+[data-bitsnap-testimonials] .bst-author {
+    font-weight: 600;
+}
+
+[data-bitsnap-testimonials] .bst-date {
+    color: var(--bitsnap-testimonials-muted-foreground, #52525b);
+}
+
+[data-bitsnap-testimonials] .bst-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 0.857em;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--bitsnap-testimonials-badge-foreground, #166534);
+    background: var(--bitsnap-testimonials-badge-background, #dcfce7);
+    border-radius: 999px;
+}
+
+[data-bitsnap-testimonials] .bst-badge svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+[data-bitsnap-testimonials] .bst-message {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+[data-bitsnap-testimonials] .bst-photos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-bitsnap-testimonials] .bst-photo {
+    display: block;
+    width: 64px;
+    height: 64px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    cursor: zoom-in;
+    background: var(--bitsnap-testimonials-border, #e4e4e7);
+    border: 1px solid var(--bitsnap-testimonials-border, #e4e4e7);
+    border-radius: calc(var(--bitsnap-testimonials-radius, 8px) * 0.75);
+}
+
+[data-bitsnap-testimonials] .bst-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+[data-bitsnap-testimonials] .bst-reply {
+    margin-top: 4px;
+    padding: 12px;
+    font-size: 0.875em;
+    background: var(--bitsnap-testimonials-reply-background, #f4f4f5);
+    border-left: 3px solid var(--bitsnap-testimonials-border, #e4e4e7);
+    border-radius: calc(var(--bitsnap-testimonials-radius, 8px) * 0.75);
+}
+
+[data-bitsnap-testimonials] .bst-reply-author {
+    margin: 0 0 4px;
+    font-weight: 600;
+}
+
+[data-bitsnap-testimonials] .bst-reply-message {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+/* ---- States, footer and buttons ---------------------------------------- */
+
+[data-bitsnap-testimonials] .bst-skeleton {
+    height: 180px;
+    background: var(--bitsnap-testimonials-border, #e4e4e7);
+    border-radius: var(--bitsnap-testimonials-radius, 8px);
+    opacity: 0.5;
+    animation: bitsnap-testimonials-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes bitsnap-testimonials-pulse {
+    50% {
+        opacity: 0.25;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-bitsnap-testimonials] .bst-skeleton {
+        animation: none;
+    }
+}
+
+[data-bitsnap-testimonials] .bst-empty {
+    margin: 0;
+    padding: 40px 0;
+    text-align: center;
+    font-size: 0.875em;
+    color: var(--bitsnap-testimonials-muted-foreground, #52525b);
+}
+
+[data-bitsnap-testimonials] .bst-error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 32px 0;
+    text-align: center;
+    font-size: 0.875em;
+    color: var(--bitsnap-testimonials-error, #b91c1c);
+}
+
+[data-bitsnap-testimonials] .bst-error p {
+    margin: 0;
+}
+
+[data-bitsnap-testimonials] .bst-footer {
+    display: flex;
+    justify-content: center;
+    margin-top: 24px;
+}
+
+[data-bitsnap-testimonials] .bst-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 20px;
+    font: inherit;
+    font-size: 0.875em;
+    font-weight: 500;
+    cursor: pointer;
+    color: var(--bitsnap-testimonials-button-foreground, #fafafa);
+    background: var(--bitsnap-testimonials-button-background, #18181b);
+    border: 0;
+    border-radius: var(--bitsnap-testimonials-radius, 8px);
+    transition: background-color 0.15s;
+}
+
+[data-bitsnap-testimonials] .bst-button:hover {
+    background: var(--bitsnap-testimonials-button-hover-background, #000000);
+}
+
+[data-bitsnap-testimonials] .bst-button:where([aria-disabled="true"]) {
+    cursor: progress;
+    opacity: 0.6;
+}
+
+/* ---- Photo viewer ------------------------------------------------------ */
+
+[data-bitsnap-testimonials] .bst-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 56px 16px;
+    background: var(--bitsnap-testimonials-overlay, rgba(9, 9, 11, 0.88));
+}
+
+[data-bitsnap-testimonials] .bst-lightbox-figure {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    max-height: 100%;
+    margin: 0;
+}
+
+[data-bitsnap-testimonials] .bst-lightbox-image {
+    display: block;
+    max-width: min(100%, 1200px);
+    max-height: calc(100vh - 140px);
+    object-fit: contain;
+    border-radius: var(--bitsnap-testimonials-radius, 8px);
+}
+
+[data-bitsnap-testimonials] .bst-lightbox-position {
+    font-size: 14px;
+    color: #f4f4f5;
+}
+
+[data-bitsnap-testimonials] .bst-lightbox-button {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    cursor: pointer;
+    color: #fafafa;
+    background: rgba(255, 255, 255, 0.12);
+    border: 0;
+    border-radius: 999px;
+}
+
+[data-bitsnap-testimonials] .bst-lightbox-button:hover {
+    background: rgba(255, 255, 255, 0.24);
+}
+
+[data-bitsnap-testimonials] .bst-lightbox-close {
+    top: 8px;
+    right: 8px;
+}
+
+[data-bitsnap-testimonials] .bst-lightbox-prev {
+    top: 50%;
+    left: 8px;
+    transform: translateY(-50%);
+}
+
+[data-bitsnap-testimonials] .bst-lightbox-next {
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+}
+
+@media (max-width: 639.98px) {
+    [data-bitsnap-testimonials] .bst-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    [data-bitsnap-testimonials] .bst-lightbox-prev,
+    [data-bitsnap-testimonials] .bst-lightbox-next {
+        top: auto;
+        bottom: 8px;
+        transform: none;
+    }
+}

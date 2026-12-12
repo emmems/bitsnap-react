@@ -49,6 +49,7 @@ const requiredFiles = [
   "index.d.mts",
   "index.css",
   "cart.css",
+  "testimonials.css",
   "models.d.ts",
   "internal.d.ts",
   "errors.d.ts",
@@ -150,6 +151,10 @@ const catalogNames = [
   "fetchCategories",
   "formatProductPrice",
   "ProductListError",
+  "ShopTestimonials",
+  "useShopTestimonials",
+  "fetchShopTestimonials",
+  "ShopTestimonialsError",
 ];
 
 for (const [file, kind] of [
@@ -248,6 +253,7 @@ assert.ok(
   const resolved = createRequire(join(packageRoot, "package.json"));
   assert.equal(resolved.resolve("bitsnap-react/cart"), join(dist, "cart.js"));
   assert.equal(resolved.resolve("bitsnap-react/cart/cart.css"), join(dist, "cart.css"));
+  assert.equal(resolved.resolve("bitsnap-react/testimonials.css"), join(dist, "testimonials.css"));
 
   // The declarations do not pull zod in, and say what the entry exports.
   const cartDeclaration = readFileSync(join(dist, "cart.d.mts"), "utf8");
@@ -793,6 +799,12 @@ assert.ok(
   const cart = readFileSync(join(dist, "cart.css"), "utf8").trim();
   assert.ok(cart.length > 1000, "dist/cart.css is empty");
   assert.ok(css.includes(cart), "dist/cart.css is not contained verbatim in dist/index.css");
+  const testimonials = readFileSync(join(dist, "testimonials.css"), "utf8").trim();
+  assert.ok(testimonials.length > 1000, "dist/testimonials.css is empty");
+  assert.ok(
+    css.includes(testimonials),
+    "dist/testimonials.css is not contained verbatim in dist/index.css",
+  );
   assert.doesNotMatch(cart, /@layer\b/, "dist/cart.css must be unlayered");
   for (const match of cart.matchAll(/var\(\s*(--[\w-]+)/g)) {
     assert.match(match[1], /^--(bitsnap-checkout-|bsc-)/, `dist/cart.css reads ${match[1]}: no Tailwind theme variables`);
