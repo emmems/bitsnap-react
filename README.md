@@ -75,6 +75,23 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.43.0
+
+- **New `ShopTestimonials` component: a shop's published reviews.** Header with
+  the average rating (one decimal, locale notation), stars and the review count
+  ("1 opinia", "3 opinie", "12 opinii"; "1 review", "2 reviews"), then a grid of
+  cards (one column on phones): the bought product (image, name, "+N" for more
+  products), the author ("Anonim" / "Anonymous" for anonymous reviews, never the
+  real name), the date, stars (read as "5 z 5"), the "Zweryfikowany zakup" badge,
+  the text with its line breaks, buyer photos in an accessible viewer, and the
+  shop's reply. "Pokaż więcej" appends the next page. Exported from
+  `bitsnap-react` and `bitsnap-react/catalog`, with `useShopTestimonials`,
+  `fetchShopTestimonials`, `ShopTestimonialsError`, `SHOP_TESTIMONIALS_SLOT_NAMES`
+  and the types. See [Shop reviews](#shop-reviews-shoptestimonials-since-1430).
+- New stylesheet subpath `bitsnap-react/testimonials.css` (also contained in
+  `bitsnap-react/dist/index.css`).
+- Needs a backend with `GET /api/integrations/{projectID}/public-commerce/testimonials`.
+
 ## 1.41.0
 
 - **Customer panel, "Konto": the buyer changes their own e-mail address.** On the
@@ -1741,6 +1758,135 @@ the embedding site must be known to the project: add it to the project's site,
 success or cancel URLs, or to the allowed domains in the Bitsnap dashboard.
 Otherwise the browser blocks the response. On a Bitsnap custom domain nothing has
 to be configured.
+
+## Shop reviews (`ShopTestimonials`, since 1.43.0)
+
+Shows a shop's published reviews: average rating and count, a responsive grid of
+review cards, the buyers' photos in a photo viewer, the shop's replies, and a
+"Pokaż więcej" button that appends the next page. Import it from `bitsnap-react`
+or `bitsnap-react/catalog` and load its stylesheet once:
+
+```tsx
+import { ShopTestimonials } from "bitsnap-react/catalog";
+import "bitsnap-react/testimonials.css"; // or "bitsnap-react/dist/index.css", which contains it
+
+<ShopTestimonials projectID="PROJECT_ID" />;
+```
+
+Data: `GET {host}/api/integrations/{projectID}/public-commerce/testimonials?limit&offset[&rating=1..5][&product=<productId>]`,
+public (no API key), CORS like the product list. `limit` is 1 to 100. A 429
+answer carries `Retry-After`. The answer:
+
+```ts
+type ShopTestimonialsResponse = {
+  testimonials: {
+    id: string;
+    customerName: string;          // "Anonim" when isAnonymous
+    isAnonymous: boolean;
+    photoUrl?: string;
+    images: string[];              // buyer photos
+    rating: number;                // 1-5 (0 on old reviews: no stars)
+    message: string;
+    createdAt: string;             // ISO 8601
+    verifiedPurchase: boolean;
+    reviewedProducts: { productId: string; productName: string; productImageUrl?: string }[];
+    reply?: { message: string; authorName: string; createdAt: string; updatedAt?: string };
+  }[];
+  totalCount: number;              // reviews matching the filter
+  summary: { count: number; averageRating?: number; countsByRating: { rating: number; count: number }[] };
+};
+```
+
+The answer is parsed defensively: unknown fields are ignored, missing ones get
+defaults, non-http(s) image URLs are dropped, and an anonymous review never
+keeps a name or avatar.
+
+### Props
+
+| Prop           | Description |
+| -------------- | ----------- |
+| `projectID`    | Project (shop) ID. Required. |
+| `host`         | Backend origin. Defaults to `https://bitsnap.pl`; `""` sends same-origin requests (custom domain). |
+| `locale`       | `"pl"` (default) or `"en"`; any `en-*` locale is English. Also formats dates and numbers. |
+| `initialData`  | First page fetched on the server (offset 0, same `limit`, `productID`, `rating`). The first render uses it: the HTML matches the server's and no request is sent. |
+| `limit`        | Reviews per page, 1 to 100. Defaults to 6. |
+| `productID`    | Only the reviews of this product (`&product=`). |
+| `rating`       | Only reviews with this rating, 1 to 5. |
+| `appearance`   | `{ theme, tokens, elements }`, like `ProductList`. |
+| `texts`        | Partial overrides of `ShopTestimonialsTexts` (Polish and English defaults). |
+| `renderHeader` | `(context) => ReactNode`: replaces the header (`summary`, `average`, `countText`, `texts`). Return `null` to hide it. |
+| `renderItem`   | `(testimonial, context) => ReactNode`: replaces a card's content (`author`, `date`, `ratingLabel`, `openPhoto(index)`). |
+| `renderEmpty`  | `(texts) => ReactNode`: replaces the empty state. |
+| `renderError`  | `({ error, retry, texts }) => ReactNode`: replaces the error state. |
+| `className`    | Class of the root `<section>`. |
+
+### Server rendering (Next.js)
+
+Fetch the first page on the server and pass it as `initialData`. The reviews
+are then in the HTML, and the browser makes no request until "Pokaż więcej":
+
+```tsx
+// app/opinie/page.tsx (server component)
+import { fetchShopTestimonials } from "bitsnap-react/catalog";
+import { Reviews } from "./reviews";
+
+export const revalidate = 60;
+
+export default async function Page() {
+  const projectID = process.env.BITSNAP_PROJECT_ID!;
+  const initialData = await fetchShopTestimonials({
+    projectID,
+    host: "https://bitsnap.pl",
+    limit: 6, // the same page size as the component's `limit`
+    offset: 0,
+  }).catch(() => undefined); // without it the component fetches in the browser
+  return <Reviews projectID={projectID} initialData={initialData} />;
+}
+```
+
+```tsx
+// app/opinie/reviews.tsx
+"use client";
+
+import { ShopTestimonials, type ShopTestimonialsResponse } from "bitsnap-react/catalog";
+import "bitsnap-react/testimonials.css";
+
+export function Reviews(props: { projectID: string; initialData?: ShopTestimonialsResponse }) {
+  return <ShopTestimonials {...props} limit={6} locale="pl" />;
+}
+```
+
+Without `initialData` the server renders a loading skeleton and the browser
+fetches the first page. Dates are formatted in UTC, so server and browser agree.
+
+### Appearance
+
+Tokens are CSS variables on the root (`--bitsnap-testimonials-*`); the
+stylesheet falls back to the light palette. `fontFamily`, `fontSize`,
+`gridMinWidth` (default `280px`), `background`, `surface`, `foreground`,
+`mutedForeground`, `border`, `buttonBackground`, `buttonForeground`,
+`buttonHoverBackground`, `focusRing`, `error`, `ratingStar`, `ratingStarEmpty`,
+`badgeBackground`, `badgeForeground`, `replyBackground`, `overlay`, `radius`.
+`theme: "dark"` switches the preset and sets
+`data-bitsnap-testimonials-theme="dark"`. Every element carries
+`data-bitsnap-testimonials-slot="<name>"` (`SHOP_TESTIMONIALS_SLOT_NAMES`:
+`card`, `author`, `stars`, `photo`, `reply`, `showMoreButton`, `lightbox`, ...),
+and `appearance.elements.<slot>` adds a `className` or `style`. The stylesheet
+is unlayered and every rule is at most `[data-bitsnap-testimonials] .bst-x`, so
+your rule "SDK selector plus one class" wins.
+
+### Photo viewer
+
+A thumbnail opens a modal dialog (`role="dialog"`, `aria-modal`): Esc or the
+backdrop closes it, the arrow keys and the buttons switch photos, Tab stays
+inside, and focus returns to the thumbnail. Alt texts come from `texts.photoAlt`.
+
+### `useShopTestimonials` and `fetchShopTestimonials`
+
+`useShopTestimonials(options)` returns `{ testimonials, totalCount, summary,
+isLoading, isLoadingMore, hasMore, error, loadMore, refetch }` for a custom
+layout. `fetchShopTestimonials(query)` loads one page (also on the server) and
+throws `ShopTestimonialsError` (`status`, `code`, `retryAfter`) on an error answer.
 
 ## 3D product viewer (`bitsnap-react/viewer3d`)
 

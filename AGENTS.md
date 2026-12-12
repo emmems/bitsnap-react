@@ -91,6 +91,13 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
   client before mounting. Use an effect and a ready flag for standalone buttons.
   Configure Apple Pay and test on an eligible device over HTTPS.
 - `BitsnapReturns` takes `projectID` and optional `locale`, `appearance`, `texts`.
+- `ShopTestimonials` (since 1.43.0, `bitsnap-react` or `bitsnap-react/catalog`)
+  shows the shop's published reviews. It takes `projectID` and optional `host`,
+  `locale`, `limit`, `productID`, `rating`, `appearance`, `texts` and
+  `initialData`: fetch the first page on the server with
+  `fetchShopTestimonials({ projectID, host, limit, offset: 0 })` and pass it,
+  so the reviews are in the HTML with no browser request. Import
+  `bitsnap-react/testimonials.css` (or `dist/index.css`, which contains it).
 - `Product3DViewer` (`bitsnap-react/viewer3d`, ESM only) takes `projectID`,
   `productId`, optional `variantId`; it needs `three`, `@react-three/fiber` and
   `@react-three/drei` installed. Never import it from the main entry.

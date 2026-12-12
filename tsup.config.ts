@@ -76,7 +76,7 @@ const liveChatEmbeds: Options = {
   define: { BITSNAP_REACT_EMBED_VERSION: JSON.stringify(version) },
 };
 
-/** One watcher for `cart.css` per watch session. */
+/** One watcher for `cart.css` and `testimonials.css` per watch session. */
 let cartCssWatcher: { close(): void } | undefined;
 
 export default defineConfig((overrideOptions) => {
@@ -100,18 +100,22 @@ export default defineConfig((overrideOptions) => {
       viewer3d: "src/viewer3d/index.ts",
     },
     dts: true,
-    // Every build: `dist/cart.css` from the hand-written cart stylesheet, also
+    // Every build: `dist/cart.css` and `dist/testimonials.css` from the
+    // hand-written stylesheets, also
     // appended to `dist/index.css` (scripts/build-cart-css.mjs). Then publish
     // when asked, so a published package always carries the cart styles.
     onSuccess: async () => {
       const { buildCartCss } = await import("./scripts/build-cart-css.mjs");
       await buildCartCss(__dirname);
-      // `cart.css` is not imported, so tsup's watcher skips it: rebuild it on change.
+      // These stylesheets are not imported, so tsup's watcher skips them: rebuild on change.
       if (isWatch && !cartCssWatcher) {
         const { watch } = await import("node:fs");
-        cartCssWatcher = watch(`${__dirname}/src/components/checkout/cart.css`, () => {
-          buildCartCss(__dirname).catch((error) => console.error(error));
-        });
+        const rebuild = () => buildCartCss(__dirname).catch((error) => console.error(error));
+        const watchers = [
+          watch(`${__dirname}/src/components/checkout/cart.css`, rebuild),
+          watch(`${__dirname}/src/components/testimonials/testimonials.css`, rebuild),
+        ];
+        cartCssWatcher = { close: () => watchers.forEach((w) => w.close()) };
       }
       if (shouldPublish) {
         execSync("pnpm publish", { stdio: "inherit" });
