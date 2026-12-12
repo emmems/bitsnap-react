@@ -75,8 +75,8 @@ export function OtpCodeField({
   );
   const slotProps = {
     className: cn(
-      // Six separate boxes that share the width of the card.
-      "h-11 w-auto min-w-0 flex-1 rounded-md border first:rounded-md last:rounded-md text-base",
+      // Six separate square-ish boxes capped by the container width, shrinking on narrow screens.
+      "h-12 w-auto min-w-0 flex-1 rounded-md border first:rounded-md last:rounded-md text-lg font-semibold tabular-nums",
       // Dark theme: the `input` and `ring` tokens are close to the card colour.
       "dark:border-foreground/30 dark:data-[active=true]:border-foreground/70 dark:data-[active=true]:ring-foreground/25",
       "dark:aria-invalid:border-destructive-foreground dark:data-[active=true]:aria-invalid:border-destructive-foreground dark:aria-invalid:ring-destructive-foreground/30 dark:data-[active=true]:aria-invalid:ring-destructive-foreground/30",
@@ -104,7 +104,7 @@ export function OtpCodeField({
       aria-invalid={invalid ? true : undefined}
       aria-label={aria["aria-label"]}
       aria-describedby={aria["aria-describedby"]}
-      containerClassName={cn("w-full", className)}
+      containerClassName={cn("w-full max-w-[336px]", className)}
     >
       <InputOTPGroup className="w-full gap-1.5 sm:gap-2">
         {Array.from({ length: CODE_LENGTH }, (_, index) => (

@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Button } from "@/src/ui/button";
 import { Skeleton } from "@/src/ui/skeleton";
@@ -19,7 +20,7 @@ export const SECONDARY_BUTTON_CLASS =
   "border border-[color:var(--bitsnap-returns-border,#e4e4e7)] bg-transparent text-[color:var(--bitsnap-returns-foreground,#18181b)] hover:bg-[var(--bitsnap-returns-hover-surface,#f4f4f5)] focus-visible:ring-[color:var(--bitsnap-returns-focus-ring,#71717a)]/50";
 
 export const INPUT_CLASS =
-  "bg-[var(--bitsnap-returns-input-background,#ffffff)] dark:bg-[var(--bitsnap-returns-input-background,#ffffff)] border-[color:var(--bitsnap-returns-border,#e4e4e7)] text-[color:var(--bitsnap-returns-foreground,#18181b)] placeholder:text-[color:var(--bitsnap-returns-muted-foreground,#71717a)] focus-visible:border-[color:var(--bitsnap-returns-focus-ring,#71717a)] focus-visible:ring-[color:var(--bitsnap-returns-focus-ring,#71717a)]/50";
+  "bg-[var(--bitsnap-returns-input-background,#ffffff)] dark:bg-[var(--bitsnap-returns-input-background,#ffffff)] border-[color:var(--bitsnap-returns-border,#e4e4e7)] dark:border-[color:var(--bitsnap-returns-border,#e4e4e7)] text-[color:var(--bitsnap-returns-foreground,#18181b)] placeholder:text-[color:var(--bitsnap-returns-muted-foreground,#71717a)] focus-visible:border-[color:var(--bitsnap-returns-focus-ring,#71717a)] focus-visible:ring-[color:var(--bitsnap-returns-focus-ring,#71717a)]/50";
 
 /**
  * Slots of the one-time-code field: the input colors plus the focused slot's
@@ -27,7 +28,7 @@ export const INPUT_CLASS =
  */
 export const OTP_SLOT_CLASS = cn(
   INPUT_CLASS,
-  "data-[active=true]:border-[color:var(--bitsnap-returns-focus-ring,#71717a)] data-[active=true]:ring-[color:var(--bitsnap-returns-focus-ring,#71717a)]/50",
+  "data-[active=true]:border-[color:var(--bitsnap-returns-focus-ring,#71717a)] dark:data-[active=true]:border-[color:var(--bitsnap-returns-focus-ring,#71717a)] data-[active=true]:ring-[color:var(--bitsnap-returns-focus-ring,#71717a)]/50 dark:data-[active=true]:ring-[color:var(--bitsnap-returns-focus-ring,#71717a)]/50",
 );
 
 export type SlotProps = { className?: string; style?: CSSProperties };
@@ -70,12 +71,13 @@ export function StepFrame({
             size="sm"
             data-bitsnap-returns-slot="backButton"
             className={cn(
-              "self-start -ml-3 text-[color:var(--bitsnap-returns-muted-foreground,#71717a)] hover:bg-[var(--bitsnap-returns-hover-surface,#f4f4f5)]",
+              "self-start -ml-2.5 gap-1.5 text-[color:var(--bitsnap-returns-muted-foreground,#71717a)] hover:text-[color:var(--bitsnap-returns-foreground,#18181b)] hover:bg-[var(--bitsnap-returns-hover-surface,#f4f4f5)]",
               backButton.className,
             )}
             style={backButton.style}
             onClick={onBack}
           >
+            <ArrowLeft aria-hidden className="size-4 shrink-0" />
             {text("back")}
           </Button>
         )}

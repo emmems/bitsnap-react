@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Button } from "@/src/ui/button";
 import { Input } from "@/src/ui/input";
 import { Label } from "@/src/ui/label";
@@ -59,7 +59,7 @@ export function ReturnsEmailStep({
 
   return (
     <StepFrame
-      className={className}
+      className={cn("w-full max-w-md", className)}
       lead={<LoginBrandLogo projectId={ctx.projectID} locale={locale} {...logo} />}
       title={text("emailStepTitle")}
       description={text("emailStepDescription")}
@@ -86,7 +86,7 @@ export function ReturnsEmailStep({
             placeholder={text("emailPlaceholder")}
             disabled={session.isStarting}
             data-bitsnap-returns-slot="emailInput"
-            className={cn(INPUT_CLASS, input.className)}
+            className={cn("h-11", INPUT_CLASS, input.className)}
             style={input.style}
             onChange={(event) => setEmail(event.target.value)}
           />
@@ -96,7 +96,7 @@ export function ReturnsEmailStep({
           type="submit"
           disabled={session.isStarting}
           data-bitsnap-returns-slot="submitButton"
-          className={cn(PRIMARY_BUTTON_CLASS, submitButton.className)}
+          className={cn("h-11", PRIMARY_BUTTON_CLASS, submitButton.className)}
           style={submitButton.style}
         >
           {session.isStarting && <Spinner />}
@@ -197,15 +197,32 @@ export function ReturnsCodeStep({
     onBack?.();
   }
 
+  const email = session.challenge?.email ?? "";
+  const descriptionTemplate = text("codeStepDescription");
+  const codeDescription: ReactNode =
+    email !== "" && descriptionTemplate.includes("{email}")
+      ? (() => {
+          const [before, ...rest] = descriptionTemplate.split("{email}");
+          return (
+            <>
+              {before}
+              <strong className="font-medium text-[color:var(--bitsnap-returns-foreground,#18181b)]">
+                {email}
+              </strong>
+              {rest.join(email)}
+            </>
+          );
+        })()
+      : text("codeStepDescription", { email });
+  const hasNotice = incomplete || session.errorKey != null || resent;
+
   return (
     <StepFrame
-      className={className}
+      className={cn("w-full max-w-md", className)}
       onBack={onBack != null ? handleBack : undefined}
       lead={<LoginBrandLogo projectId={ctx.projectID} locale={locale} {...logo} />}
       title={text("codeStepTitle")}
-      description={text("codeStepDescription", {
-        email: session.challenge?.email ?? "",
-      })}
+      description={codeDescription}
     >
       <form
         data-bitsnap-returns-slot="codeForm"
@@ -232,25 +249,34 @@ export function ReturnsCodeStep({
             }}
             onComplete={(value) => void submit(value)}
           />
-          <p id={hintId} className="text-xs">
+          <p
+            id={hintId}
+            className="text-xs text-[color:var(--bitsnap-returns-muted-foreground,#71717a)]"
+          >
             {text("codeValidity")} {text("codeSpamHint")}
           </p>
         </div>
-        <div className="min-h-10">
-          {incomplete && (
-            <p role="alert" className="text-sm">
-              {text("codeIncomplete")}
-            </p>
-          )}
-          {!incomplete && session.errorKey != null && (
-            <ErrorMessage errorKey={session.errorKey} />
-          )}
-          {!incomplete && session.errorKey == null && resent && (
-            <p role="status" className="text-sm">
-              {text("resendSent")}
-            </p>
-          )}
-        </div>
+        {hasNotice && (
+          <div>
+            {incomplete && (
+              <p
+                role="alert"
+                data-bitsnap-returns-slot="error"
+                className="text-sm"
+              >
+                {text("codeIncomplete")}
+              </p>
+            )}
+            {!incomplete && session.errorKey != null && (
+              <ErrorMessage errorKey={session.errorKey} />
+            )}
+            {!incomplete && session.errorKey == null && resent && (
+              <p role="status" className="text-sm">
+                {text("resendSent")}
+              </p>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="submit"

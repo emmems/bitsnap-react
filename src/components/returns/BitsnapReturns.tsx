@@ -101,7 +101,7 @@ function ReturnsRouter({
   const loginStep = step.name === "email" || step.name === "code";
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn("flex flex-col gap-4", loginStep && "w-full max-w-md")}>
       {loginStep && (
         <LoginBrandLogo projectId={projectID} locale={locale} {...logo} />
       )}

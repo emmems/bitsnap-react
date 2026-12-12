@@ -297,4 +297,31 @@ describe("Returns code step", () => {
     assert.equal(logo().length, 1);
     assert.ok(above(), "code step: logo before the indicator");
   });
+
+  it("caps width of both auth steps and OTP slots, shows a back icon, and highlights the e-mail", async () => {
+    await mount();
+    const emailSection = doc().querySelector("section")!;
+    assert.match(emailSection.className, /\bmax-w-md\b/);
+
+    await toCodeStep("buyer@example.com");
+    const codeSection = doc().querySelector("section")!;
+    assert.match(codeSection.className, /\bmax-w-md\b/);
+
+    const backButton = doc().querySelector('[data-bitsnap-returns-slot="backButton"]')!;
+    const backIcon = backButton.querySelector("svg");
+    assert.ok(backIcon, "back button renders an arrow icon");
+    assert.equal(backIcon.getAttribute("aria-hidden"), "true");
+
+    const description = doc().querySelector('[data-bitsnap-returns-slot="description"]')!;
+    assert.equal(description.querySelector("strong")?.textContent, "buyer@example.com");
+
+    const otpContainer = doc().querySelector('[data-input-otp-container="true"]')!;
+    assert.ok(otpContainer.className.split(/\s+/).includes("max-w-[336px]"));
+
+    const slot = doc().querySelector('[data-slot="input-otp-slot"]')!;
+    assert.match(slot.className, /dark:border-\[color:var\(--bitsnap-returns-border,#e4e4e7\)\]/);
+
+    const hint = doc().getElementById("bitsnap-returns-code-hint")!;
+    assert.match(hint.className, /text-\[color:var\(--bitsnap-returns-muted-foreground,#71717a\)\]/);
+  });
 });
