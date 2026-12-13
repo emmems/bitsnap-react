@@ -96,9 +96,16 @@
 
 /* ---- Stars ------------------------------------------------------------- */
 
+/*
+ * As a direct child of the column-flex card, the stars would stretch to the
+ * card's width, and the fill layer (a percentage of that width) would then
+ * cover all five stars for a 4-star review. Keep them as wide as the stars.
+ */
 [data-bitsnap-testimonials] .bst-stars {
     position: relative;
     display: inline-flex;
+    align-self: flex-start;
+    width: max-content;
     flex-shrink: 0;
     line-height: 0;
     vertical-align: middle;
