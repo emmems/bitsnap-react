@@ -60,6 +60,17 @@ describe("testimonials.css", () => {
     }
   });
 
+  it("keeps the stars as wide as their content inside the column-flex card", () => {
+    // Stretched stars make the fill (a % of the box) cover all five stars: 4★ looks like 5★.
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /\[data-bitsnap-testimonials\] \.bst-stars \{([^}]*)\}/.exec(code);
+    assert.ok(rule, "missing .bst-stars rule");
+    const body = rule[1] ?? "";
+    assert.match(body, /align-self:\s*flex-start;/);
+    assert.match(body, /width:\s*max-content;/);
+    assert.match(body, /display:\s*inline-flex;/);
+  });
+
   it("presets of both themes set the same tokens", () => {
     assert.deepEqual(
       Object.keys(SHOP_TESTIMONIALS_THEME_PRESETS.light).sort(),
