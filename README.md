@@ -75,6 +75,24 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.44.0
+
+- **New `GoogleReviews` component: a shop's Google reviews in their own,
+  clearly attributed block.** Heading "Opinie z Google" / "Google reviews", the
+  average from Google (one decimal) with stars and the count ("1 opinia w
+  Google", "123 opinie w Google", "12 opinii w Google"), a "Zobacz w Google" link
+  to the place on Google Maps (new tab, `rel="noopener noreferrer"`), and a grid
+  of the newest reviews: author photo (or initial), name ("Anonim" for anonymous
+  reviews), date, stars, the comment (long ones cut after six lines with "Pokaż
+  więcej") and the owner's reply ("Odpowiedź właściciela", `showReplies`).
+  Renders nothing when there is nothing to show or on an error. Exported from
+  `bitsnap-react` and `bitsnap-react/catalog`, with `useGoogleReviews`,
+  `fetchGoogleReviews`, `GoogleReviewsError`, `GOOGLE_REVIEWS_SLOT_NAMES` and the
+  types. See [Google reviews](#google-reviews-googlereviews-since-1440).
+- New stylesheet subpath `bitsnap-react/google-reviews.css` (also contained in
+  `bitsnap-react/dist/index.css`).
+- Needs a backend with `GET /api/integrations/{projectID}/public-commerce/google-reviews`.
+
 ## 1.43.0
 
 - **New `ShopTestimonials` component: a shop's published reviews.** Header with
@@ -1887,6 +1905,162 @@ inside, and focus returns to the thumbnail. Alt texts come from `texts.photoAlt`
 isLoading, isLoadingMore, hasMore, error, loadMore, refetch }` for a custom
 layout. `fetchShopTestimonials(query)` loads one page (also on the server) and
 throws `ShopTestimonialsError` (`status`, `code`, `retryAfter`) on an error answer.
+
+## Google reviews (`GoogleReviews`, since 1.44.0)
+
+Shows the shop's Google Business Profile reviews, which Bitsnap copies from
+Google once the seller connects the profile and switches the display on. Import
+it from `bitsnap-react` or `bitsnap-react/catalog` and load its stylesheet once:
+
+```tsx
+import { GoogleReviews } from "bitsnap-react/catalog";
+import "bitsnap-react/google-reviews.css"; // or "bitsnap-react/dist/index.css", which contains it
+
+<GoogleReviews projectID="PROJECT_ID" />;
+```
+
+The component renders **nothing** while it loads, when there is nothing to show
+(the seller has not connected Google, switched the display off, or the copy is
+older than 30 days), and on an error. So it can sit on every shop page; pass
+`initialData` to avoid the block appearing after the page has loaded.
+
+The block calls the backend from the browser, so the site's origin must be one of the
+project's CORS hosts (see [Embedding on your own site (CORS)](#embedding-on-your-own-site-cors)).
+Otherwise the browser blocks the answer and the block silently renders nothing.
+
+Data: `GET {host}/api/integrations/{projectID}/public-commerce/google-reviews?limit=N`,
+public (no API key), CORS like the testimonials. `limit` is 1 to 50 (default
+10; the component clamps it). Newest first; there is no rating filter or sort
+option, as Google does not allow filtering reviews. `Cache-Control: public,
+max-age=300`; a 429 answer carries `Retry-After`. The answer:
+
+```ts
+type GoogleReviewsResponse = {
+  googleReviews: null | {
+    locationTitle: string;
+    mapsUri: string | null;          // https only
+    averageRating: number | null;
+    totalReviewCount: number | null;
+    fetchedAt: string;               // ISO 8601
+    reviews: {
+      reviewID: string;
+      authorName: string;            // "" when anonymous
+      authorPhotoUrl: string | null; // https only
+      isAnonymous: boolean;
+      starRating: number;            // 1-5
+      comment: string;               // may be "" (rating only)
+      createTime: string;            // ISO 8601
+      updateTime: string;            // ISO 8601
+      reply: { comment: string; updateTime: string } | null;
+    }[];
+  };
+};
+```
+
+The answer is parsed defensively: non-https URLs are dropped, an anonymous
+review never keeps a name or photo, and a review without an id is skipped.
+
+### Caching
+
+Data kept on a server-rendered or static page must be revalidated (for example every
+300 s, at most daily). Otherwise reviews stay visible after the seller switches the
+display off or disconnects Google, and a copy must never outlive the 30-day limit.
+
+### Display rules (Google Business Profile policy)
+
+The component follows them; keep them when you build your own layout with
+`useGoogleReviews`:
+
+- Always a separate block: never mix Google reviews with the shop's own reviews
+  (`ShopTestimonials`) and never merge them into one average.
+- Visible attribution ("Opinie z Google" / "Google reviews") and, when `mapsUri`
+  is present, a link to it ("Zobacz w Google" / "View on Google") that opens in
+  a new tab with `rel="noopener noreferrer"`.
+- Do not imitate Google's UI and do not show Google's logo (text attribution is
+  enough).
+- No schema.org, JSON-LD or `AggregateRating` markup for these reviews.
+- Author photos load with `referrerPolicy="no-referrer"` and `loading="lazy"`;
+  anonymous reviews show "Anonim" / "Anonymous" and no photo.
+- The root carries the class `ph-no-capture`, which keeps review text and names
+  out of PostHog autocapture.
+- If you override `texts.heading`, keep the Google attribution in it ("Opinie z Google" /
+  "Google reviews").
+
+### Props
+
+| Prop          | Description |
+| ------------- | ----------- |
+| `projectID`   | Project (shop) ID. Required. |
+| `host`        | Backend origin. Defaults to `https://bitsnap.pl`; `""` sends same-origin requests (custom domain). |
+| `limit`       | How many reviews, 1 to 50. Defaults to 10. |
+| `initialData` | The answer fetched on the server with `fetchGoogleReviews` (same `limit`): the reviews, or `null` for "nothing to show". The first render uses it and no request is sent. While the props stay the same, a changed `initialData` is ignored (as in `ShopTestimonials`). |
+| `showReplies` | Show the owner's replies. Defaults to `true`. |
+| `locale`      | `"pl"` (default) or `"en"`; any `en-*` locale is English. Also formats dates and numbers. |
+| `appearance`  | `{ theme, tokens, elements }`, like `ShopTestimonials`. |
+| `texts`       | Partial overrides of `GoogleReviewsTexts` (Polish and English defaults). |
+| `className`   | Class of the root `<section>` (added next to `ph-no-capture`). |
+
+The layout is a responsive grid (one column on phones); set the `gridMinWidth`
+token to `"100%"` for a single column.
+
+### Server rendering (Next.js)
+
+```tsx
+// app/opinie/page.tsx (server component)
+import { fetchGoogleReviews } from "bitsnap-react/catalog";
+import { Google } from "./google";
+
+export const revalidate = 300;
+
+export default async function Page() {
+  const projectID = process.env.BITSNAP_PROJECT_ID!;
+  const initialData = await fetchGoogleReviews({ projectID, host: "https://bitsnap.pl", limit: 10 })
+    .catch(() => null); // on an error the block stays hidden
+  return <Google projectID={projectID} initialData={initialData} />;
+}
+```
+
+```tsx
+// app/opinie/google.tsx
+"use client";
+
+import { GoogleReviews, type GoogleReviewsData } from "bitsnap-react/catalog";
+import "bitsnap-react/google-reviews.css";
+
+export function Google(props: { projectID: string; initialData: GoogleReviewsData | null }) {
+  return <GoogleReviews {...props} limit={10} locale="pl" />;
+}
+```
+
+On a server without React you can also use `getGoogleReviews` from `bitsnap-js/backend`
+(`BitsnapBackend.getGoogleReviews`): it returns the same shape as `GoogleReviewsData`.
+
+Dates are formatted in UTC (the date of the last edit, as on Google), so server
+and browser agree.
+
+### Appearance
+
+Tokens are CSS variables on the root (`--bitsnap-google-reviews-*`); the
+stylesheet falls back to the light palette. `fontFamily`, `fontSize`,
+`gridMinWidth` (default `280px`), `background`, `surface`, `foreground`,
+`mutedForeground`, `border`, `link`, `focusRing`, `ratingStar`,
+`ratingStarEmpty`, `avatarBackground`, `avatarForeground`, `replyBackground`,
+`radius`. `theme: "dark"` switches the preset and sets
+`data-bitsnap-google-reviews-theme="dark"`. Every element carries
+`data-bitsnap-google-reviews-slot="<name>"` (`GOOGLE_REVIEWS_SLOT_NAMES`:
+`header`, `heading`, `summary`, `mapsLink`, `list`, `card`, `avatar`, `author`,
+`date`, `stars`, `comment`, `commentToggle`, `reply`, ...), and
+`appearance.elements.<slot>` adds a `className` or `style`. The stylesheet is
+unlayered and every rule is at most `[data-bitsnap-google-reviews] .bgr-x`, so
+your rule "SDK selector plus one class" wins.
+
+### `useGoogleReviews` and `fetchGoogleReviews`
+
+`useGoogleReviews(options)` returns `{ googleReviews, isLoading, error, refetch }`
+for a custom layout (`googleReviews` is `null` for "nothing to show").
+`fetchGoogleReviews(query)` loads the reviews (also on the server), resolves to
+`null` when there is nothing to show, and throws `GoogleReviewsError` (`status`,
+`code`, `retryAfter`) on an error answer.
 
 ## 3D product viewer (`bitsnap-react/viewer3d`)
 

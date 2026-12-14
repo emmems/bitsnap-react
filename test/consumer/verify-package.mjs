@@ -50,6 +50,7 @@ const requiredFiles = [
   "index.css",
   "cart.css",
   "testimonials.css",
+  "google-reviews.css",
   "models.d.ts",
   "internal.d.ts",
   "errors.d.ts",
@@ -155,6 +156,10 @@ const catalogNames = [
   "useShopTestimonials",
   "fetchShopTestimonials",
   "ShopTestimonialsError",
+  "GoogleReviews",
+  "useGoogleReviews",
+  "fetchGoogleReviews",
+  "GoogleReviewsError",
 ];
 
 for (const [file, kind] of [
@@ -254,6 +259,7 @@ assert.ok(
   assert.equal(resolved.resolve("bitsnap-react/cart"), join(dist, "cart.js"));
   assert.equal(resolved.resolve("bitsnap-react/cart/cart.css"), join(dist, "cart.css"));
   assert.equal(resolved.resolve("bitsnap-react/testimonials.css"), join(dist, "testimonials.css"));
+  assert.equal(resolved.resolve("bitsnap-react/google-reviews.css"), join(dist, "google-reviews.css"));
 
   // The declarations do not pull zod in, and say what the entry exports.
   const cartDeclaration = readFileSync(join(dist, "cart.d.mts"), "utf8");
@@ -804,6 +810,12 @@ assert.ok(
   assert.ok(
     css.includes(testimonials),
     "dist/testimonials.css is not contained verbatim in dist/index.css",
+  );
+  const googleReviews = readFileSync(join(dist, "google-reviews.css"), "utf8").trim();
+  assert.ok(googleReviews.length > 1000, "dist/google-reviews.css is empty");
+  assert.ok(
+    css.includes(googleReviews),
+    "dist/google-reviews.css is not contained verbatim in dist/index.css",
   );
   assert.doesNotMatch(cart, /@layer\b/, "dist/cart.css must be unlayered");
   for (const match of cart.matchAll(/var\(\s*(--[\w-]+)/g)) {
