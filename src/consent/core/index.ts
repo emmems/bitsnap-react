@@ -1,5 +1,10 @@
-export { createConsent } from "./controller";
-export { defaultConfig, mergeConfig } from "./config";
-export { mergeTexts, resolveLocale, DEFAULT_TEXTS } from "./texts";
-export { toConsentModeUpdate } from "./gcm";
+export {
+  createConsent,
+  defaultConfig,
+  mergeConfig,
+  mergeTexts,
+  resolveLocale,
+  DEFAULT_TEXTS,
+  toConsentModeUpdate,
+} from "@bitsnap/core/consent";
 export type * from "./types";

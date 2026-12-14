@@ -218,6 +218,9 @@ export function getProjectID(): string | undefined {
   if (bitsnapProjectID != null) {
     return bitsnapProjectID;
   }
+  if (typeof document === "undefined") {
+    return undefined;
+  }
   const me = document.querySelector(
     'script[data-id][data-name="internal-cart"]',
   );
