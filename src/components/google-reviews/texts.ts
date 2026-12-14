@@ -60,7 +60,7 @@ export const GOOGLE_REVIEWS_TEXT_TABLES: LocaleTables<GoogleReviewsTextKey> = {
     mapsLink: "Zobacz w Google",
     opensInNewTab: "(otwiera się w nowej karcie)",
     anonymous: "Anonim",
-    ratingLabel: "{rating} z 5",
+    ratingLabel: "Ocena {rating} z 5",
     averageLabel: "Średnia ocena {average} z 5",
     reviewsOne: "{count} opinia w Google",
     reviewsFew: "{count} opinie w Google",

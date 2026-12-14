@@ -73,8 +73,8 @@ test("renders the reviews on the server from initialData without a fetch", () =>
   assert.match(html, /loading="lazy"/);
   assert.match(html, /Anonim/);
   assert.doesNotMatch(html, /Jan Tajny|jan\.jpg/);
-  assert.match(html, /aria-label="5 z 5"/);
-  assert.match(html, /aria-label="4 z 5"/);
+  assert.match(html, /aria-label="Ocena 5 z 5"/);
+  assert.match(html, /aria-label="Ocena 4 z 5"/);
   assert.match(html, /Świetny sklep\nPolecam/);
   assert.match(html, /Odpowiedź właściciela/);
   assert.match(html, /Dziękujemy!/);

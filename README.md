@@ -1924,6 +1924,10 @@ The component renders **nothing** while it loads, when there is nothing to show
 older than 30 days), and on an error. So it can sit on every shop page; pass
 `initialData` to avoid the block appearing after the page has loaded.
 
+The block calls the backend from the browser, so the site's origin must be one of the
+project's CORS hosts (see [Embedding on your own site (CORS)](#embedding-on-your-own-site-cors)).
+Otherwise the browser blocks the answer and the block silently renders nothing.
+
 Data: `GET {host}/api/integrations/{projectID}/public-commerce/google-reviews?limit=N`,
 public (no API key), CORS like the testimonials. `limit` is 1 to 50 (default
 10; the component clamps it). Newest first; there is no rating filter or sort
@@ -1956,6 +1960,12 @@ type GoogleReviewsResponse = {
 The answer is parsed defensively: non-https URLs are dropped, an anonymous
 review never keeps a name or photo, and a review without an id is skipped.
 
+### Caching
+
+Data kept on a server-rendered or static page must be revalidated (for example every
+300 s, at most daily). Otherwise reviews stay visible after the seller switches the
+display off or disconnects Google, and a copy must never outlive the 30-day limit.
+
 ### Display rules (Google Business Profile policy)
 
 The component follows them; keep them when you build your own layout with
@@ -1973,6 +1983,8 @@ The component follows them; keep them when you build your own layout with
   anonymous reviews show "Anonim" / "Anonymous" and no photo.
 - The root carries the class `ph-no-capture`, which keeps review text and names
   out of PostHog autocapture.
+- If you override `texts.heading`, keep the Google attribution in it ("Opinie z Google" /
+  "Google reviews").
 
 ### Props
 
@@ -1981,7 +1993,7 @@ The component follows them; keep them when you build your own layout with
 | `projectID`   | Project (shop) ID. Required. |
 | `host`        | Backend origin. Defaults to `https://bitsnap.pl`; `""` sends same-origin requests (custom domain). |
 | `limit`       | How many reviews, 1 to 50. Defaults to 10. |
-| `initialData` | The answer fetched on the server with `fetchGoogleReviews` (same `limit`): the reviews, or `null` for "nothing to show". The first render uses it and no request is sent. |
+| `initialData` | The answer fetched on the server with `fetchGoogleReviews` (same `limit`): the reviews, or `null` for "nothing to show". The first render uses it and no request is sent. While the props stay the same, a changed `initialData` is ignored (as in `ShopTestimonials`). |
 | `showReplies` | Show the owner's replies. Defaults to `true`. |
 | `locale`      | `"pl"` (default) or `"en"`; any `en-*` locale is English. Also formats dates and numbers. |
 | `appearance`  | `{ theme, tokens, elements }`, like `ShopTestimonials`. |
@@ -2019,6 +2031,9 @@ export function Google(props: { projectID: string; initialData: GoogleReviewsDat
   return <GoogleReviews {...props} limit={10} locale="pl" />;
 }
 ```
+
+On a server without React you can also use `getGoogleReviews` from `bitsnap-js/backend`
+(`BitsnapBackend.getGoogleReviews`): it returns the same shape as `GoogleReviewsData`.
 
 Dates are formatted in UTC (the date of the last edit, as on Google), so server
 and browser agree.

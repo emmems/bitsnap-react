@@ -199,7 +199,7 @@ describe("GoogleReviews", () => {
       />,
     );
     const [first, second] = slots(container, "card");
-    assert.equal(first.querySelector('[role="img"]')?.getAttribute("aria-label"), "4 z 5");
+    assert.equal(first.querySelector('[role="img"]')?.getAttribute("aria-label"), "Ocena 4 z 5");
     assert.equal(first.querySelector("time")?.textContent, "5 grudnia 2026");
     assert.equal(first.querySelector("time")?.getAttribute("datetime"), "2026-12-05T10:00:00.000Z");
     assert.equal(slot(first, "comment")?.textContent, "Linia 1\nLinia 2");
