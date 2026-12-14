@@ -47,11 +47,17 @@ export function formatReviewDate(iso: string, locale: string): string {
   ).format(time);
 }
 
+/** The plural templates `formatReviewCount` picks from (`{count}` is filled in). */
+export type ReviewCountTexts = Pick<
+  ShopTestimonialsTexts,
+  "reviewsOne" | "reviewsFew" | "reviewsMany" | "reviewsOther"
+>;
+
 /** "1 opinia", "3 opinie", "12 opinii"; "1 review", "2 reviews". */
 export function formatReviewCount(
   count: number,
   locale: string,
-  texts: ShopTestimonialsTexts,
+  texts: ReviewCountTexts,
 ): string {
   const language = pickLocaleLanguage(locale);
   let rules = pluralRules.get(language);

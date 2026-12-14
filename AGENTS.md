@@ -98,6 +98,13 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
   `fetchShopTestimonials({ projectID, host, limit, offset: 0 })` and pass it,
   so the reviews are in the HTML with no browser request. Import
   `bitsnap-react/testimonials.css` (or `dist/index.css`, which contains it).
+- `GoogleReviews` (since 1.44.0, `bitsnap-react` or `bitsnap-react/catalog`)
+  shows the shop's Google reviews in a separate block attributed to Google. It
+  takes `projectID` and optional `host`, `limit` (1-50), `showReplies`, `locale`,
+  `appearance`, `texts` and `initialData` (from `fetchGoogleReviews`, may be
+  `null`). It renders nothing when there is nothing to show. Never mix it with
+  `ShopTestimonials`, never merge the averages, and add no schema.org markup
+  for it. Import `bitsnap-react/google-reviews.css` (or `dist/index.css`).
 - `Product3DViewer` (`bitsnap-react/viewer3d`, ESM only) takes `projectID`,
   `productId`, optional `variantId`; it needs `three`, `@react-three/fiber` and
   `@react-three/drei` installed. Never import it from the main entry.

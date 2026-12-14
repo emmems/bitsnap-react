@@ -13,7 +13,9 @@
 //    `dist/index.css`.
 //
 // `src/components/testimonials/testimonials.css` is built the same way into
-// `dist/testimonials.css` (`bitsnap-react/testimonials.css`, since 1.43.0).
+// `dist/testimonials.css` (`bitsnap-react/testimonials.css`, since 1.43.0), and
+// `src/components/google-reviews/google-reviews.css` into
+// `dist/google-reviews.css` (`bitsnap-react/google-reviews.css`, since 1.44.0).
 //
 // Idempotent: each appended block sits between START and END markers and is
 // replaced on every run, so a changed `cart.css` never leaves an old copy.
@@ -31,6 +33,7 @@ const SOURCE_MAP_COMMENT = /\n?\/\*# sourceMappingURL=[^*]*\*\/\s*$/;
 const STYLESHEETS = [
   { name: "cart", source: "src/components/checkout/cart.css" },
   { name: "testimonials", source: "src/components/testimonials/testimonials.css" },
+  { name: "google-reviews", source: "src/components/google-reviews/google-reviews.css" },
 ];
 
 async function minify(root, source) {

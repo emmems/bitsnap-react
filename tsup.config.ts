@@ -76,7 +76,7 @@ const liveChatEmbeds: Options = {
   define: { BITSNAP_REACT_EMBED_VERSION: JSON.stringify(version) },
 };
 
-/** One watcher for `cart.css` and `testimonials.css` per watch session. */
+/** One watcher for each hand-written stylesheet per watch session. */
 let cartCssWatcher: { close(): void } | undefined;
 
 export default defineConfig((overrideOptions) => {
@@ -100,7 +100,8 @@ export default defineConfig((overrideOptions) => {
       viewer3d: "src/viewer3d/index.ts",
     },
     dts: true,
-    // Every build: `dist/cart.css` and `dist/testimonials.css` from the
+    // Every build: `dist/cart.css`, `dist/testimonials.css` and
+    // `dist/google-reviews.css` from the
     // hand-written stylesheets, also
     // appended to `dist/index.css` (scripts/build-cart-css.mjs). Then publish
     // when asked, so a published package always carries the cart styles.
@@ -114,6 +115,7 @@ export default defineConfig((overrideOptions) => {
         const watchers = [
           watch(`${__dirname}/src/components/checkout/cart.css`, rebuild),
           watch(`${__dirname}/src/components/testimonials/testimonials.css`, rebuild),
+          watch(`${__dirname}/src/components/google-reviews/google-reviews.css`, rebuild),
         ];
         cartCssWatcher = { close: () => watchers.forEach((w) => w.close()) };
       }
