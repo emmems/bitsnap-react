@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@bitsnap/core':
-        specifier: file:../bitsnap-core
-        version: file:../bitsnap-core
+        specifier: ^0.1.0
+        version: 0.1.0
       '@bufbuild/protobuf':
         specifier: ^2.10.0
         version: 2.10.0
@@ -308,8 +308,8 @@ packages:
     resolution: {integrity: sha512-qQ5m48eI/MFLQ5PxQj4PFaprjyCTLI37ElWMmNs0K8Lk3dVeOdNpB3ks8jc7yM5CDmVC73eMVk/trk3fgmrUpA==}
     engines: {node: '>=6.9.0'}
 
-  '@bitsnap/core@file:../bitsnap-core':
-    resolution: {directory: ../bitsnap-core, type: directory}
+  '@bitsnap/core@0.1.0':
+    resolution: {integrity: sha512-RZ4E1yuqqTaiTnXclPt3OdiRuFP/DayrqvNMqoG+5GRC2Wfx2ANKJ76DzKVCKHiFh79JMrFoTBv8ARqCnZPMwQ==}
     engines: {node: '>=18'}
 
   '@bramus/specificity@2.4.3':
@@ -3364,7 +3364,7 @@ snapshots:
       '@babel/helper-string-parser': 7.27.1
       '@babel/helper-validator-identifier': 7.28.5
 
-  '@bitsnap/core@file:../bitsnap-core':
+  '@bitsnap/core@0.1.0':
     dependencies:
       '@bufbuild/protobuf': 2.10.0
       '@connectrpc/connect': 2.1.0(@bufbuild/protobuf@2.10.0)
