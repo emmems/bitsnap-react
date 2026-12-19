@@ -7,6 +7,7 @@ import {
 import React from "react";
 import { useInstrumentContext } from "@/src/analytics/instrument";
 import { buyErrorText } from "./buy-error";
+import { comingSoonUrlOf, pageNavigation } from "./coming-soon";
 import {
   getCartLines,
   getProjectID,
@@ -692,6 +693,16 @@ function useCartControllerState(
       if (isErr(response)) {
         if (response.error == "cart-changed") {
           setShowReviewPrices(cart.opening() === opening);
+          return;
+        }
+        // The shop takes no payments yet: its "payments soon" page lets the
+        // buyer leave an e-mail. The cart stays, nothing is remembered as paid.
+        const comingSoonUrl = comingSoonUrlOf(response);
+        if (comingSoonUrl != null) {
+          // Closed while the request ran (S3): the buyer stays on the page.
+          if (cart.opening() === opening) {
+            pageNavigation.open(comingSoonUrl);
+          }
           return;
         }
         // The seller may have changed the payment methods in the meantime.

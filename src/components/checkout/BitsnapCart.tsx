@@ -12,6 +12,7 @@ import { getCheckoutMethods, getProjectID, setProjectID } from "./CartProvider";
 import type { CartPresentation } from "./presentation";
 import { warmCart } from "./cart-warmup";
 import { sendAnalyticEvent } from "./frontent.analytics";
+import { comingSoonUrlOf, pageNavigation } from "./coming-soon";
 import { isErr } from "./lib/err";
 import { useCheckoutStore } from "./state";
 import { getLocale, setLocale } from "./locale";
@@ -172,7 +173,12 @@ function BitsnapCart({
             if (isErr(result) == false) {
               window.location.href = result.url;
             } else {
-              showCartNotice("redirectFailed");
+              const comingSoonUrl = comingSoonUrlOf(result);
+              if (comingSoonUrl != null) {
+                pageNavigation.open(comingSoonUrl);
+              } else {
+                showCartNotice("redirectFailed");
+              }
             }
           } catch (e) {
             console.warn(e);

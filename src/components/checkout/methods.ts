@@ -134,7 +134,10 @@ export async function createPaymentURL(request: LinkRequest) {
   });
 
   if (result.status != 200) {
-    const err = buyErrorFromResponse(result.status, await readBody(result));
+    const err = buyErrorFromResponse(result.status, await readBody(result), {
+      projectID,
+      productId: request.items[0]?.id,
+    });
     console.warn("cannot create payment URL", result.status, err.error);
     return err;
   }

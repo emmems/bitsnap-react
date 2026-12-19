@@ -1,3 +1,8 @@
+import {
+  NO_PAYMENT_GATEWAY,
+  trustedComingSoonUrl,
+  type ComingSoonContext,
+} from "./coming-soon";
 import { Err } from "./lib/err";
 import type { CheckoutTextKey } from "./texts";
 
@@ -20,13 +25,25 @@ export type ParsedBuyError = {
   itemIds?: string[];
   /** The product a `price-changed` answer names (the first mismatching line). */
   productId?: string;
+  /**
+   * The "payments soon" page a `no-payment-gateway` answer names, as sent
+   * (not checked yet: see `trustedComingSoonUrl`).
+   */
+  comingSoonUrl?: string;
 };
 
 /**
  * `data` of a buy Err that is not `item-ids-not-found`. `itemIds` is set when
  * the backend listed products under a code other than "not available".
+ * `comingSoonUrl` is set only on `no-payment-gateway` of a shop that takes no
+ * payments yet, and only when it is that shop's "payments soon" page on a
+ * Bitsnap origin: the cart opens it instead of showing the error.
  */
-export type BuyErrorData = { message?: string; itemIds?: string[] };
+export type BuyErrorData = {
+  message?: string;
+  itemIds?: string[];
+  comingSoonUrl?: string;
+};
 
 /**
  * Backend codes that have a shopper-friendly text. Any other 4xx code falls
@@ -157,6 +174,7 @@ export function parseBuyError(bodyText: string): ParsedBuyError {
     error?: unknown;
     itemIds?: unknown;
     productId?: unknown;
+    comingSoonUrl?: unknown;
   };
   const { message, code: innerCode } = unwrapMessage(body.error);
   const parsed: ParsedBuyError = {
@@ -174,12 +192,27 @@ export function parseBuyError(bodyText: string): ParsedBuyError {
   if (typeof body.productId === "string" && body.productId.length > 0) {
     parsed.productId = body.productId;
   }
+  if (
+    parsed.code === NO_PAYMENT_GATEWAY &&
+    typeof body.comingSoonUrl === "string" &&
+    body.comingSoonUrl.length > 0
+  ) {
+    parsed.comingSoonUrl = body.comingSoonUrl;
+  }
   return parsed;
 }
 
-/** The Err returned by the buy calls for a failed response. */
-export function buyErrorFromResponse(status: number, bodyText: string): Err {
-  const { code, message, itemIds } = parseBuyError(bodyText);
+/**
+ * The Err returned by the buy calls for a failed response. With `comingSoon`
+ * (the cart's `/buy`), a trusted "payments soon" page goes to
+ * `data.comingSoonUrl`; without it, any address is dropped.
+ */
+export function buyErrorFromResponse(
+  status: number,
+  bodyText: string,
+  comingSoon?: ComingSoonContext,
+): Err {
+  const { code, message, itemIds, comingSoonUrl } = parseBuyError(bodyText);
   const hasItemIds = itemIds != null && itemIds.length > 0;
   if (hasItemIds && (code === INTERNAL_ERROR || ITEM_IDS_CODES.has(code))) {
     return Err(ITEM_IDS_NOT_FOUND, "badInput", itemIds);
@@ -187,6 +220,11 @@ export function buyErrorFromResponse(status: number, bodyText: string): Err {
   const data: BuyErrorData = { message };
   if (hasItemIds) {
     data.itemIds = itemIds;
+  }
+  const trusted =
+    comingSoon != null ? trustedComingSoonUrl(comingSoonUrl, comingSoon) : undefined;
+  if (trusted != null) {
+    data.comingSoonUrl = trusted;
   }
   return Err(code, status >= 500 ? "internal" : "badInput", data);
 }

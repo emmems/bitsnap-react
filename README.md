@@ -75,6 +75,22 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.46.0
+
+- **A shop that takes no payments yet sends the buyer to its "payments soon"
+  page.** When the cart's `/buy` (the drawer's "next step" or
+  `window.cart.buyProduct`) fails with `no-payment-gateway` and the backend
+  names the shop's page in `comingSoonUrl`, the cart opens that page (where the
+  buyer can leave an e-mail) instead of showing the error. The cart keeps its
+  products, no pending order is remembered, and `/buy` is not called again.
+- The address is followed only when it is this shop's
+  `/payment/unavailable/<projectID>?reason=soon` page (optionally with
+  `&product=<the first item>`) on the configured host or on
+  `https://bitsnap.pl`. Any other address is dropped and the error shows as
+  before. Other errors and older backends work as before.
+- `createPaymentURL` returns the checked address as `data.comingSoonUrl`
+  (`BuyErrorData`), so a custom cart can open it too. `createCheckout` does not.
+
 ## 1.44.0
 
 - **New `GoogleReviews` component: a shop's Google reviews in their own,
@@ -2308,7 +2324,8 @@ as `CreateCheckoutResult`. Check `result.status === "ok"` before reading
 `currency-unsupported`, `price-changed`, `internal`). New backends send
 `internal` for their own failures; `internal-error` is what the library uses
 when an older backend sent no code. `result.data` is a `BuyErrorData`
-(`{ message?, itemIds? }`), except for `item-ids-not-found`
+(`{ message?, itemIds?, comingSoonUrl? }`; `comingSoonUrl` only from
+`createPaymentURL`, since 1.46.0), except for `item-ids-not-found`
 (`ITEM_IDS_NOT_FOUND`), where it is the array of ids; both are exported.
 `message` is the reason sent by the server, when it was usable. `result.type`
 is `internal` for 5xx and `badInput` for 4xx.
