@@ -485,6 +485,62 @@ describe("open task session: lifecycle and races", { timeout: 10_000 }, () => {
     assert.equal(session.getState().screen, "sending", "no state change after dispose");
   });
 
+  it("closed while a pending attempt is read: no poller starts when the read finishes", async () => {
+    const c = clock();
+    let reads = 0;
+    let resolveFirst: ((s: TestSubmissionState) => void) | undefined;
+    const session = createOpenTaskSession({
+      question: open,
+      submit: async () => stored("pending"),
+      read: (id) => {
+        reads += 1;
+        assert.equal(id, "s1");
+        // The first read waits for the test; any later one is a leaked poller.
+        if (reads === 1) return new Promise((done) => (resolveFirst = done));
+        return Promise.resolve(read("pending"));
+      },
+      resuming: true,
+      now: c.now,
+      sleep: c.sleep,
+    });
+    const opening = session.open("s1");
+    assert.equal(session.getState().screen, "loading", "Wczytujemy wynik…");
+    session.dispose();
+    resolveFirst!(read("pending"));
+    await opening;
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    assert.equal(reads, 1, "only the read that was on its way");
+    assert.equal(c.sleeps.length, 0, "no poll wait started");
+    assert.equal(session.getState().screen, "loading", "no state change after dispose");
+  });
+
+  it("closed during a send that stores a pending attempt: onStored fires, nothing is polled", async () => {
+    const c = clock();
+    let reads = 0;
+    const stores: string[] = [];
+    let resolveSubmit: ((r: TestResult) => void) | undefined;
+    const session = createOpenTaskSession({
+      question: open,
+      submit: () => new Promise((done) => (resolveSubmit = done)),
+      read: async () => {
+        reads += 1;
+        return read("pending");
+      },
+      onStored: (r) => stores.push(r.submission.id),
+      now: c.now,
+      sleep: c.sleep,
+    });
+    session.setText("Odśwież");
+    const sending = session.send();
+    session.dispose();
+    resolveSubmit!(stored("pending"));
+    await sending;
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    assert.deepEqual(stores, ["s1"], "onStored fires after dispose (B2)");
+    assert.equal(reads, 0, "no poller");
+    assert.equal(c.sleeps.length, 0);
+  });
+
   it("a failed send changes no stored state (the caller keeps the draft)", async () => {
     let stores = 0;
     const session = createOpenTaskSession({

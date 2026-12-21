@@ -326,6 +326,9 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
     },
     answers: TestAnswers,
   ) {
+    // A read that finished after `dispose()` (StrictMode's first session, a
+    // view closed on "Wczytujemy wynik…") starts no poller.
+    if (disposed) return;
     const answer = answers[question.id];
     const sent = answer?.type === "open" && answer.text.trim() !== "";
     const result = openResultOf(attempt, question.id, sent);
@@ -466,6 +469,8 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
     },
     dispose() {
       disposed = true;
+      // A read or send still on its way finds a newer generation and stops.
+      generation += 1;
       stopPolling();
       listeners.clear();
     },

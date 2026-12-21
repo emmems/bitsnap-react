@@ -438,6 +438,7 @@ describe("open task: attempts, drafts and screens", { timeout: 30_000 }, () => {
       const tokens = view.calls.submits.map((c) => c.token);
       assert.deepEqual(tokens, ["bat_1", "bat_2", "bat_3", "bat_4"], "one token per attempt");
       assert.ok(tokens.every((t) => t != null), "never without a token");
+      assert.equal(view.calls.starts, 4, "one challenge per attempt, none for opening the stored one");
     } finally {
       await view.unmount();
     }
@@ -548,6 +549,56 @@ describe("open task: attempts, drafts and screens", { timeout: 30_000 }, () => {
     }
   });
 
+  it("Zobacz wynik on a graded attempt starts no challenge", async () => {
+    const view = await mount({
+      check: { attemptCount: 1, latestSubmissionId: "s0", openStatus: "graded" },
+      reads: [state("graded", GRADED, { q1: { type: "mcq", selectedIds: ["q1a"] }, o1: { type: "open", text: "Refresh." } })],
+    });
+    try {
+      await view.click(view.$("[data-lesson-check-open-action='view']"));
+      await view.waitFor("[data-open-result='graded']");
+      await view.tick();
+      assert.deepEqual(view.calls.reads, ["s0"]);
+      assert.equal(view.calls.starts, 0, "viewing needs no StartTestAttempt");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("Popraw odpowiedź lists an unanswered closed question as bez odpowiedzi", async () => {
+    const view = await mount({
+      check: { attemptCount: 1, latestSubmissionId: "s0", openStatus: "revision" },
+      reads: [state("revision", openResult("revision"), { o1: { type: "open", text: "Old" } })],
+    });
+    try {
+      await view.click(view.$("[data-lesson-check-open-action='revise']"));
+      await view.waitFor("[data-open-closed-answers]");
+      const list = view.$<HTMLDetailsElement>("[data-open-closed-answers]")!;
+      assert.equal(list.querySelectorAll("li").length, 1, "the unanswered question is listed");
+      assert.ok(list.querySelector("li[data-question-id='q1']") != null, "q1 is the row");
+      assert.ok(list.textContent?.includes("no answer"), "shown as no answer");
+      assert.ok(list.querySelector("summary")?.textContent?.includes("(1)"), "and counted");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("StrictMode, resuming a pending attempt: polling ends with the view", async () => {
+    const view = await mount({
+      strict: true,
+      check: { attemptCount: 1, latestSubmissionId: "s0", openStatus: "pending" },
+      reads: [state("pending", openResult("pending"), { o1: { type: "open", text: "Refresh." } })],
+    });
+    await view.click(view.$("[data-lesson-check-open-action='view']"));
+    await view.waitFor("[data-open-result='checking']");
+    await view.unmount();
+    // The poller's pace is the server's 1 s: two waits would read twice more.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const atClose = view.calls.reads.length;
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    assert.equal(view.calls.reads.length, atClose, "no read after the view closed (StrictMode's first session leaked a poller)");
+  });
+
   it("the card shows no percent until the open task is marked", async () => {
     const waiting = await mount({
       check: { attemptCount: 1, latestSubmissionId: "s0", latestScorePercent: 33, openStatus: "needs_review" },
@@ -566,6 +617,109 @@ describe("open task: attempts, drafts and screens", { timeout: 30_000 }, () => {
       assert.ok(graded.$("[data-lesson-check-latest]")?.textContent?.includes("67"));
     } finally {
       await graded.unmount();
+    }
+  });
+});
+
+describe("useOpenTask: a remount gets a session seeded from the old one", { timeout: 30_000 }, () => {
+  const QUESTION = TEST.questions[1]!;
+
+  /** The hook inside `<Activity>`: hiding it cleans up its effects (the session is disposed), showing it again remounts them. */
+  async function probe(submitOpen: OpenAnswerStatus) {
+    const { useOpenTask } = await import("./useOpenTask.ts");
+    const container = dom.window.document.getElementById("root")!;
+    const root = createRoot(container);
+    const seen: { state?: import("./open-answer.ts").OpenTaskState; session?: import("./open-answer.ts").OpenTaskSession } = {};
+    let submits = 0;
+    let reads = 0;
+    function Probe() {
+      const [state, session] = useOpenTask({
+        question: QUESTION,
+        submit: async (answers) => {
+          submits += 1;
+          return {
+            submission: { id: `s${submits}`, scorePercent: 25, passed: false, durationMs: 1, createdAt: new Date() },
+            results: [{ questionId: "o1", correct: false, points: 0, open: openResult(submitOpen) }],
+            settled: submitOpen !== "pending",
+            retryAfterSeconds: 0,
+          };
+        },
+        read: async () => {
+          reads += 1;
+          return state0(submitOpen);
+        },
+        // Polling, if any, never waits on a real timer.
+        sleep: async () => {},
+      });
+      seen.state = state;
+      seen.session = session;
+      return null;
+    }
+    const render = (hidden: boolean) =>
+      React.act(async () =>
+        root.render(<React.Activity mode={hidden ? "hidden" : "visible"}><Probe /></React.Activity>),
+      );
+    await render(false);
+    return {
+      seen,
+      counts: () => ({ submits, reads }),
+      remount: async () => {
+        await render(true);
+        await render(false);
+        await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      },
+      unmount: () => React.act(async () => root.unmount()),
+    };
+  }
+  const state0 = (status: OpenAnswerStatus) => state(status, openResult(status), { o1: { type: "open", text: "Refresh." } });
+
+  it("after a send: the result again, not an empty field", async () => {
+    const p = await probe("graded");
+    try {
+      await React.act(async () => p.seen.session!.setText("Refresh the table."));
+      await React.act(async () => p.seen.session!.send());
+      assert.equal(p.seen.state!.screen, "graded");
+      const before = p.seen.session!;
+      await p.remount();
+      assert.ok(p.seen.session !== before, "a new session");
+      assert.equal(p.seen.session!.isDisposed(), false);
+      assert.equal(p.seen.state!.screen, "graded", "the result screen again");
+      assert.equal(p.seen.state!.text, "Refresh the table.");
+      assert.equal(p.seen.state!.submission?.id, "s1");
+      assert.deepEqual(p.counts(), { submits: 1, reads: 0 }, "nothing sent or read again");
+    } finally {
+      await p.unmount();
+    }
+  });
+
+  it("while editing: the typed text again", async () => {
+    const p = await probe("graded");
+    try {
+      await React.act(async () => p.seen.session!.setText("Half typed"));
+      await p.remount();
+      assert.equal(p.seen.state!.screen, "edit");
+      assert.equal(p.seen.state!.text, "Half typed");
+    } finally {
+      await p.unmount();
+    }
+  });
+
+  it("while revising: the field again with the edited text, still a revise", async () => {
+    const p = await probe("rejected");
+    try {
+      await React.act(async () => p.seen.session!.setText("buy now"));
+      await React.act(async () => p.seen.session!.send());
+      assert.equal(p.seen.state!.screen, "rejected");
+      await React.act(async () => {
+        p.seen.session!.revise();
+        p.seen.session!.setText("A real answer");
+      });
+      await p.remount();
+      assert.equal(p.seen.state!.screen, "edit");
+      assert.equal(p.seen.state!.revising, true, "the closed answers still go again");
+      assert.equal(p.seen.state!.text, "A real answer");
+    } finally {
+      await p.unmount();
     }
   });
 });

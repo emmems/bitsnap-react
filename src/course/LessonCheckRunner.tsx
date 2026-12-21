@@ -394,8 +394,11 @@ function CheckAttempt({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openTask]);
   // "Zobacz wynik" / "Popraw odpowiedź" from the card: read the stored attempt.
+  // A remounted session that already shows one (seeded from the session it
+  // replaces, maybe a newer attempt) is not sent back to the card's.
   useEffect(() => {
     if (resume == null || openQuestion == null) return;
+    if (openTask.getState().submission != null) return;
     let active = true;
     void openTask.open(resume.submissionId).then(() => {
       if (active && resume.revise) revise();
@@ -743,9 +746,7 @@ function CheckAttempt({
           )}
           {openState.revising && (
             <ClosedAnswers
-              questions={test.questions.filter(
-                (q) => !isOpenQuestion(q) && isKnownQuestion(q) && openState.answers?.[q.id] != null,
-              )}
+              questions={test.questions.filter((q) => !isOpenQuestion(q) && isKnownQuestion(q))}
               answers={openState.answers ?? {}}
               results={openState.results}
             />
