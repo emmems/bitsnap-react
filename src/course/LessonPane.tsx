@@ -109,7 +109,7 @@ export function LessonPane({
   const [completed, setCompleted] = useState(lesson.completed);
   const completedRef = useRef(lesson.completed);
   const lastSavedPosition = useRef<number | undefined>(undefined);
-  const lastSavedCoverage = useRef<PlaybackReport["coverage"]>(undefined);
+  const lastSavedCoverage = useRef<string | undefined>(undefined);
   const lastKnownPosition = useRef(lesson.positionSeconds);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>();
@@ -163,32 +163,22 @@ export function LessonPane({
       positionSeconds,
       durationSeconds,
     };
-    let saved = await dataSource.saveProgress({
-      ...input,
-      ...(coverage && {
-        progressVideoRef: coverage.progressVideoRef,
-        playedRangesMs: coverage.playedRangesMs.slice(0, MAX_PLAYED_RANGE_ENDPOINTS),
-      }),
-    });
-    if (coverage) {
-      let watchAccepted = saved.watchAccepted !== false;
-      const { progressVideoRef, playedRangesMs } = coverage;
-      for (
-        let start = MAX_PLAYED_RANGE_ENDPOINTS;
-        start < playedRangesMs.length;
-        start += MAX_PLAYED_RANGE_ENDPOINTS
-      ) {
-        saved = await dataSource.saveProgress({
-          ...input,
-          progressVideoRef,
-          playedRangesMs: playedRangesMs.slice(start, start + MAX_PLAYED_RANGE_ENDPOINTS),
-        });
-        watchAccepted = watchAccepted && saved.watchAccepted !== false;
-      }
-      // A later playback report includes the cumulative ranges and can resend
-      // rejected coverage alongside newly watched ranges. Each batch runs once.
-      if (watchAccepted) lastSavedCoverage.current = coverage;
-    }
+    let saved: ProgressSaved;
+    let offset = 0;
+    let watchAccepted = true;
+    do {
+      saved = await dataSource.saveProgress({
+        ...input,
+        ...(coverage && {
+          progressVideoRef: coverage.progressVideoRef,
+          playedRangesMs: coverage.playedRangesMs.slice(offset, offset + MAX_PLAYED_RANGE_ENDPOINTS),
+        }),
+      });
+      if (saved.watchAccepted === false) watchAccepted = false;
+      offset += MAX_PLAYED_RANGE_ENDPOINTS;
+    } while (coverage && offset < coverage.playedRangesMs.length);
+    // Keep rejected coverage eligible for retry in the next cumulative report.
+    if (coverage && watchAccepted) lastSavedCoverage.current = JSON.stringify(coverage);
     lastSavedPosition.current = positionSeconds;
     if (saved.completed && !completedRef.current) {
       completedRef.current = true;
@@ -202,14 +192,8 @@ export function LessonPane({
   function handleReport(report: PlaybackReport) {
     lastKnownPosition.current = report.positionSeconds;
     if (preview) return;
-    const previousCoverage = lastSavedCoverage.current;
     const coverage = report.coverage;
-    const hasNewCoverage = coverage != null && (
-      previousCoverage == null ||
-      coverage.progressVideoRef !== previousCoverage.progressVideoRef ||
-      coverage.playedRangesMs.length !== previousCoverage.playedRangesMs.length ||
-      coverage.playedRangesMs.some((endpoint, i) => endpoint !== previousCoverage.playedRangesMs[i])
-    );
+    const hasNewCoverage = coverage && JSON.stringify(coverage) !== lastSavedCoverage.current;
     if (
       (report.reason === "periodic" || (report.reason === "leave" && coverage != null)) &&
       report.positionSeconds === lastSavedPosition.current &&

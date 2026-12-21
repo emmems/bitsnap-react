@@ -72,8 +72,8 @@ export function VideoPlayer({
   const [attempt, setAttempt] = useState(0);
 
   // Callbacks change on every render of the owner; the player must not reload.
-  const callbacks = useRef({ onReport, onEnded, onExpired, durationHint });
-  callbacks.current = { onReport, onEnded, onExpired, durationHint };
+  const callbacks = useRef({ onEnded, onExpired, durationHint });
+  callbacks.current = { onEnded, onExpired, durationHint };
   useEffect(() => {
     const video = videoRef.current;
     if (video == null) {
@@ -89,9 +89,8 @@ export function VideoPlayer({
 
     // A source can be torn down while the owner switches to another data source.
     // Keep that source's report handler with the video it was attached to.
-    const sourceReport = callbacks.current.onReport;
     const report = (reason: PlaybackReport["reason"]) => {
-      if (sourceReport == null) return;
+      if (onReport == null) return;
 
       const playedRangesMs: number[] = [];
       if (progressVideoRef) {
@@ -112,14 +111,15 @@ export function VideoPlayer({
       const duration = Number.isFinite(video.duration)
         ? video.duration
         : callbacks.current.durationHint;
-      sourceReport({
+      const playback: PlaybackReport = {
         positionSeconds,
         durationSeconds: Math.floor(duration || 0),
         reason,
-        ...(progressVideoRef && playedRangesMs.length > 0 && {
-          coverage: { progressVideoRef, playedRangesMs },
-        }),
-      });
+      };
+      if (progressVideoRef && playedRangesMs.length) {
+        playback.coverage = { progressVideoRef, playedRangesMs };
+      }
+      onReport(playback);
     };
 
     const start = () => {
