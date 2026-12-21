@@ -112,6 +112,11 @@ export type CourseTexts = {
   checkScore?: string;
   checkSummaryNote?: string;
   checkSaving?: string;
+  /** A full set of inline answers came back after a reload, but no attempt holds it. */
+  checkNotSaved?: string;
+  checkSaveResult?: string;
+  /** An inline card left unanswered after the attempt was stored. */
+  inlineLocked?: string;
   // Questions inside the lesson (since 1.48.0)
   inlineLabel?: string;
   /** Placeholders `{current}` and `{total}`: the card's name for screen readers. */
@@ -275,6 +280,9 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     checkSummaryNote:
       "Możesz powtórzyć sprawdzian w każdej chwili. Karta lekcji pokaże ostatnią próbę.",
     checkSaving: "Zapisywanie wyniku...",
+    checkNotSaved: "Wynik nie został zapisany",
+    checkSaveResult: "Zapisz wynik",
+    inlineLocked: "Wynik sprawdzianu jest już zapisany.",
     inlineLabel: "Sprawdź się",
     inlineAria: "Sprawdź się, pytanie {current} z {total} w tej lekcji",
     inlineAnswerOne: "Odpowiedz na {count} pytanie",
@@ -421,6 +429,9 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     checkSummaryNote:
       "You can retake the check at any time. The lesson shows your latest attempt.",
     checkSaving: "Saving the result...",
+    checkNotSaved: "Your result was not saved",
+    checkSaveResult: "Save the result",
+    inlineLocked: "The result of the check is already saved.",
     inlineLabel: "Check yourself",
     inlineAria: "Check yourself, question {current} of {total} in this lesson",
     inlineAnswerOne: "Answer {count} question",

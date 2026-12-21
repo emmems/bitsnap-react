@@ -132,17 +132,13 @@ test("never renders lesson html on the server", () => {
 
 // The card of a lesson check, rendered on the server from the source (it is
 // not a public export): what the learner sees before opening the check.
-function loadCheckCard() {
+function loadFromSource(lines) {
   const path = require("node:path");
   const { buildSync } = require("esbuild");
   const root = path.resolve(__dirname, "..");
   const out = buildSync({
     stdin: {
-      contents: [
-        'export { LessonCheckCard } from "./src/course/LessonCheck";',
-        'export { CourseViewProvider } from "./src/course/context";',
-        'export { getCourseTexts } from "./src/course/texts";',
-      ].join("\n"),
+      contents: lines.join("\n"),
       resolveDir: root,
       loader: "ts",
     },
@@ -162,6 +158,14 @@ function loadCheckCard() {
     require,
   );
   return module.exports;
+}
+
+function loadCheckCard() {
+  return loadFromSource([
+    'export { LessonCheckCard } from "./src/course/LessonCheck";',
+    'export { CourseViewProvider } from "./src/course/context";',
+    'export { getCourseTexts } from "./src/course/texts";',
+  ]);
 }
 
 test("renders the lesson check card on the server, before and after an attempt", () => {
@@ -204,4 +208,60 @@ test("course-core loads in plain Node and shares the course rules", () => {
   const texts = core.getCourseTexts(undefined, "pl");
   assert.equal(core.answerPromptText(texts, 5), "Odpowiedz na 5 pytań");
   assert.equal(typeof window, "undefined");
+});
+
+test("renders the server-sanitized lesson body with card slots on the server", () => {
+  const { LessonPane, CourseViewProvider, getCourseTexts } = loadFromSource([
+    'export { LessonPane } from "./src/course/LessonPane";',
+    'export { CourseViewProvider } from "./src/course/context";',
+    'export { getCourseTexts } from "./src/course/texts";',
+  ]);
+  const lesson = {
+    id: "l2",
+    sectionId: "s1",
+    title: "Pivot tables",
+    description: "",
+    contentHtml: "<p>Whole text.</p>",
+    attachments: [],
+    completed: false,
+    positionSeconds: 0,
+    myRating: 0,
+    averageRating: 0,
+    ratingCount: 0,
+    check: { testId: "c1", title: "", questionCount: 2, attemptCount: 0, inlineCount: 1 },
+    body: [
+      { kind: "html", html: "<p>Intro paragraph.</p>" },
+      { kind: "question", questionId: "q1" },
+      { kind: "html", html: "<p>Grouping paragraph.</p>" },
+    ],
+    videoQuestionIds: [],
+  };
+  const html = renderToString(
+    React.createElement(
+      CourseViewProvider,
+      {
+        value: {
+          dataSource: { ...dataSource, getAnswerFeedback: () => new Promise(() => {}) },
+          texts: getCourseTexts(undefined, "en"),
+          preview: false,
+        },
+      },
+      React.createElement(LessonPane, {
+        lesson,
+        courseType: "standard",
+        autoplay: false,
+        onAutoplayChange: () => {},
+        startPlaying: false,
+        onNavigate: () => {},
+        onProgressSaved: () => {},
+        onEnded: () => {},
+        onUrlsExpired: () => {},
+      }),
+    ),
+  );
+  assert.match(html, /data-lesson-body/);
+  assert.match(html, /<p>Intro paragraph\.<\/p>/);
+  assert.match(html, /<p>Grouping paragraph\.<\/p>/);
+  assert.match(html, /data-inline-skeleton="q1"/);
+  assert.ok(html.indexOf("Intro paragraph") < html.indexOf("data-inline-skeleton"));
 });

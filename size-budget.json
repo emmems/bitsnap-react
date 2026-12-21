@@ -49,14 +49,16 @@
       "forbidStatic": [
         "node_modules/hls.js/"
       ],
-      "jsGzipKB": 129.0
+      "jsGzipKB": 128.5
     },
     "course-core": {
       "forbidStatic": [
         "node_modules/dompurify/",
         "node_modules/hls.js/",
         "node_modules/lucide-react/",
-        "node_modules/tailwind-merge/"
+        "node_modules/tailwind-merge/",
+        "node_modules/react/",
+        "node_modules/react-dom/"
       ],
       "jsGzipKB": 28.0
     },

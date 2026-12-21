@@ -14,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import { cn } from "../lib/utils";
@@ -36,6 +37,7 @@ import {
 } from "./LessonCheck";
 import { LessonQuestions, LessonRatingBox } from "./LessonSocial";
 import { InlineQuestion } from "./InlineQuestion";
+import { dedupePlacements } from "./inline";
 import { sanitizeLessonHtml } from "./sanitize";
 import { answerPromptText, courseText } from "./texts";
 import type {
@@ -78,6 +80,11 @@ export const PROSE = cn(
   "[&_th]:border-b [&_th]:border-neutral-200 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:font-semibold dark:[&_th]:border-neutral-800",
   "[&_td]:border-b [&_td]:border-neutral-200 [&_td]:px-3 [&_td]:py-2 dark:[&_td]:border-neutral-800",
 );
+
+const noSubscription = () => () => {};
+const notHydrating = () => false;
+/** True in a server render and in the hydration that follows it. */
+const isHydrating = () => true;
 
 type LessonPaneProps = {
   lesson: Lesson;
@@ -180,19 +187,32 @@ export function LessonPane({
     () => sanitizeLessonHtml(lesson.contentHtml),
     [lesson.contentHtml],
   );
+  // Every question shows once: where it shows first.
+  const placements = useMemo(
+    () => dedupePlacements(lesson),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lesson.body, lesson.videoQuestionIds],
+  );
+  const hydrating = useSyncExternalStore(noSubscription, notHydrating, isHydrating);
   // The lesson text cut where check questions show (`body`). The server
   // sanitizes every piece; the browser sanitizes it again, piece by piece, as
-  // it does `contentHtml` (each piece is a run of whole blocks).
+  // it does `contentHtml` (each piece is a run of whole blocks). A server
+  // render and its hydration use the server's pieces as they are (the same
+  // markup on both sides); right after hydration the client's sanitized
+  // pieces replace them. A render in the browser sanitizes from the start.
   const segments = useMemo<LessonSegment[] | undefined>(
     () =>
-      lesson.body != null && lesson.body.length > 0
-        ? lesson.body.map((segment) =>
+      placements.body.length > 0
+        ? placements.body.map((segment) =>
             segment.kind === "html"
-              ? { kind: "html", html: sanitizeLessonHtml(segment.html) }
+              ? {
+                  kind: "html",
+                  html: hydrating ? segment.html : sanitizeLessonHtml(segment.html),
+                }
               : segment,
           )
         : undefined,
-    [lesson.body],
+    [placements.body, hydrating],
   );
 
   /** Saves the progress; resolves whether this save completed the lesson. */
@@ -333,6 +353,13 @@ export function LessonPane({
   const inlineOnly = layout != null && endCount === 0;
   const inlinePendingSave =
     inlineOnly && inline.unanswered.length === 0 && !inline.attemptStored;
+  // A full set with no save in flight and no failure: it came back after a
+  // reload. Restoring never stores it; the learner saves it.
+  const attemptStatus = !inlinePendingSave || inline.submitError != null
+    ? ""
+    : inline.submitting
+      ? courseText(texts, "checkSaving")
+      : courseText(texts, "checkNotSaved");
   const showCard =
     hasCheck && (!inlineOnly || inline.attemptStored || (check?.attemptCount ?? 0) > 0);
   const [checkMode, setCheckMode] = useState<"end" | "all">("all");
@@ -459,6 +486,25 @@ export function LessonPane({
   }
 
   function inlineCard(questionId: string, followed: boolean) {
+    // The check is loading: hold the card's place, so the text does not jump.
+    if (layout == null && inline.loading) {
+      return (
+        <div
+          key={`q-${questionId}`}
+          aria-hidden="true"
+          data-inline-skeleton={questionId}
+          className={cn(
+            "my-8 flex max-w-[68ch] flex-col gap-3 rounded-2xl border-[1.5px] p-4 sm:p-5",
+            "border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900",
+          )}
+        >
+          <div className="h-3 w-24 rounded bg-neutral-100 motion-safe:animate-pulse dark:bg-neutral-800" />
+          <div className="h-5 w-3/4 rounded bg-neutral-100 motion-safe:animate-pulse dark:bg-neutral-800" />
+          <div className="h-11 rounded-lg bg-neutral-100 motion-safe:animate-pulse dark:bg-neutral-800" />
+          <div className="h-11 rounded-lg bg-neutral-100 motion-safe:animate-pulse dark:bg-neutral-800" />
+        </div>
+      );
+    }
     const index = inlineIndex(questionId);
     if (layout == null || check == null || index < 0) return null;
     const question = layout.inline[index]!;
@@ -470,6 +516,7 @@ export function LessonPane({
         position={index + 1}
         total={layout.inline.length}
         answered={inline.answers[questionId]}
+        locked={inline.attemptStored}
         onAnswered={inline.answer}
         onReadOn={followed ? () => readOn(questionId) : undefined}
       />
@@ -478,8 +525,10 @@ export function LessonPane({
 
   const videoCards =
     layout != null
-      ? (lesson.videoQuestionIds ?? []).filter((id) => inlineIndex(id) >= 0)
-      : [];
+      ? placements.videoQuestionIds.filter((id) => inlineIndex(id) >= 0)
+      : inline.loading
+        ? placements.videoQuestionIds
+        : [];
 
   if (checkOpen && check) {
     const checkNext: CheckNext | undefined =
@@ -753,22 +802,31 @@ export function LessonPane({
               />
             </div>
           )}
+          {inlineOnly && (
+            // One live region for the progress of the save, mounted before it
+            // has anything to say; a failure is a separate alert.
+            <p
+              role="status"
+              data-inline-attempt-status
+              className={cn("max-w-[68ch] text-sm", MUTED, attemptStatus === "" && "sr-only")}
+            >
+              {attemptStatus}
+            </p>
+          )}
           {inlinePendingSave && (
             <div
               data-inline-attempt
-              role={inline.submitError != null ? "alert" : "status"}
-              className={cn(
-                "flex max-w-[68ch] flex-wrap items-center gap-3 text-sm",
-                inline.submitError != null ? "text-red-700 dark:text-red-400" : MUTED,
-              )}
+              className="flex max-w-[68ch] flex-wrap items-center gap-3 text-sm"
             >
-              <span>
-                {inline.submitError != null
-                  ? errorMessage(inline.submitError, texts)
-                  : inline.submitting
-                    ? courseText(texts, "checkSaving")
-                    : ""}
-              </span>
+              {inline.submitError != null && (
+                <p
+                  role="alert"
+                  data-inline-attempt-error
+                  className="text-red-700 dark:text-red-400"
+                >
+                  {errorMessage(inline.submitError, texts)}
+                </p>
+              )}
               {!inline.submitting && (
                 <Button
                   variant="outline"
@@ -777,7 +835,9 @@ export function LessonPane({
                   className="min-h-11"
                   onClick={inline.retrySubmit}
                 >
-                  {texts.retry}
+                  {inline.submitError != null
+                    ? texts.retry
+                    : courseText(texts, "checkSaveResult")}
                 </Button>
               )}
             </div>

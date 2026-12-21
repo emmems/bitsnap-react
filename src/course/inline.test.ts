@@ -4,6 +4,7 @@ import {
   allInlineAnswered,
   answerSet,
   checkVersion,
+  dedupePlacements,
   inlineAnswerEvent,
   placedQuestionIds,
   recordInlineAnswer,
@@ -145,5 +146,61 @@ describe("inline questions of a lesson check", () => {
     assert.equal(a, checkVersion({ questions: [mcq("q1"), mcq("q2")] }));
     assert.notEqual(a, checkVersion({ questions: [mcq("q1")] }));
     assert.notEqual(a, checkVersion({ questions: [mcq("q1"), { ...mcq("q2"), prompt: "Edited" }] }));
+  });
+
+  it("keeps the version when the server shuffles sort items or choices", () => {
+    const sort = (order: string[]): TestQuestion => ({
+      id: "s1",
+      prompt: "Put in order",
+      points: 1,
+      config: {
+        type: "sort_order",
+        items: order.map((id) => ({ id, label: `Step ${id}` })),
+      },
+    });
+    const choices = (order: string[]): TestQuestion => ({
+      ...mcq("q1"),
+      config: {
+        type: "mcq",
+        multiple: false,
+        choices: order.map((id) => ({ id, label: id.toUpperCase() })),
+      },
+    });
+    const first = checkVersion({ questions: [choices(["a", "b"]), sort(["1", "2", "3"])] });
+    assert.equal(first, checkVersion({ questions: [choices(["b", "a"]), sort(["3", "1", "2"])] }));
+    assert.equal(first, checkVersion({ questions: [sort(["2", "3", "1"]), choices(["a", "b"])] }));
+    // An edited item label is another check.
+    const edited = sort(["1", "2", "3"]);
+    if (edited.config.type === "sort_order") edited.config.items[0]!.label = "Renamed";
+    assert.notEqual(first, checkVersion({ questions: [choices(["a", "b"]), edited] }));
+    // A kind change is another check too.
+    assert.notEqual(
+      checkVersion({ questions: [mcq("q1")] }),
+      checkVersion({ questions: [{ ...mcq("q1"), config: { type: "todolist", steps: [{ id: "a", label: "A", required: false }] } }] }),
+    );
+  });
+
+  it("uses the server version of the check once the test carries one", () => {
+    const test = { questions: [mcq("q1")], version: "srv-7" } as Parameters<typeof checkVersion>[0];
+    assert.equal(checkVersion(test), "srv-7");
+  });
+
+  it("shows a question placed twice only where it shows first", () => {
+    const placed = dedupePlacements({
+      videoQuestionIds: ["q1", "q1"],
+      body: [
+        { kind: "html", html: "<p>a</p>" },
+        { kind: "question", questionId: "q1" },
+        { kind: "question", questionId: "q2" },
+        { kind: "html", html: "<p>b</p>" },
+        { kind: "question", questionId: "q2" },
+      ],
+    });
+    assert.deepEqual(placed.videoQuestionIds, ["q1"]);
+    assert.deepEqual(placed.body, [
+      { kind: "html", html: "<p>a</p>" },
+      { kind: "question", questionId: "q2" },
+      { kind: "html", html: "<p>b</p>" },
+    ]);
   });
 });

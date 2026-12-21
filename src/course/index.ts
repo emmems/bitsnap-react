@@ -14,9 +14,11 @@ export {
   createMemoryAnswerStore,
   createSessionAnswerStore,
   createStorageAnswerStore,
+  safeAnswerStore,
   type AnswerStore,
   type StoredInlineAnswers,
 } from "./answer-store";
+export type { InlineAnswer, InlineAnswers } from "./inline";
 export {
   COURSE_TEXT_TABLES,
   getCourseTexts,

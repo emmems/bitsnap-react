@@ -1,7 +1,9 @@
+import { createConnectTransport } from "@connectrpc/connect-web";
 import {
   answerPromptText,
   answerSet,
   answerStoreKey,
+  createCourseClient,
   createCourseDataSource,
   getCourseTexts,
   inlineAnswerEvent,
@@ -9,12 +11,18 @@ import {
   splitCheckQuestions,
   type AnswerStore,
   type CourseDataSource,
+  type CourseRpcClient,
   type InlineAnswers,
   type Lesson,
   type LessonSegment,
   type Test,
 } from "bitsnap-react/course-core";
-import { createSessionAnswerStore, type AnswerStore as WebAnswerStore } from "bitsnap-react/course";
+import {
+  createSessionAnswerStore,
+  safeAnswerStore as webSafeAnswerStore,
+  type AnswerStore as WebAnswerStore,
+  type InlineAnswers as WebInlineAnswers,
+} from "bitsnap-react/course";
 
 /** Consumer fixture of the DOM-free course core (an Expo app's view of it). */
 
@@ -25,8 +33,10 @@ const asyncStore: AnswerStore = {
 };
 const webStore: WebAnswerStore = createSessionAnswerStore();
 const store = safeAnswerStore(asyncStore);
-void store.get(answerStoreKey("test-id", "v1"));
-void webStore;
+void store.get(answerStoreKey({ learnerId: "access-id", testId: "test-id", version: "v1" }));
+void webSafeAnswerStore(webStore);
+const webAnswers: WebInlineAnswers = {};
+void webAnswers;
 
 declare const lesson: Lesson;
 declare const test: Test;
@@ -47,6 +57,12 @@ void complete;
 void answerSet(test.questions, answers);
 const label: string = answerPromptText(getCourseTexts(), 2);
 void label;
-declare const source: Parameters<typeof createCourseDataSource>[0];
-const ds: CourseDataSource = createCourseDataSource(source, { accessId: "a", accessToken: "t" });
-void ds;
+// What an Expo app does: its own transport, the course client, the data source.
+const client: CourseRpcClient = createCourseClient(
+  createConnectTransport({ baseUrl: "https://bitsnap.pl/api/rpc" }),
+);
+const ds: CourseDataSource = createCourseDataSource(client, {
+  accessId: "a",
+  accessToken: () => "t",
+});
+void ds.getCourse();

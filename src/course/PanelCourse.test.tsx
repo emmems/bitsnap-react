@@ -1098,6 +1098,16 @@ describe("questions inside the lesson", () => {
       store?: import("./answer-store.ts").AnswerStore | null;
       rateLimitOnce?: boolean;
       locale?: string;
+      /** `PanelCourse.accessId`: the learner the stored answers belong to. */
+      accessId?: string;
+      /** Attempts the server counted before this view. */
+      attemptCount?: number;
+      /** Holds `getTest` until the promise resolves. */
+      testGate?: Promise<void>;
+      /** Holds `submitTest` until the promise resolves. */
+      submitGate?: Promise<void>;
+      /** Replaces the lesson body. */
+      body?: unknown[];
     } = {},
   ) {
     const container = dom.window.document.getElementById("root")!;
@@ -1134,12 +1144,14 @@ describe("questions inside the lesson", () => {
         testId: "c1",
         title: "Lesson check",
         questionCount: questions.length,
-        attemptCount: 0,
+        attemptCount: options.attemptCount ?? 0,
         inlineCount: 2,
       },
       body: options.noBody
         ? []
-        : ([
+        : options.body
+          ? (options.body as Lesson["body"])
+          : ([
             { kind: "html", html: "<p>Intro paragraph.</p><p>Refresh paragraph.</p>" },
             { kind: "question", questionId: options.videoQuestion ? "q4" : "q1" },
             // A segment kind added after this player.
@@ -1169,13 +1181,17 @@ describe("questions inside the lesson", () => {
       getCourse: async () => course,
       getLesson: async () => lesson,
       listQuestions: async () => [],
-      getTest: async () => test,
+      getTest: async () => {
+        await options.testGate;
+        return test;
+      },
       saveProgress: async (input: { completed: boolean }) => {
         calls.saves.push({ completed: input.completed });
         return { completed: true, completedLessons: 2, progressPercent: 50 };
       },
       submitTest: async (_testId: string, answers: Record<string, unknown>) => {
         calls.submits.push(answers);
+        await options.submitGate;
         return {
           submission: { id: "sub-1", scorePercent: 50, passed: true, durationMs: 1 },
           results: [],
@@ -1206,6 +1222,7 @@ describe("questions inside the lesson", () => {
           itemId="l2"
           onItemChange={(id) => calls.navigated.push(id)}
           locale={options.locale ?? "en"}
+          {...(options.accessId ? { accessId: options.accessId } : {})}
           {...(options.store === undefined ? {} : { answerStore: options.store ?? undefined })}
         />,
       ),
@@ -1254,8 +1271,15 @@ describe("questions inside the lesson", () => {
       // Defence in depth: every piece goes through the client sanitizer too.
       assert.equal(body.querySelector("script"), null);
       const first = view.card("q1")!;
-      assert.equal(first.getAttribute("aria-label"), "Check yourself, question 1 of 2 in this lesson");
-      assert.match(first.textContent ?? "", /Check yourself1 of 2/);
+      // The prompt is the card's heading and names the card and its answers.
+      const prompt = first.querySelector("h3")!;
+      assert.equal(first.getAttribute("aria-labelledby"), prompt.id);
+      assert.equal(prompt.textContent, "Source data changed: what happens to the table?");
+      assert.match(first.querySelector(".sr-only")?.textContent ?? "", /^Check yourself, question 1 of 2 in this lesson$/);
+      const group = first.querySelector("fieldset")!;
+      const [named, hint] = (group.getAttribute("aria-labelledby") ?? "").split(" ");
+      assert.equal(named, prompt.id);
+      assert.equal(dom.window.document.getElementById(hint!)?.tagName, "LEGEND");
       assert.equal(view.card("q2"), null, "an unplaced question stays at the end");
       assert.equal(
         view.$<HTMLButtonElement>("[data-inline-question=q1] [data-inline-grade]")!.disabled,
@@ -1409,7 +1433,11 @@ describe("questions inside the lesson", () => {
       await view.click(view.$("[data-lesson-check-grade]"));
       await view.click(view.$("[data-lesson-check-continue]"));
       assert.equal(view.calls.submits.length, 1);
-      assert.deepEqual(Object.keys(view.calls.submits[0]!).sort(), ["q1", "q2", "q3"]);
+      assert.deepEqual(view.calls.submits[0], {
+        q1: { type: "mcq", selectedIds: ["q1a"] },
+        q2: { type: "mcq", selectedIds: ["q2a"] },
+        q3: { type: "mcq", selectedIds: ["q3b"] },
+      });
       assert.match(
         view.$("[data-lesson-check-summary] h2")?.textContent ?? "",
         /^2 of 3 correct$/,
@@ -1439,7 +1467,7 @@ describe("questions inside the lesson", () => {
     const first = await mountInline();
     await first.answer("q1", "Changes at once");
     assert.equal(dom.window.sessionStorage.length, 1);
-    assert.match(dom.window.sessionStorage.key(0) ?? "", /^bitsnap-course-check:c1:/);
+    assert.match(dom.window.sessionStorage.key(0) ?? "", /^bitsnap-course-check::c1:/);
     await first.unmount();
 
     const second = await mountInline();
@@ -1493,6 +1521,217 @@ describe("questions inside the lesson", () => {
       assert.ok(view.card("q1")!.querySelector("[data-inline-verdict]"));
     } finally {
       await view.unmount();
+    }
+  });
+  it("never runs the handlers of lesson HTML: img onerror and javascript: links are gone", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline({
+      body: [
+        {
+          kind: "html",
+          html: '<p>Intro<img src="x" onerror="window.__pwned=1"><a href="javascript:window.__pwned=2">link</a><a href="https://example.com">ok</a></p>',
+        },
+        { kind: "question", questionId: "q1" },
+        { kind: "html", html: '<p><svg><a href="javascript:alert(1)">x</a></svg></p>' },
+      ],
+    });
+    try {
+      const body = view.$("[data-lesson-body]")!;
+      assert.equal(body.querySelector("[onerror]"), null);
+      for (const link of body.querySelectorAll("a")) {
+        assert.doesNotMatch(link.getAttribute("href") ?? "", /^\s*javascript:/i);
+      }
+      assert.equal(body.querySelector('a[href="https://example.com"]')?.getAttribute("rel"), "noopener noreferrer nofollow");
+      assert.equal((dom.window as unknown as { __pwned?: number }).__pwned, undefined);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("shows a question placed twice once, where it shows first", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline({
+      video: true,
+      videoQuestion: true,
+      body: [
+        { kind: "html", html: "<p>Intro paragraph.</p>" },
+        { kind: "question", questionId: "q1" },
+        { kind: "question", questionId: "q3" },
+        { kind: "html", html: "<p>More.</p>" },
+        { kind: "question", questionId: "q3" },
+      ],
+    });
+    try {
+      assert.equal(view.container.querySelectorAll('[data-inline-question="q1"]').length, 1);
+      assert.ok(view.$('[data-lesson-video-questions] [data-inline-question="q1"]'), "the video placement comes first");
+      assert.equal(view.container.querySelectorAll('[data-inline-question="q3"]').length, 1);
+      const order = [...view.$("[data-lesson-body]")!.children].map((child) =>
+        child.getAttribute("data-inline-question") ?? (child.textContent ?? "").trim(),
+      );
+      assert.deepEqual(order, ["Intro paragraph.", "q3", "More."]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("holds the place of each card while the check loads", async () => {
+    dom.window.sessionStorage.clear();
+    let release!: () => void;
+    const view = await mountInline({ testGate: new Promise<void>((resolve) => (release = resolve)) });
+    try {
+      const slots = [...view.container.querySelectorAll("[data-inline-skeleton]")];
+      assert.deepEqual(slots.map((slot) => slot.getAttribute("data-inline-skeleton")), ["q1", "q3", "q4"]);
+      assert.ok(slots.every((slot) => slot.getAttribute("aria-hidden") === "true"));
+      await React.act(async () => release());
+      for (let i = 0; i < 3; i += 1) {
+        await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      }
+      assert.equal(view.$("[data-inline-skeleton]"), null);
+      assert.ok(view.card("q1"));
+      assert.equal(view.card("q4"), null, "a kind this build cannot show leaves no slot");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("locks the cards left unanswered once the end card stored the attempt", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline();
+    try {
+      await view.answer("q1", "Changes at once");
+      await view.click(view.$("[data-lesson-check-start]"));
+      for (let i = 0; i < 20 && view.$("[data-lesson-check-progress]") == null; i += 1) {
+        await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      }
+      const row = [...view.container.querySelectorAll("label")].find((l) => l.textContent?.includes("Values"));
+      await view.click(row?.querySelector("input"));
+      await view.click(view.$("[data-lesson-check-grade]"));
+      await view.click(view.$("[data-lesson-check-continue]"));
+      assert.equal(view.calls.submits.length, 1);
+      assert.deepEqual(Object.keys(view.calls.submits[0]!).sort(), ["q1", "q2"]);
+      await view.click(view.$("[data-lesson-check-close]") ?? view.$("[data-lesson-check-back]"));
+      const open = view.card("q3")!;
+      assert.equal(open.getAttribute("data-inline-state"), "locked");
+      assert.equal(open.querySelector("[data-inline-grade]"), null);
+      assert.match(open.querySelector("[data-inline-locked]")?.textContent ?? "", /already saved/);
+      assert.ok([...open.querySelectorAll("input")].every((input) => input.matches(":disabled")));
+      assert.equal(dom.window.sessionStorage.length, 0);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("asks to save a full set restored after a reload, and never completes or submits by itself", async () => {
+    dom.window.sessionStorage.clear();
+    let failOnce!: (error: unknown) => void;
+    const first = await mountInline({
+      endItem: false,
+      submitGate: new Promise<void>((_resolve, reject) => (failOnce = reject)),
+    });
+    await first.answer("q1", "Changes at once");
+    await first.answer("q3", "Columns");
+    assert.equal(first.$("[data-inline-attempt-status]")?.textContent, "Saving the result...");
+    const { CourseError } = await import("./types.ts");
+    await React.act(async () => failOnce(new CourseError("unavailable")));
+    await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    // A failure is an alert of its own; the status region stays in place.
+    assert.ok(first.$("[data-inline-attempt-error][role=alert]"));
+    assert.equal(first.$("[data-inline-attempt-status]")?.getAttribute("role"), "status");
+    assert.equal(first.$("[data-inline-attempt-retry]")?.textContent, "Try again");
+    await first.unmount();
+
+    const second = await mountInline({ endItem: false });
+    try {
+      assert.equal(second.card("q3")?.getAttribute("data-inline-state"), "correct", "the full set came back");
+      assert.deepEqual(second.calls.saves, [], "restoring never completes the lesson");
+      assert.equal(second.calls.submits.length, 0, "restoring never stores the attempt");
+      assert.equal(second.$("[data-inline-attempt-status]")?.textContent, "Your result was not saved");
+      assert.equal(second.$("[data-inline-attempt-error]"), null);
+      const save = second.$("[data-inline-attempt-retry]")!;
+      assert.equal(save.textContent, "Save the result");
+      await second.click(save);
+      assert.equal(second.calls.submits.length, 1);
+      assert.deepEqual(second.calls.submits[0], {
+        q1: { type: "mcq", selectedIds: ["q1a"] },
+        q3: { type: "mcq", selectedIds: ["q3b"] },
+      });
+      assert.equal(second.$("[data-inline-attempt]"), null);
+      assert.equal(dom.window.sessionStorage.length, 0);
+    } finally {
+      await second.unmount();
+    }
+  });
+
+  it("clears the kept answers when the attempt is stored after the learner left the lesson", async () => {
+    dom.window.sessionStorage.clear();
+    let release!: () => void;
+    const view = await mountInline({
+      endItem: false,
+      submitGate: new Promise<void>((resolve) => (release = resolve)),
+    });
+    await view.answer("q1", "Changes at once");
+    await view.answer("q3", "Columns");
+    assert.equal(view.calls.submits.length, 1);
+    assert.equal(dom.window.sessionStorage.length, 1, "kept while the save is in flight");
+    await view.unmount();
+    await React.act(async () => release());
+    await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    assert.equal(dom.window.sessionStorage.length, 0, "the stored attempt spent the answers");
+
+    const again = await mountInline({ endItem: false, attemptCount: 1 });
+    try {
+      assert.equal(again.card("q1")?.getAttribute("data-inline-state"), "open");
+      assert.equal(again.$("[data-inline-attempt]"), null);
+    } finally {
+      await again.unmount();
+    }
+  });
+
+  it("drops kept answers that an attempt counted since, with no save prompt", async () => {
+    const values = new Map<string, unknown>();
+    const store = {
+      get: (key: string) => values.get(key) as never,
+      set: (key: string, value: unknown) => void values.set(key, value),
+      clear: (key: string) => void values.delete(key),
+    };
+    // The save of a full set never came back (the tab closed): the answers stay kept.
+    const first = await mountInline({ endItem: false, store, submitGate: new Promise<void>(() => {}) });
+    await first.answer("q1", "Changes at once");
+    await first.answer("q3", "Columns");
+    await first.unmount();
+    assert.equal(values.size, 1);
+    assert.equal((values.values().next().value as { attemptCount?: number }).attemptCount, 0);
+
+    // The server stored that attempt: it counts 1 now.
+    const again = await mountInline({ endItem: false, store, attemptCount: 1 });
+    try {
+      assert.equal(again.card("q1")?.getAttribute("data-inline-state"), "open");
+      assert.equal(again.$("[data-inline-attempt]"), null, "no save prompt for a counted attempt");
+      assert.equal(again.calls.submits.length, 0);
+      assert.equal(values.size, 0, "the spent answers are cleared");
+    } finally {
+      await again.unmount();
+    }
+  });
+
+  it("keeps the answers of one learner away from another in the same tab", async () => {
+    dom.window.sessionStorage.clear();
+    const first = await mountInline({ accessId: "access-a" });
+    await first.answer("q1", "Changes at once");
+    assert.match(dom.window.sessionStorage.key(0) ?? "", /^bitsnap-course-check:access-a:c1:/);
+    await first.unmount();
+
+    const other = await mountInline({ accessId: "access-b" });
+    try {
+      assert.equal(other.card("q1")?.getAttribute("data-inline-state"), "open");
+    } finally {
+      await other.unmount();
+    }
+    const same = await mountInline({ accessId: "access-a" });
+    try {
+      assert.equal(same.card("q1")?.getAttribute("data-inline-state"), "wrong");
+    } finally {
+      await same.unmount();
     }
   });
 });
@@ -1563,6 +1802,73 @@ describe("course test results", () => {
       assert.ok(why[0]!.closest('[data-question-id="q1"]'));
     } finally {
       await React.act(async () => root.unmount());
+    }
+  });
+});
+
+describe("lesson body from a server render", () => {
+  it("hydrates the server's pieces without a mismatch, then sanitizes them in the browser", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    const { LessonPane } = await import("./LessonPane.tsx");
+    const { CourseViewProvider } = await import("./context.tsx");
+    const { getCourseTexts } = await import("./texts.ts");
+    const lesson: Lesson = {
+      id: "l9",
+      sectionId: "m1",
+      title: "Server lesson",
+      description: "",
+      contentHtml: "",
+      attachments: [],
+      completed: false,
+      positionSeconds: 0,
+      myRating: 0,
+      averageRating: 0,
+      ratingCount: 0,
+      // `style` passes the server but not the client sanitizer: it shows which one ran.
+      body: [{ kind: "html", html: '<p style="color: red">Server piece.</p>' }],
+      videoQuestionIds: [],
+    };
+    const value = { dataSource, texts: getCourseTexts(undefined, "en"), preview: false };
+    const tree = () =>
+      React.createElement(
+        CourseViewProvider,
+        { value },
+        React.createElement(LessonPane, {
+          lesson,
+          courseType: "standard",
+          autoplay: false,
+          onAutoplayChange: () => {},
+          startPlaying: false,
+          onNavigate: () => {},
+          onProgressSaved: () => {},
+          onEnded: () => {},
+          onUrlsExpired: () => {},
+        }),
+      );
+    const html = renderToString(tree());
+    assert.match(html, /<p style="color: red">Server piece\.<\/p>/, "the server renders its sanitized piece");
+
+    const container = dom.window.document.createElement("div");
+    container.innerHTML = html;
+    dom.window.document.body.append(container);
+    const errors: unknown[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      let root!: import("react-dom/client").Root;
+      await React.act(async () => {
+        root = hydrateRoot(container, tree(), { onRecoverableError: (error) => void errors.push(error) });
+      });
+      await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      assert.deepEqual(errors, [], "no hydration mismatch");
+      const piece = container.querySelector("[data-lesson-segment] p")!;
+      assert.equal(piece.textContent, "Server piece.");
+      assert.equal(piece.getAttribute("style"), null, "the browser sanitized the piece after hydration");
+      await React.act(async () => root.unmount());
+    } finally {
+      console.error = originalError;
+      container.remove();
     }
   });
 });

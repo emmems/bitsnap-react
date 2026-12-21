@@ -112,12 +112,17 @@ defaults, overridable through `texts`).
   `createMemoryAnswerStore`; a React Native app can pass AsyncStorage (methods
   may return promises).
 - **New subpath `bitsnap-react/course-core`**: the DOM-free part of the course
-  view, for clients that render a course themselves (the Expo app). Types,
-  `createCourseDataSource`, the pure rules (`splitCheckQuestions`,
-  `inlineAnswerEvent`, `answerSet`, `checkVersion`), texts with plural forms
-  (`questionCountText`, `answerPromptText`), the `AnswerStore` contract
-  (`answerStoreKey`, `safeAnswerStore`) and `pollSubmission` for open answers
-  of a later release. No React, no DOM.
+  view, for clients that render a course themselves (the Expo app). Named
+  exports only: types, `createCourseClient(transport)` and
+  `createCourseDataSource`, the progress and answer rules, the inline rules
+  (`splitCheckQuestions`, `inlineAnswerEvent`, `answerSet`, `checkVersion`),
+  texts with plural forms (`questionCountText`, `answerPromptText`), the
+  `AnswerStore` contract (`answerStoreKey`, `safeAnswerStore`). No React, no
+  DOM.
+- Stored answers are keyed by learner (the course access id), check and
+  check version; the version ignores the order of shuffled items. A full set
+  that came back after a reload is never stored by itself: the lesson shows
+  "Wynik nie został zapisany" with "Zapisz wynik".
 - New types `LessonSegment`, `Lesson.body`, `Lesson.videoQuestionIds`,
   `LessonCheck.inlineCount`; new optional texts `inline*` and
   `errorRateLimited`.

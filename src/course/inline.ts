@@ -18,28 +18,43 @@ import { isKnownQuestion } from "./logic";
 import type {
   AnswerFeedback,
   Lesson,
+  LessonSegment,
   QuestionAnswer,
   Test,
   TestAnswers,
   TestQuestion,
 } from "./types";
 
+/**
+ * The placements of the lesson with every question shown once: the first
+ * appearance wins (after the video, then in the text), a later one of the same
+ * id is dropped. Text segments and unknown segment kinds stay as they are.
+ */
+export function dedupePlacements(
+  lesson: Pick<Lesson, "body" | "videoQuestionIds">,
+): { videoQuestionIds: string[]; body: LessonSegment[] } {
+  const seen = new Set<string>();
+  const first = (id: string) => {
+    if (id === "" || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  };
+  const videoQuestionIds = (lesson.videoQuestionIds ?? []).filter(first);
+  const body = (lesson.body ?? []).filter(
+    (segment) => segment.kind !== "question" || first(segment.questionId),
+  );
+  return { videoQuestionIds, body };
+}
+
 /** The ids the server placed, in the order they show: after the video, then in the text. */
 export function placedQuestionIds(
   lesson: Pick<Lesson, "body" | "videoQuestionIds">,
 ): string[] {
-  const ids: string[] = [];
-  const seen = new Set<string>();
-  const add = (id: string) => {
-    if (id === "" || seen.has(id)) return;
-    seen.add(id);
-    ids.push(id);
-  };
-  for (const id of lesson.videoQuestionIds ?? []) add(id);
-  for (const segment of lesson.body ?? []) {
-    if (segment.kind === "question") add(segment.questionId);
-  }
-  return ids;
+  const { videoQuestionIds, body } = dedupePlacements(lesson);
+  return [
+    ...videoQuestionIds,
+    ...body.flatMap((segment) => (segment.kind === "question" ? [segment.questionId] : [])),
+  ];
 }
 
 /** Whether the lesson places any question (otherwise everything is at the end). */
@@ -161,14 +176,44 @@ export function answerSet(
   return set;
 }
 
+/** The items of a question, sorted: the server may shuffle their order per load. */
+function sortedItems(question: TestQuestion): [string, string][] {
+  const config = question.config;
+  const items: { id: string; label: string }[] =
+    config.type === "mcq"
+      ? config.choices
+      : config.type === "sort_order"
+        ? config.items
+        : config.type === "todolist"
+          ? config.steps
+          : config.type === "fill_gap"
+            ? config.blanks.map((id) => ({ id, label: config.template }))
+            : [];
+  return items
+    .map((item): [string, string] => [item.id, item.label])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 /**
- * A short fingerprint of what the learner answers (question ids, kinds,
- * prompts, options), used as the `version` of the answer-store key: an edited
- * check never restores answers to other questions.
+ * The `version` of the answer-store key: an edited check never restores
+ * answers to other questions. Built from what does not change between two
+ * loads of the same check: question ids, kinds, prompts and the items sorted
+ * by id (the server shuffles sort items and may shuffle choices on every
+ * `getTest`, so their order is left out).
  */
 export function checkVersion(test: Pick<Test, "questions">): string {
+  // TODO(proto): once `Test` carries a server `version` of the check, use it.
+  const serverVersion = (test as { version?: unknown }).version;
+  if (typeof serverVersion === "string" && serverVersion !== "") return serverVersion;
   const source = JSON.stringify(
-    test.questions.map((question) => [question.id, question.prompt, question.config]),
+    test.questions
+      .map((question) => [
+        question.id,
+        (question.config as { type?: unknown }).type ?? "",
+        question.prompt,
+        sortedItems(question),
+      ])
+      .sort(([a], [b]) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0)),
   );
   // FNV-1a, 32 bits.
   let hash = 0x811c9dc5;

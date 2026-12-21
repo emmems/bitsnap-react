@@ -28,7 +28,27 @@ describe("course-core without a DOM", () => {
     );
     assert.deepEqual(layout.inline.map((q) => q.id), ["q1"]);
     const store = core.safeAnswerStore(core.createMemoryAnswerStore());
-    await store.set(core.answerStoreKey("t", "v"), { answers: {} });
-    assert.deepEqual(await store.get(core.answerStoreKey("t", "v")), { answers: {} });
+    const key = core.answerStoreKey({ learnerId: "a", testId: "t", version: "v" });
+    await store.set(key, { answers: {} });
+    assert.deepEqual(await store.get(key), { answers: {} });
+  });
+
+  it("exports only the contract: no player helpers, no polling yet", async () => {
+    const core: Record<string, unknown> = await import("./index.ts");
+    for (const name of [
+      "formatBytes",
+      "formatDuration",
+      "moveItem",
+      "splitGapTemplate",
+      "describeAnswer",
+      "fileExtension",
+      "pollSubmission",
+      "nextPollDelay",
+      "mapLessonBody",
+      "createStorageAnswerStore",
+    ]) {
+      assert.equal(name in core, false, `course-core exports ${name}`);
+    }
+    assert.equal(typeof core.createCourseClient, "function");
   });
 });

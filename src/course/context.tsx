@@ -19,6 +19,8 @@ export type CourseViewContextValue = {
   analytics?: CourseAnalytics;
   /** Keeps inline answers until the attempt is stored; none without it. */
   answerStore?: AnswerStore;
+  /** Scopes the stored answers to one learner (the access id of the course). */
+  learnerId?: string;
 };
 
 const CourseViewContext = createContext<CourseViewContextValue | undefined>(

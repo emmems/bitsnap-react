@@ -73,7 +73,11 @@ import {
 import { useAsyncResource } from "./useAsyncResource";
 
 export type PanelCourseProps = {
-  /** `UserProduct.access_id` of the purchased course. Not needed with `dataSource`. */
+  /**
+   * `UserProduct.access_id` of the purchased course. Not needed with
+   * `dataSource`; when given, it also keys the answers kept in `answerStore`
+   * to this learner.
+   */
   accessId?: string;
   /** Panel session token; read from the panel session when omitted. */
   accessToken?: string;
@@ -781,8 +785,9 @@ export function PanelCourse({
       preview,
       analytics: { courseId, instrument },
       answerStore,
+      learnerId: accessId ?? "",
     }),
-    [dataSource, texts, preview, courseId, instrument, answerStore],
+    [dataSource, texts, preview, courseId, instrument, answerStore, accessId],
   );
 
   return (

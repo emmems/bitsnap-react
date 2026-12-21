@@ -14,6 +14,11 @@ import type { InlineAnswers } from "./inline";
 /** What a store keeps under one key. */
 export type StoredInlineAnswers = {
   answers: InlineAnswers;
+  /**
+   * `LessonCheck.attemptCount` when the answers were given. A higher count on
+   * a later load means an attempt was stored since: the answers are spent.
+   */
+  attemptCount?: number;
 };
 
 type MaybePromise<T> = T | Promise<T>;
@@ -24,9 +29,18 @@ export interface AnswerStore {
   clear(key: string): MaybePromise<void>;
 }
 
-/** The key of one check version: `bitsnap-course-check:<testId>:<version>`. */
-export function answerStoreKey(testId: string, version: string): string {
-  return `bitsnap-course-check:${testId}:${version}`;
+/**
+ * The key of one learner's answers to one check version:
+ * `bitsnap-course-check:<learnerId>:<testId>:<version>`. `learnerId` is the
+ * access id of the purchased course (or another id of the learner), so a
+ * second account in the same tab never gets the answers of the first.
+ */
+export function answerStoreKey(input: {
+  learnerId: string;
+  testId: string;
+  version: string;
+}): string {
+  return `bitsnap-course-check:${input.learnerId}:${input.testId}:${input.version}`;
 }
 
 function isStored(value: unknown): value is StoredInlineAnswers {
@@ -35,6 +49,8 @@ function isStored(value: unknown): value is StoredInlineAnswers {
   if (answers == null || typeof answers !== "object" || Array.isArray(answers)) {
     return false;
   }
+  const count = (value as { attemptCount?: unknown }).attemptCount;
+  if (count != null && typeof count !== "number") return false;
   return Object.values(answers).every(
     (entry) =>
       entry != null &&

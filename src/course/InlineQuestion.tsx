@@ -1,5 +1,5 @@
 import { ArrowDown, ListChecks } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { useCourseView } from "./context";
@@ -34,6 +34,7 @@ export function InlineQuestion({
   position,
   total,
   answered,
+  locked = false,
   onAnswered,
   onReadOn,
 }: {
@@ -44,6 +45,8 @@ export function InlineQuestion({
   total: number;
   /** The first answer, once given (also after a reload). */
   answered?: InlineAnswer;
+  /** The attempt is stored: an unanswered card takes no answer any more. */
+  locked?: boolean;
   onAnswered: (questionId: string, value: InlineAnswer) => void;
   /** "Czytaj dalej": unset when nothing follows the card. */
   onReadOn?: () => void;
@@ -55,6 +58,7 @@ export function InlineQuestion({
   // Only an answer given in this view moves the focus (not a restored one).
   const [justAnswered, setJustAnswered] = useState(false);
   const verdictRef = useRef<HTMLDivElement>(null);
+  const promptId = useId();
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -80,7 +84,7 @@ export function InlineQuestion({
   });
 
   async function grade() {
-    if (dataSource.getAnswerFeedback == null || answered != null) return;
+    if (dataSource.getAnswerFeedback == null || answered != null || locked) return;
     setGrading(true);
     setError(undefined);
     try {
@@ -106,11 +110,8 @@ export function InlineQuestion({
   return (
     <section
       data-inline-question={question.id}
-      data-inline-state={tone ?? "open"}
-      aria-label={fillTemplate(courseText(texts, "inlineAria"), {
-        current: position,
-        total,
-      })}
+      data-inline-state={tone ?? (locked ? "locked" : "open")}
+      aria-labelledby={promptId}
       className={cn(
         "my-8 flex max-w-[68ch] flex-col gap-3 rounded-2xl border-[1.5px] p-4 sm:p-5",
         "transition-colors duration-200 motion-reduce:transition-none",
@@ -123,7 +124,11 @@ export function InlineQuestion({
       )}
     >
       <p className="flex items-center justify-between gap-3 text-xs font-semibold">
+        <span className="sr-only">
+          {fillTemplate(courseText(texts, "inlineAria"), { current: position, total })}
+        </span>
         <span
+          aria-hidden
           className={cn(
             "inline-flex items-center gap-1.5",
             tone == null && ACCENT_LINE_TEXT,
@@ -138,13 +143,17 @@ export function InlineQuestion({
           {progress}
         </span>
       </p>
-      <p className="text-base leading-snug font-semibold tracking-tight break-words text-neutral-900 dark:text-neutral-50">
+      <h3
+        id={promptId}
+        className="text-base leading-snug font-semibold tracking-tight break-words text-neutral-900 dark:text-neutral-50"
+      >
         {question.prompt}
-      </p>
+      </h3>
       <QuestionEditor
         question={question}
         answer={answer}
-        disabled={grading || answered != null}
+        labelledBy={promptId}
+        disabled={grading || answered != null || locked}
         correctAnswer={feedback?.correctAnswer}
         onChange={setDraft}
       />
@@ -186,6 +195,10 @@ export function InlineQuestion({
             )}
           </div>
         </div>
+      ) : locked ? (
+        <p data-inline-locked className={cn("text-sm", MUTED)}>
+          {courseText(texts, "inlineLocked")}
+        </p>
       ) : (
         <div className="flex flex-col items-stretch gap-2 sm:items-start">
           {error != null && (

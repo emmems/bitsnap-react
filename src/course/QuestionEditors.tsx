@@ -3,6 +3,7 @@
  * lesson check: one renderer, so both look and behave the same.
  */
 import { ArrowDown, ArrowUp, Check, X } from "lucide-react";
+import { useId } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -38,7 +39,14 @@ type AnswerEditorProps<A extends QuestionAnswer> = {
   large?: boolean;
   /** The graded answer key: marks the right and the wrongly chosen rows. */
   correctAnswer?: QuestionAnswer;
+  /** Id of the visible prompt: the group is named by it, then by its hint. */
+  labelledBy?: string;
 };
+
+/** `aria-labelledby` of an editor's group: the prompt, then the hint. */
+function groupLabel(labelledBy: string | undefined, hintId: string) {
+  return labelledBy ? `${labelledBy} ${hintId}` : undefined;
+}
 
 function McqEditor({
   question,
@@ -47,15 +55,21 @@ function McqEditor({
   onChange,
   large,
   correctAnswer,
+  labelledBy,
 }: AnswerEditorProps<Extract<QuestionAnswer, { type: "mcq" }>>) {
   const { texts } = useCourseView();
+  const hintId = useId();
   if (question.config.type !== "mcq") return null;
   const { choices, multiple } = question.config;
   const rightIds =
     correctAnswer?.type === "mcq" ? new Set(correctAnswer.selectedIds) : undefined;
   return (
-    <fieldset className={cn("flex flex-col", large ? "gap-2.5" : "gap-2")} disabled={disabled}>
-      <legend className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
+    <fieldset
+      className={cn("flex flex-col", large ? "gap-2.5" : "gap-2")}
+      disabled={disabled}
+      aria-labelledby={groupLabel(labelledBy, hintId)}
+    >
+      <legend id={hintId} className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
         {multiple ? texts.mcqMultiple : texts.mcqSingle}
       </legend>
       {choices.map((choice) => {
@@ -133,12 +147,18 @@ function TodolistEditor({
   disabled,
   onChange,
   large,
+  labelledBy,
 }: AnswerEditorProps<Extract<QuestionAnswer, { type: "todolist" }>>) {
   const { texts } = useCourseView();
+  const hintId = useId();
   if (question.config.type !== "todolist") return null;
   return (
-    <fieldset className="flex flex-col gap-2" disabled={disabled}>
-      <legend className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
+    <fieldset
+      className="flex flex-col gap-2"
+      disabled={disabled}
+      aria-labelledby={groupLabel(labelledBy, hintId)}
+    >
+      <legend id={hintId} className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
         {texts.todoHint}
       </legend>
       {question.config.steps.map((step) => {
@@ -183,6 +203,7 @@ function FillGapEditor({
   disabled,
   onChange,
   large,
+  labelledBy,
 }: AnswerEditorProps<Extract<QuestionAnswer, { type: "fill_gap" }>>) {
   const { texts } = useCourseView();
   if (question.config.type !== "fill_gap") return null;
@@ -191,7 +212,11 @@ function FillGapEditor({
     question.config.blanks,
   );
   return (
-    <p className={cn("break-words", large ? "text-base leading-[3rem]" : "text-sm leading-10")}>
+    <p
+      role={labelledBy ? "group" : undefined}
+      aria-labelledby={labelledBy}
+      className={cn("break-words", large ? "text-base leading-[3rem]" : "text-sm leading-10")}
+    >
       {segments.map((segment, index) =>
         segment.type === "text" ? (
           <span key={index} className="whitespace-pre-wrap">
@@ -224,8 +249,10 @@ function SortEditor({
   disabled,
   onChange,
   large,
+  labelledBy,
 }: AnswerEditorProps<Extract<QuestionAnswer, { type: "sort_order" }>>) {
   const { texts } = useCourseView();
+  const hintId = useId();
   if (question.config.type !== "sort_order") return null;
   const labels = new Map(question.config.items.map((i) => [i.id, i.label]));
   const move = (from: number, to: number) =>
@@ -234,8 +261,12 @@ function SortEditor({
       orderedIds: moveItem(answer.orderedIds, from, to),
     });
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+    <div
+      role={labelledBy ? "group" : undefined}
+      aria-labelledby={groupLabel(labelledBy, hintId)}
+      className="flex flex-col gap-2"
+    >
+      <p id={hintId} className="text-xs text-neutral-500 dark:text-neutral-400">
         {texts.sortHint}
       </p>
       <ol className="flex flex-col gap-2">
@@ -284,6 +315,7 @@ export function QuestionEditor({
   onChange,
   large,
   correctAnswer,
+  labelledBy,
 }: {
   question: TestQuestion;
   answer: QuestionAnswer;
@@ -293,8 +325,10 @@ export function QuestionEditor({
   large?: boolean;
   /** Marks the rows of a graded choice question. */
   correctAnswer?: QuestionAnswer;
+  /** Id of the visible prompt that names the answer group. */
+  labelledBy?: string;
 }) {
-  const common = { question, disabled, onChange, large };
+  const common = { question, disabled, onChange, large, labelledBy };
   switch (answer.type) {
     case "mcq":
       return <McqEditor {...common} answer={answer} correctAnswer={correctAnswer} />;

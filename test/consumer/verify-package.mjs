@@ -390,36 +390,60 @@ assert.ok(
 {
   const coreNames = [
     "createCourseDataSource",
+    "createCourseClient",
     "splitCheckQuestions",
     "inlineAnswerEvent",
     "answerSet",
+    "checkVersion",
     "answerStoreKey",
     "safeAnswerStore",
     "createMemoryAnswerStore",
     "questionCountText",
     "answerPromptText",
     "pluralForm",
-    "pollSubmission",
     "CourseError",
   ];
-  const visited = new Set();
-  const pending = ["course-core.mjs"];
-  const sources = [];
-  while (pending.length > 0) {
-    const file = pending.pop();
-    if (visited.has(file)) continue;
-    visited.add(file);
-    const source = readFileSync(join(dist, file), "utf8");
-    sources.push([file, source]);
-    for (const match of source.matchAll(/(?:from|import)\s*"\.\/([\w.-]+\.mjs)"/g)) {
-      pending.push(match[1]);
+  // Kept internal until open answers ship (P4a), and helpers of the web player.
+  const notCoreNames = [
+    "pollSubmission",
+    "nextPollDelay",
+    "mapLessonBody",
+    "formatBytes",
+    "moveItem",
+    "splitGapTemplate",
+  ];
+  // Walks the static graph of an entry in one module format (ESM `from` /
+  // side-effect `import`, CJS `require`), returning [file, source] pairs.
+  const walk = (entry, linkPattern) => {
+    const visited = new Set();
+    const pending = [entry];
+    const found = [];
+    while (pending.length > 0) {
+      const file = pending.pop();
+      if (visited.has(file)) continue;
+      visited.add(file);
+      const source = readFileSync(join(dist, file), "utf8");
+      found.push([file, source]);
+      for (const match of source.matchAll(linkPattern)) pending.push(match[1]);
     }
-  }
-  for (const [file, source] of sources) {
-    for (const forbidden of ['"react"', '"react-dom"', '"react/jsx-runtime"', "dompurify", "hls.js", "lucide-react"]) {
-      assert.ok(!source.includes(`from${forbidden}`) && !source.includes(`from "${forbidden.replace(/"/g, "")}"`), `${file} (loaded by course-core) imports ${forbidden}`);
-    }
+    return found;
+  };
+  const esmSources = walk("course-core.mjs", /(?:from|import)\s*"\.\/([\w.-]+\.mjs)"/g);
+  const cjsSources = walk("course-core.js", /require\(\s*"\.\/([\w.-]+\.js)"\s*\)/g);
+  assert.ok(esmSources.length > 0 && cjsSources.length > 0);
+  const forbiddenEsm = /from\s*"(dompurify|hls\.js|lucide-react|react(-dom)?)(\/[^"]*)?"|import\s*"(dompurify|hls\.js|lucide-react|react(-dom)?)(\/[^"]*)?"/;
+  const forbiddenCjs = /require\(\s*"(dompurify|hls\.js|lucide-react|react(-dom)?)(\/[^"]*)?"\s*\)/;
+  for (const [file, source] of esmSources) {
+    const hit = source.match(forbiddenEsm);
+    assert.equal(hit, null, `${file} (loaded by course-core.mjs) imports ${hit?.[0]}`);
+    assert.ok(!/\bimport\s*\(/.test(source), `${file} (loaded by course-core.mjs) has a dynamic import(`);
     assert.ok(!source.includes("data-bitsnap-course"), `${file} (loaded by course-core) carries the course view`);
+  }
+  for (const [file, source] of cjsSources) {
+    const hit = source.match(forbiddenCjs);
+    assert.equal(hit, null, `${file} (loaded by course-core.js) requires ${hit?.[0]}`);
+    assert.ok(!/\bimport\s*\(/.test(source), `${file} (loaded by course-core.js) has a dynamic import(`);
+    assert.ok(!source.includes("data-bitsnap-course"), `${file} (loaded by course-core.js) carries the course view`);
   }
   // Loads and works in a plain Node process: no window, no document.
   const { execFileSync } = await import("node:child_process");
@@ -431,6 +455,10 @@ assert.ok(
       if (typeof core[name] !== "function") throw new Error("missing ESM export " + name);
       if (typeof cjs[name] !== "function") throw new Error("missing CJS export " + name);
     }
+    for (const name of ${JSON.stringify(notCoreNames)}) {
+      if (name in core || name in cjs) throw new Error("course-core exports " + name);
+    }
+    if ("default" in core) throw new Error("course-core has a default export");
     const texts = core.getCourseTexts(undefined, "pl");
     if (core.answerPromptText(texts, 2) !== "Odpowiedz na 2 pytania") throw new Error("plural forms");
   `;
@@ -439,7 +467,8 @@ assert.ok(
   assert.equal(exportsEntry.import.default, "./dist/course-core.mjs");
   assert.equal(exportsEntry.require.default, "./dist/course-core.js");
   const declaration = readFileSync(join(dist, "course-core.d.ts"), "utf8");
-  for (const name of ["AnswerStore", "InlineAnswers", "CourseDataSource", "LessonSegment"]) {
+  assert.ok(!/export\s*\*/.test(declaration), "dist/course-core.d.ts re-exports a whole module (named exports only)");
+  for (const name of ["AnswerStore", "InlineAnswers", "CourseDataSource", "LessonSegment", "CourseRpcClient", "createCourseClient"]) {
     assert.match(declaration, new RegExp(name), `dist/course-core.d.ts lacks ${name}`);
   }
 }

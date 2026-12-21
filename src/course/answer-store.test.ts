@@ -29,8 +29,16 @@ function memoryStorage(): StorageLike & { data: Map<string, string> } {
 }
 
 describe("answer store", () => {
-  it("keys a check by test id and version", () => {
-    assert.equal(answerStoreKey("t1", "abc"), "bitsnap-course-check:t1:abc");
+  it("keys a check by learner, test id and version", () => {
+    assert.equal(
+      answerStoreKey({ learnerId: "acc-1", testId: "t1", version: "abc" }),
+      "bitsnap-course-check:acc-1:t1:abc",
+    );
+    assert.notEqual(
+      answerStoreKey({ learnerId: "acc-1", testId: "t1", version: "abc" }),
+      answerStoreKey({ learnerId: "acc-2", testId: "t1", version: "abc" }),
+      "another account never reads the answers of the first",
+    );
   });
 
   it("keeps, reads and clears answers in a Web Storage", async () => {

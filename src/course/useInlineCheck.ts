@@ -23,6 +23,8 @@ export type InlineCheck = {
   test?: Test;
   /** Unset while loading, on a load failure, or when nothing shows inline. */
   layout?: CheckLayout;
+  /** The check of a lesson that places questions is still loading. */
+  loading: boolean;
   answers: InlineAnswers;
   /** Ids of the inline questions still without an answer, in order. */
   unanswered: string[];
@@ -30,6 +32,7 @@ export type InlineCheck = {
   /** Storing the attempt of a check that has only inline questions. */
   submitting: boolean;
   submitError?: unknown;
+  /** Stores the attempt of an inline-only check (retry, or a set restored after a reload). */
   retrySubmit: () => void;
   /** An attempt was stored in this view (inline or from the end card). */
   attemptStored: boolean;
@@ -60,7 +63,7 @@ export function useInlineCheck({
   complete: () => void;
   onSubmitted: (result: TestResult) => void;
 }): InlineCheck {
-  const { dataSource, answerStore } = useCourseView();
+  const { dataSource, answerStore, learnerId = "" } = useCourseView();
   const track = useCourseTrack();
   const store = useMemo(() => safeAnswerStore(answerStore), [answerStore]);
   const testId = check?.testId;
@@ -77,17 +80,27 @@ export function useInlineCheck({
     // Nothing this build can show inline: the whole check is at the end.
     return split.inline.length > 0 ? split : undefined;
   }, [test, lesson]);
-  const key = test ? answerStoreKey(test.id, checkVersion(test)) : undefined;
+  const key = useMemo(
+    () =>
+      test
+        ? answerStoreKey({ learnerId, testId: test.id, version: checkVersion(test) })
+        : undefined,
+    [test, learnerId],
+  );
 
   const [answers, setAnswers] = useState<InlineAnswers>({});
   const answersRef = useRef<InlineAnswers>({});
   const completionSent = useRef(false);
   const storedRef = useRef(false);
+  const submittingRef = useRef(false);
   const [attemptStored, setAttemptStored] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>();
   const startedAt = useRef(Date.now());
   const mounted = useRef(true);
+  // Attempts the server counted when this view opened the check.
+  const attemptCount = useRef(check?.attemptCount ?? 0);
+  attemptCount.current = check?.attemptCount ?? 0;
 
   useEffect(() => {
     mounted.current = true;
@@ -96,12 +109,19 @@ export function useInlineCheck({
     };
   }, []);
 
-  // Answers of this check version given before a reload come back.
+  // Answers of this check version given before a reload come back. Restoring
+  // never completes the lesson or stores an attempt: only an answer does.
   useEffect(() => {
     if (key == null || layout == null) return;
     let active = true;
     void store.get(key).then((stored) => {
       if (!active || stored == null) return;
+      // An attempt was stored after these answers (its clear did not run):
+      // they belong to that attempt, not to a new one.
+      if (stored.attemptCount != null && attemptCount.current > stored.attemptCount) {
+        void store.clear(key);
+        return;
+      }
       const ids = new Set(layout.inline.map((q) => q.id));
       let restored = answersRef.current;
       for (const [id, value] of Object.entries(stored.answers)) {
@@ -117,12 +137,13 @@ export function useInlineCheck({
 
   function markStored() {
     storedRef.current = true;
-    setAttemptStored(true);
     if (key) void store.clear(key);
+    if (mounted.current) setAttemptStored(true);
   }
 
   async function submit(set: InlineAnswers) {
-    if (test == null) return;
+    if (test == null || submittingRef.current || storedRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError(undefined);
     try {
@@ -131,29 +152,32 @@ export function useInlineCheck({
         answerSet(test.questions, set),
         Date.now() - startedAt.current,
       );
-      if (!mounted.current) return;
+      // Stored on the server: the kept answers are spent even when the
+      // learner already left the lesson.
       markStored();
       track("test_submitted", {
         lesson_id: test.id,
         score_bucket: scoreBucket(result.submission.scorePercent),
         kind: "check",
       } as Parameters<typeof track<"test_submitted">>[1]);
-      onSubmitted(result);
+      if (mounted.current) onSubmitted(result);
     } catch (error) {
       if (mounted.current) setSubmitError(error);
     } finally {
+      submittingRef.current = false;
       if (mounted.current) setSubmitting(false);
     }
   }
 
   function answer(questionId: string, value: InlineAnswer) {
-    if (layout == null) return;
+    // Once the attempt is stored the cards are locked.
+    if (layout == null || storedRef.current) return;
     const before = answersRef.current;
     const after = recordInlineAnswer(before, questionId, value);
     if (after === before) return;
     answersRef.current = after;
     setAnswers(after);
-    if (key && !storedRef.current) void store.set(key, { answers: after });
+    if (key) void store.set(key, { answers: after, attemptCount: attemptCount.current });
     const event = inlineAnswerEvent({
       inline: layout.inline,
       before,
@@ -173,6 +197,7 @@ export function useInlineCheck({
   return {
     test,
     layout,
+    loading: placed && loaded.status === "loading",
     answers,
     unanswered: layout ? unansweredInline(layout.inline, answers) : [],
     answer,
