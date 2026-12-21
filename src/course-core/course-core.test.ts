@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 // No DOM in this process: `bitsnap-react/course-core` must load and work.
-describe("course-core without a DOM", () => {
+describe("course-core without a DOM", { timeout: 10_000 }, () => {
   it("loads with no window or document and runs its rules", async () => {
     assert.equal(typeof (globalThis as { window?: unknown }).window, "undefined");
     assert.equal(typeof (globalThis as { document?: unknown }).document, "undefined");
@@ -33,7 +33,7 @@ describe("course-core without a DOM", () => {
     assert.deepEqual(await store.get(key), { answers: {} });
   });
 
-  it("exports only the contract: no player helpers, no polling yet", async () => {
+  it("exports only the contract: no player helpers", async () => {
     const core: Record<string, unknown> = await import("./index.ts");
     for (const name of [
       "formatBytes",
@@ -42,8 +42,6 @@ describe("course-core without a DOM", () => {
       "splitGapTemplate",
       "describeAnswer",
       "fileExtension",
-      "pollSubmission",
-      "nextPollDelay",
       "mapLessonBody",
       "createStorageAnswerStore",
     ]) {
@@ -52,6 +50,19 @@ describe("course-core without a DOM", () => {
     assert.equal(typeof core.createCourseClient, "function");
     assert.equal(typeof core.createTestAttempt, "function");
     assert.equal(typeof core.attemptGate, "function");
+    // The open task (1.49.0): its session, rules and polling.
+    for (const name of [
+      "createOpenTaskSession",
+      "openTaskScreen",
+      "openCardAction",
+      "pollSubmission",
+      "watchSubmission",
+      "saveOpenDraft",
+      "readOpenDraft",
+    ]) {
+      assert.equal(typeof core[name], "function", name);
+    }
+    assert.equal(core.OPEN_ANSWER_MAX_CHARS, 600);
     // The web solver (an iframe) stays in the DOM layer.
     assert.equal("useWebCaptchaSolver" in core, false);
   });

@@ -187,7 +187,15 @@ export function useInlineCheck({
     if (after === before) return;
     answersRef.current = after;
     setAnswers(after);
-    if (key) void store.set(key, { answers: after, attemptCount: attemptCount.current });
+    // `update`, not `set`: the draft of an open task shares the key.
+    if (key) {
+      const count = attemptCount.current;
+      void store.update(key, (current) => ({
+        ...current,
+        answers: after,
+        attemptCount: count,
+      }));
+    }
     const event = inlineAnswerEvent({
       inline: layout.inline,
       before,

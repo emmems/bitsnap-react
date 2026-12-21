@@ -77,7 +77,10 @@ export function splitCheckQuestions(
   lesson: Pick<Lesson, "body" | "videoQuestionIds">,
 ): CheckLayout {
   const known = test.questions.filter(isKnownQuestion);
-  const byId = new Map(known.map((question) => [question.id, question]));
+  // An open task is always in the end card: it is sent with the attempt.
+  const byId = new Map(
+    known.filter((question) => question.config.type !== "open").map((question) => [question.id, question]),
+  );
   const inline: TestQuestion[] = [];
   for (const id of placedQuestionIds(lesson)) {
     const question = byId.get(id);
@@ -160,7 +163,9 @@ export function inlineAnswerEvent(input: {
 /**
  * The answers of one attempt: the inline answers given, then the end card's.
  * An inline question left unanswered is not sent (the server counts it 0).
- * Only questions of the check that this build shows are sent.
+ * Only questions of the check that this build shows are sent. An open task
+ * with no text is not sent either: that is "Pomiń zadanie" (no grade, 0
+ * points, nothing goes to the author).
  */
 export function answerSet(
   questions: readonly TestQuestion[],
@@ -171,7 +176,9 @@ export function answerSet(
   for (const question of questions) {
     if (!isKnownQuestion(question)) continue;
     const value = end[question.id] ?? inline[question.id]?.answer;
-    if (value != null) set[question.id] = value;
+    if (value == null) continue;
+    if (value.type === "open" && value.text.trim() === "") continue;
+    set[question.id] = value.type === "open" ? { type: "open", text: value.text.trim() } : value;
   }
   return set;
 }

@@ -105,6 +105,12 @@ export type LessonCheck = {
   captchaContext?: string;
   /** The stored version of the check: the key of the saved answers. */
   version?: string;
+  /**
+   * The open task of the latest attempt (since 1.49.0): `none` when the check
+   * has no open task or the attempt sent no answer to it. Unset from an older
+   * server.
+   */
+  openStatus?: OpenAnswerStatus;
 };
 
 /**
@@ -172,7 +178,12 @@ export type TestQuestionConfig =
       steps: { id: string; label: string; required: boolean }[];
     }
   | { type: "fill_gap"; template: string; blanks: string[] }
-  | { type: "sort_order"; items: TestChoice[] };
+  | { type: "sort_order"; items: TestChoice[] }
+  /**
+   * An open task (since 1.49.0): a text answer marked against the author's
+   * criteria. Only in lesson checks, always last.
+   */
+  | { type: "open"; criteria: { text: string }[]; maxChars: number };
 
 export type TestQuestion = {
   id: string;
@@ -185,7 +196,9 @@ export type QuestionAnswer =
   | { type: "mcq"; selectedIds: string[] }
   | { type: "todolist"; checkedIds: string[] }
   | { type: "fill_gap"; values: Record<string, string> }
-  | { type: "sort_order"; orderedIds: string[] };
+  | { type: "sort_order"; orderedIds: string[] }
+  /** The learner's text; empty means no answer (the task is skipped). */
+  | { type: "open"; text: string };
 
 /** Answers by question id. */
 export type TestAnswers = Record<string, QuestionAnswer>;
@@ -244,6 +257,42 @@ export type QuestionResult = {
   correctAnswer?: QuestionAnswer;
   /** Why the answer is right; set with `correctAnswer`. */
   explanation?: string;
+  /** An open task only (since 1.49.0): its state and marks. */
+  open?: OpenAnswerResult;
+};
+
+/**
+ * The state of an open answer as the learner may see it (since 1.49.0).
+ * `none`: no answer was sent. A value the server adds later reads as `pending`.
+ */
+export type OpenAnswerStatus =
+  | "none"
+  | "pending"
+  | "graded"
+  | "needs_review"
+  | "rejected"
+  | "revision"
+  | "reviewed";
+
+export type OpenCriterionResult = {
+  text: string;
+  covered: boolean;
+  /** The author's hint; only for a missed criterion. */
+  hint: string;
+};
+
+export type OpenAnswerResult = {
+  status: OpenAnswerStatus;
+  /** One per criterion once the answer is marked (`graded`, `reviewed`); empty otherwise. */
+  criteria: OpenCriterionResult[];
+  /** "Wskazówka AI" (`ai`) or "Wskazówka od autora" (`author`); unset when there is none. */
+  feedback?: { text: string; source: "ai" | "author" };
+  /** The author's comment (`revision`, and `reviewed` when they wrote one). */
+  sellerComment: string;
+  /** Why the answer waits for the author (an open string); empty otherwise. */
+  reviewReason: string;
+  /** "Przykładowa odpowiedź", once the answer is marked. */
+  referenceAnswer: string;
 };
 
 /** The verdict on one answer of a lesson check. Nothing is stored. */
@@ -258,6 +307,29 @@ export type TestResult = {
   submission: TestSubmission;
   results: QuestionResult[];
   attemptsLeft?: number;
+  /**
+   * False while an open answer is still being checked: poll
+   * `getTestSubmission` (since 1.49.0). Unset from an older server: settled.
+   */
+  settled?: boolean;
+  /** The server's polling pace; 0 when settled. */
+  retryAfterSeconds?: number;
+};
+
+/** One stored attempt as `getTestSubmission` reads it (since 1.49.0). */
+export type TestSubmissionState = {
+  testId: string;
+  /** Score and pass as they stand now (an author's review changes them). */
+  submission: TestSubmission;
+  /** When the attempt was sent: polling stops about a minute after it. */
+  submittedAt?: Date;
+  /** No open answer is still being checked. */
+  settled: boolean;
+  /** The server's polling pace in seconds; 0 when settled. */
+  retryAfterSeconds: number;
+  /** The learner's own answers (to prefill "Popraw odpowiedź"). */
+  answers: TestAnswers;
+  results: QuestionResult[];
 };
 
 export type TestSubmissionList = {
@@ -350,6 +422,12 @@ export interface CourseDataSource {
     turnstileToken: string,
     idempotencyKey: string,
   ): Promise<TestAttemptToken>;
+  /**
+   * Reads one of the learner's own attempts with the state of its open
+   * answers (since 1.49.0). Optional: without it an open answer shows the
+   * state `submitTest` returned and is not polled.
+   */
+  getTestSubmission?(submissionId: string): Promise<TestSubmissionState>;
   listQuestions(lessonId: string): Promise<LessonQuestion[]>;
   askQuestion(lessonId: string, content: string): Promise<LessonQuestion>;
   rate(

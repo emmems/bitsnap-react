@@ -19,6 +19,12 @@ export type StoredInlineAnswers = {
    * a later load means an attempt was stored since: the answers are spent.
    */
   attemptCount?: number;
+  /**
+   * Drafts of open tasks by question id (since 1.49.0): the text typed so
+   * far, kept until the attempt is stored. Same key and same spent-attempt
+   * rule as `answers`.
+   */
+  open?: Record<string, string>;
 };
 
 type MaybePromise<T> = T | Promise<T>;
@@ -51,6 +57,15 @@ function isStored(value: unknown): value is StoredInlineAnswers {
   }
   const count = (value as { attemptCount?: unknown }).attemptCount;
   if (count != null && typeof count !== "number") return false;
+  const open = (value as { open?: unknown }).open;
+  if (
+    open != null &&
+    (typeof open !== "object" ||
+      Array.isArray(open) ||
+      !Object.values(open).every((text) => typeof text === "string"))
+  ) {
+    return false;
+  }
   return Object.values(answers).every(
     (entry) =>
       entry != null &&
@@ -61,12 +76,22 @@ function isStored(value: unknown): value is StoredInlineAnswers {
   );
 }
 
-/** A store whose calls never throw or reject; a failed read reads as empty. */
-export function safeAnswerStore(store: AnswerStore | undefined): {
+export type SafeAnswerStore = {
   get(key: string): Promise<StoredInlineAnswers | undefined>;
   set(key: string, value: StoredInlineAnswers): Promise<void>;
   clear(key: string): Promise<void>;
-} {
+  /**
+   * Read, change, write: the inline answers and the open drafts share one
+   * key, so neither write may drop the other. Writes to one key run in order.
+   */
+  update(
+    key: string,
+    change: (current: StoredInlineAnswers | undefined) => StoredInlineAnswers,
+  ): Promise<void>;
+};
+
+/** A store whose calls never throw or reject; a failed read reads as empty. */
+export function safeAnswerStore(store: AnswerStore | undefined): SafeAnswerStore {
   const attempt = async <T>(run: () => MaybePromise<T>, fallback: T): Promise<T> => {
     if (store == null) return fallback;
     try {
@@ -75,13 +100,28 @@ export function safeAnswerStore(store: AnswerStore | undefined): {
       return fallback;
     }
   };
+  const get = async (key: string) => {
+    const value = await attempt(() => store!.get(key), undefined);
+    return isStored(value) ? value : undefined;
+  };
+  // One queue per key, so two updates never read the same old value.
+  const queues = new Map<string, Promise<void>>();
   return {
-    get: async (key) => {
-      const value = await attempt(() => store!.get(key), undefined);
-      return isStored(value) ? value : undefined;
-    },
+    get,
     set: (key, value) => attempt(() => store!.set(key, value), undefined),
     clear: (key) => attempt(() => store!.clear(key), undefined),
+    update(key, change) {
+      const run = (queues.get(key) ?? Promise.resolve()).then(async () => {
+        const next = change(await get(key));
+        await attempt(() => store!.set(key, next), undefined);
+      });
+      const tail = run.catch(() => undefined);
+      queues.set(key, tail);
+      void tail.then(() => {
+        if (queues.get(key) === tail) queues.delete(key);
+      });
+      return tail;
+    },
   };
 }
 

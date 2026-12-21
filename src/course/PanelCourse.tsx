@@ -805,8 +805,9 @@ export function PanelCourse({
       answerStore,
       learnerId: accessId ?? "",
       captchaSolver,
+      locale,
     }),
-    [dataSource, texts, preview, courseId, instrument, answerStore, accessId, captchaSolver],
+    [dataSource, texts, preview, courseId, instrument, answerStore, accessId, captchaSolver, locale],
   );
 
   return (

@@ -34,6 +34,7 @@ import {
   LessonCheckRunner,
   checkSummaryText,
   type CheckNext,
+  type CheckSubmitted,
 } from "./LessonCheck";
 import { LessonQuestions, LessonRatingBox } from "./LessonSocial";
 import { InlineQuestion } from "./InlineQuestion";
@@ -41,6 +42,7 @@ import { dedupePlacements } from "./inline";
 import { sanitizeLessonHtml } from "./sanitize";
 import { answerPromptText, courseText } from "./texts";
 import type {
+  OpenAnswerStatus,
   Course,
   CourseItem,
   ItemRef,
@@ -298,15 +300,29 @@ export function LessonPane({
     check != null &&
     check.questionCount > 0 &&
     dataSource.getAnswerFeedback != null;
-  const recordAttempt = (result: TestResult) =>
+  const recordAttempt = (result: TestResult, info?: CheckSubmitted) => {
     setCheck((current) =>
       current && {
         ...current,
         attemptCount: current.attemptCount + 1,
         latestSubmissionId: result.submission.id,
         latestScorePercent: result.submission.scorePercent,
+        ...(info?.openStatus != null ? { openStatus: info.openStatus } : {}),
       },
     );
+    // Soft completion: an attempt with an open task completes the lesson,
+    // sent or skipped. The check never holds the learner back.
+    if (info?.completesLesson && !completedRef.current) {
+      save(lastKnownPosition.current, lesson.video?.durationSeconds ?? 0, true).catch(
+        (error: unknown) => {
+          console.warn("Completing the lesson after its check failed", error);
+          if (mountedRef.current) setSaveError(error);
+        },
+      );
+    }
+  };
+  const recordOpenStatus = (openStatus: OpenAnswerStatus) =>
+    setCheck((current) => current && { ...current, openStatus });
 
   // Questions inside the lesson: the server placed them in `body` or after
   // the video; the rest stay in the end card.
@@ -363,6 +379,16 @@ export function LessonPane({
   const showCard =
     hasCheck && (!inlineOnly || inline.attemptStored || (check?.attemptCount ?? 0) > 0);
   const [checkMode, setCheckMode] = useState<"end" | "all">("all");
+  // The card's "Zobacz wynik" / "Popraw odpowiedź": the latest stored attempt.
+  const [checkResume, setCheckResume] = useState<{ submissionId: string; revise: boolean }>();
+  function openStoredCheck(revise: boolean) {
+    const submissionId = check?.latestSubmissionId;
+    if (submissionId == null) return;
+    setCheckResume({ submissionId, revise });
+    setCheckMode("all");
+    setCheckOpen(true);
+    articleRef.current?.scrollIntoView({ block: "start" });
+  }
   const [scrollTarget, setScrollTarget] = useState<{ id: string; n: number }>();
   const inlinePending =
     layout != null && inline.unanswered.length > 0 && !completed && !preview;
@@ -406,6 +432,7 @@ export function LessonPane({
   }, [focusRequest]);
 
   function openCheck() {
+    setCheckResume(undefined);
     setCheckMode(endContinues ? "end" : "all");
     setCheckOpen(true);
     articleRef.current?.scrollIntoView({ block: "start" });
@@ -568,15 +595,17 @@ export function LessonPane({
               : undefined
           }
           attempt={layout && checkMode === "end" ? inline.attempt : undefined}
+          resume={checkResume}
+          onOpenStatus={recordOpenStatus}
           onQuestionCount={
             layout
               ? undefined
               : (questionCount) =>
                   setCheck((current) => current && { ...current, questionCount })
           }
-          onSubmitted={(result) => {
+          onSubmitted={(result, info) => {
             if (layout) inline.markStored();
-            recordAttempt(result);
+            recordAttempt(result, info);
           }}
         />
       </article>
@@ -789,6 +818,9 @@ export function LessonPane({
               <LessonCheckCard
                 check={endCheck}
                 onStart={openCheck}
+                onOpenTask={
+                  dataSource.getTestSubmission != null ? openStoredCheck : undefined
+                }
                 startRef={checkStartRef}
                 retake={layout ? !endContinues : undefined}
                 score={

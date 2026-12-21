@@ -1,5 +1,5 @@
 import { ArrowRight, RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { scoreBucket } from "@/src/analytics/instrument";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
@@ -13,7 +13,18 @@ import {
   isAnswered,
   isKnownQuestion,
 } from "./logic";
-import { answerSet } from "./inline";
+import { answerSet, checkVersion } from "./inline";
+import { answerStoreKey, safeAnswerStore } from "./answer-store";
+import { readOpenDraft, saveOpenDraft } from "./open-drafts";
+import {
+  isOpenQuestion,
+  openAttemptCompletesLesson,
+  openStatusOfAttempt,
+} from "./open-answer";
+import { OpenEditor } from "./OpenEditor";
+import { OpenTaskResult } from "./OpenTask";
+import { useOpenTaskTexts } from "./useOpenTaskTexts";
+import { useOpenTask } from "./useOpenTask";
 import { QuestionEditor, VerdictIcon } from "./QuestionEditors";
 import { courseText } from "./texts";
 import type {
@@ -59,6 +70,8 @@ export function LessonCheckRunner({
   questionIds,
   inline,
   attempt: inlineAttempt,
+  resume,
+  onOpenStatus,
 }: LessonCheckRunnerProps) {
   const { dataSource, texts } = useCourseView();
   const test = useAsyncResource<Test>(
@@ -105,6 +118,8 @@ export function LessonCheckRunner({
           next={next}
           onClose={onClose}
           onSubmitted={onSubmitted}
+          onOpenStatus={onOpenStatus}
+          resume={firstAttempt ? resume : undefined}
           onRetake={() => setAttempt((value) => value + 1)}
         />
       )}
@@ -128,7 +143,60 @@ function CloseRow({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** The close button, the progress bar and "3 z 4". */
+function ProgressRow({
+  onClose,
+  done,
+  total,
+  label,
+}: {
+  onClose: () => void;
+  done: number;
+  total: number;
+  label: string;
+}) {
+  const { texts } = useCourseView();
+  return (
+    <div className="flex items-center gap-3">
+      <CloseRow onClose={onClose} />
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={done}
+        aria-valuetext={fillTemplate(courseText(texts, "checkProgress"), { current: done, total })}
+        aria-label={courseText(texts, "checkTitle")}
+        data-lesson-check-progressbar
+        className="h-1.5 flex-1 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800"
+      >
+        <div
+          className={cn(
+            "h-full rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none",
+            ACCENT_LINE_BG,
+          )}
+          style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }}
+        />
+      </div>
+      <span
+        data-lesson-check-progress
+        aria-hidden
+        className={cn("min-w-[3.5rem] text-right text-sm font-medium tabular-nums", MUTED)}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
 type Verdict = AnswerFeedback & { questionId: string };
+
+/** The session's question in a check without an open task (it is never used then). */
+const NO_OPEN_TASK: TestQuestion = {
+  id: "",
+  prompt: "",
+  points: 0,
+  config: { type: "open", criteria: [], maxChars: 0 },
+};
 
 function CheckAttempt({
   test,
@@ -139,6 +207,8 @@ function CheckAttempt({
   next,
   onClose,
   onSubmitted,
+  onOpenStatus,
+  resume,
   onRetake,
 }: {
   test: Test;
@@ -149,10 +219,13 @@ function CheckAttempt({
   inline?: LessonCheckRunnerProps["inline"];
   next?: CheckNext;
   onClose: () => void;
-  onSubmitted: (result: TestResult) => void;
+  onSubmitted: LessonCheckRunnerProps["onSubmitted"];
+  onOpenStatus?: LessonCheckRunnerProps["onOpenStatus"];
+  resume?: LessonCheckRunnerProps["resume"];
   onRetake: () => void;
 }) {
-  const { dataSource, texts } = useCourseView();
+  const { dataSource, texts, answerStore, learnerId = "" } = useCourseView();
+  const t = useOpenTaskTexts();
   const track = useCourseTrack();
   const own = useTestAttempt(test.id, attemptGate(test, check));
   const attempt = shared ?? own;
@@ -168,18 +241,27 @@ function CheckAttempt({
       .filter((q) => questionIds == null || questionIds.includes(q.id)),
   ).current;
   // The summary covers the whole attempt: the inline questions too.
+  // The open task has a result screen of its own, not a row.
   const summaryQuestions = useRef(
-    inline == null
+    (inline == null
       ? questions
       : test.questions.filter(
           (q) =>
             questions.includes(q) || inline.questions.some((i) => i.id === q.id),
-        ),
+        )
+    ).filter((q) => !isOpenQuestion(q)),
   ).current;
+  // The last item of the check, when it is an open task (the server puts it last).
+  const openQuestion = questions.find(isOpenQuestion);
+  const openIndex = openQuestion ? questions.indexOf(openQuestion) : -1;
   const isRight = (q: TestQuestion) =>
-    verdicts[q.id]?.correct ?? inline?.answers[q.id]?.feedback.correct ?? false;
+    verdicts[q.id]?.correct ??
+    inline?.answers[q.id]?.feedback.correct ??
+    (stored?.results ?? openState.results)?.find((r) => r.questionId === q.id)?.correct ??
+    false;
   const startedAt = useRef(Date.now());
-  const [index, setIndex] = useState(0);
+  // A stored attempt opened from the card starts on its result.
+  const [index, setIndex] = useState(resume && openIndex >= 0 ? openIndex : 0);
   const [answers, setAnswers] = useState<TestAnswers>({});
   const [verdicts, setVerdicts] = useState<Record<string, Verdict>>({});
   const [grading, setGrading] = useState(false);
@@ -194,8 +276,67 @@ function CheckAttempt({
   // elements: each one is observed when it mounts.
   const [footerRef, footerHeight] = useObservedHeight();
 
+  const store = useMemo(() => safeAnswerStore(answerStore), [answerStore]);
+  const draftKey = answerStoreKey({ learnerId, testId: test.id, version: checkVersion(test) });
+  const attemptCount = useRef(check.attemptCount);
+  attemptCount.current = check.attemptCount;
+  const [openState, openTask] = useOpenTask({
+    question: openQuestion ?? NO_OPEN_TASK,
+    submit: (complete) => {
+      const durationMs = Date.now() - startedAt.current;
+      return attempt.run((attemptToken) =>
+        attemptToken == null
+          ? dataSource.submitTest(test.id, complete, durationMs)
+          : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
+      );
+    },
+    read: dataSource.getTestSubmission
+      ? (id) => dataSource.getTestSubmission!(id)
+      : undefined,
+    onDraft: (text) => {
+      if (openQuestion) void saveOpenDraft(store, draftKey, openQuestion.id, text, attemptCount.current);
+    },
+    onStored: (result, sentAnswers) => {
+      setStored(result);
+      if (openQuestion) void saveOpenDraft(store, draftKey, openQuestion.id, "", attemptCount.current + 1);
+      track("test_submitted", {
+        lesson_id: test.id,
+        score_bucket: scoreBucket(result.submission.scorePercent),
+        kind: "check",
+      } as Parameters<typeof track<"test_submitted">>[1]);
+      onSubmitted(result, {
+        openStatus: openStatusOfAttempt(test.questions, result, sentAnswers),
+        completesLesson: openAttemptCompletesLesson(test.questions),
+      });
+    },
+    onStatus: (status) => onOpenStatus?.(status),
+  });
+  // A draft typed before a reload comes back (not over a stored attempt).
+  useEffect(() => {
+    if (openQuestion == null || resume) return;
+    let active = true;
+    void readOpenDraft(store, draftKey, openQuestion.id, attemptCount.current).then((draft) => {
+      if (active && draft !== "" && openTask.getState().text === "") openTask.setText(draft);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // "Zobacz wynik" / "Popraw odpowiedź" from the card: read the stored attempt.
+  useEffect(() => {
+    if (resume == null || openQuestion == null) return;
+    void openTask.open(resume.submissionId).then(() => {
+      if (resume.revise) openTask.revise();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const total = questions.length;
-  const finished = index >= total;
+  // With an open task the check ends on it: its field while it is edited,
+  // its result once it is sent (or skipped).
+  const openEditing = openQuestion != null && index >= openIndex && openState.screen === "edit";
+  const finished = openQuestion != null ? index >= openIndex && !openEditing : index >= total;
   const question = questions[index] as TestQuestion | undefined;
   const verdict = question ? verdicts[question.id] : undefined;
 
@@ -265,7 +406,15 @@ function CheckAttempt({
   function advance() {
     const following = index + 1;
     setIndex(following);
-    if (following >= total) void save();
+    // An open task stores the attempt itself (send or skip).
+    if (following >= total && openQuestion == null) void save();
+  }
+
+  /** Every answer of the attempt but the open task's: inline, then this screen's. */
+  function closedSet(): TestAnswers {
+    const own: TestAnswers = {};
+    for (const q of questions) if (!isOpenQuestion(q)) own[q.id] = answerOf(q);
+    return answerSet(test.questions, inline?.answers ?? {}, own);
   }
 
   if (total === 0) {
@@ -274,6 +423,83 @@ function CheckAttempt({
         <CloseRow onClose={onClose} />
         <p className={cn("text-sm", MUTED)}>{texts.testNoQuestions}</p>
       </>
+    );
+  }
+
+  if (finished && openQuestion != null) {
+    const correct = summaryQuestions.filter(isRight).length;
+    const saved = stored != null || openState.submission != null;
+    const busy = openState.screen === "sending" || openState.screen === "loading";
+    return (
+      <div data-lesson-check-summary data-open-check className="flex flex-col gap-6">
+        <CloseRow onClose={onClose} />
+        <OpenTaskResult
+          state={openState}
+          question={openQuestion}
+          autoFocus
+          lessonDone={saved}
+          onRevise={() => openTask.revise()}
+          onLeave={onClose}
+          onRetry={() => void openTask.retry()}
+        />
+        {summaryQuestions.length > 0 && !busy && openState.screen !== "load_error" && (
+          <section className="flex flex-col gap-2" aria-labelledby={`${test.id}-closed`}>
+            <h3
+              id={`${test.id}-closed`}
+              className="text-sm font-semibold tabular-nums text-neutral-700 dark:text-neutral-300"
+            >
+              {fillTemplate(courseText(texts, "checkScore"), {
+                correct,
+                total: summaryQuestions.length,
+              })}
+            </h3>
+            <ul className={cn("flex flex-col border-y", HAIRLINE)}>
+              {summaryQuestions.map((q) => (
+                <li
+                  key={q.id}
+                  data-question-id={q.id}
+                  className={cn("flex items-start gap-3 border-t py-3 first:border-t-0", HAIRLINE)}
+                >
+                  <VerdictIcon correct={isRight(q)} className="mt-0.5 size-5" />
+                  <span className="min-w-0 flex-1 text-sm break-words">{q.prompt}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          {next ? (
+            <Button
+              data-lesson-check-next
+              className={cn(ACCENT_BUTTON, "min-h-12 h-auto whitespace-normal")}
+              disabled={!saved}
+              onClick={next.onNext}
+            >
+              {next.label}
+              <ArrowRight aria-hidden />
+            </Button>
+          ) : (
+            <Button
+              data-lesson-check-done
+              className={cn(ACCENT_BUTTON, "min-h-12")}
+              disabled={!saved}
+              onClick={onClose}
+            >
+              {courseText(texts, "backToLesson")}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            data-lesson-check-retake
+            className="min-h-12"
+            disabled={busy}
+            onClick={onRetake}
+          >
+            <RotateCcw aria-hidden />
+            {courseText(texts, "checkRetake")}
+          </Button>
+        </div>
+      </div>
     );
   }
 
@@ -382,6 +608,104 @@ function CheckAttempt({
             <RotateCcw aria-hidden />
             {courseText(texts, "checkRetake")}
           </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (openEditing && openQuestion != null) {
+    const text = openState.text;
+    const sendable = text.trim() !== "";
+    const progressText = fillTemplate(courseText(texts, "checkProgress"), {
+      current: openIndex + 1,
+      total,
+    });
+    return (
+      <div
+        data-open-step
+        className="flex flex-col gap-6 pb-[calc(var(--check-footer,9rem)+1.5rem)] lg:pb-0"
+        style={
+          footerHeight != null
+            ? ({ "--check-footer": `${footerHeight}px` } as CSSProperties)
+            : undefined
+        }
+      >
+        <ProgressRow
+          onClose={onClose}
+          done={openIndex}
+          total={total}
+          label={progressText}
+        />
+        <div className="flex flex-col gap-5" data-question-id={openQuestion.id}>
+          <h2
+            ref={headingRef}
+            id={`${openQuestion.id}-prompt`}
+            tabIndex={-1}
+            className="text-xl leading-snug font-semibold tracking-tight break-words outline-none sm:text-2xl"
+          >
+            <span className="sr-only">{progressText}. </span>
+            {openQuestion.prompt}
+          </h2>
+          {openState.revising && (
+            <p
+              data-open-revising
+              className="rounded-xl bg-neutral-100 px-4 py-3 text-sm leading-relaxed text-neutral-800 dark:bg-neutral-800/70 dark:text-neutral-200"
+            >
+              {t.openReviseNote}
+              {openState.result?.sellerComment.trim() ? (
+                <span className="mt-2 block">
+                  <span className="font-semibold">{t.openRevisionComment}:</span>{" "}
+                  {openState.result.sellerComment}
+                </span>
+              ) : null}
+            </p>
+          )}
+          <OpenEditor
+            question={openQuestion}
+            answer={{ type: "open", text }}
+            large
+            disabled={false}
+            labelledBy={`${openQuestion.id}-prompt`}
+            onChange={(value) => {
+              if (value.type === "open") openTask.setText(value.text);
+            }}
+          />
+        </div>
+        <div
+          ref={footerRef}
+          data-lesson-check-open-bar
+          className={cn(
+            BOTTOM_BAR,
+            "border-t bg-white px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:bg-neutral-900",
+            "lg:mt-2 lg:px-0 lg:py-3",
+            HAIRLINE,
+          )}
+        >
+          <div className="mx-auto flex max-w-2xl flex-col gap-1.5 lg:mx-0 lg:flex-row lg:items-center lg:gap-3">
+            {openState.error != null && (
+              <p role="alert" className="text-sm text-red-700 lg:order-last dark:text-red-400">
+                {errorMessage(openState.error, texts)}
+              </p>
+            )}
+            <Button
+              data-open-send
+              className={cn(ACCENT_BUTTON, "min-h-12 w-full text-base lg:w-auto lg:px-6")}
+              disabled={!sendable}
+              onClick={() => void openTask.send(closedSet())}
+            >
+              {t.openSend}
+            </Button>
+            {!openState.revising && (
+              <Button
+                data-open-skip
+                variant="ghost"
+                className="min-h-11 w-full text-neutral-700 lg:w-auto dark:text-neutral-300"
+                onClick={() => void openTask.skip(closedSet())}
+              >
+                {t.openSkip}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     );

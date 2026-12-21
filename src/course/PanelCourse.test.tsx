@@ -1121,7 +1121,7 @@ describe("questions inside the lesson", () => {
       ...(options.endItem === false ? [] : [mcq("q2", "Which area sums the amounts?", ["Values", "Rows"])]),
       mcq("q3", "Where do you drag the grouped date?", ["Rows", "Columns"]),
       // A kind added after this player, placed in the text: no card, no answer.
-      { id: "q4", prompt: "Explain", points: 1, config: { type: "open" } },
+      { id: "q4", prompt: "Explain", points: 1, config: { type: "voice_note" } },
     ];
     const lesson: Lesson = {
       id: "l2",

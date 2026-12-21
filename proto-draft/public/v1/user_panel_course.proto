@@ -40,6 +40,10 @@ service UserPanelCourseService {
   // attempt token, which GetAnswerFeedback and SubmitTest then carry. Needed when
   // PanelTest.attempt_token_required (or PanelLessonCheck.attempt_token_required) is true.
   rpc StartTestAttempt(UserPanelStartTestAttemptRequest) returns (UserPanelStartTestAttemptResponse);
+  // One of the learner's own attempts with the state of its open answers (phase P4a). A read: the player
+  // polls it while an open answer is pending, at the pace of retry_after_seconds, and stops on settled.
+  // Needs the panel token only (no attempt token); the rate limit is per token.
+  rpc GetTestSubmission(UserPanelGetTestSubmissionRequest) returns (UserPanelGetTestSubmissionResponse);
   rpc ListLessonQuestions(UserPanelListLessonQuestionsRequest) returns (UserPanelListLessonQuestionsResponse);
   rpc AskLessonQuestion(UserPanelAskLessonQuestionRequest) returns (UserPanelAskLessonQuestionResponse);
   rpc RateLesson(UserPanelRateLessonRequest) returns (UserPanelRateLessonResponse);
@@ -207,6 +211,11 @@ message PanelLessonCheck {
   // false and attempt_token_required is true (soft), a player whose StartTestAttempt fails goes on
   // without a token.
   bool captcha_enforced = 11;
+  // The state of the open task in the latest attempt (after the server's effectiveStatus), so the card
+  // can say "Czeka na sprawdzenie" or "Prowadzący prosi o poprawkę" without another call. NONE when
+  // the check has no open task or the latest attempt sent no open answer. A client treats a value it
+  // does not know (and UNSPECIFIED) as PENDING.
+  PanelOpenAnswerStatus open_status = 12;
 }
 
 // One piece of the lesson text. `html` is sanitized by the server (like content_html, no client
@@ -340,6 +349,9 @@ message PanelTestQuestion {
     PanelTodolistConfig todolist = 11;
     PanelFillGapConfig fill_gap = 12;
     PanelSortOrderConfig sort_order = 13;
+    // Open task (lesson checks only): a text answer graded against criteria. A client that does not
+    // know it skips the question and sends no answer for it.
+    PanelOpenAnswerConfig open_answer = 14;
   }
 }
 
@@ -400,6 +412,42 @@ message PanelSortOrderAnswer {
   repeated string ordered_ids = 1;
 }
 
+// State of an open answer, as the learner may see it (after the server's effectiveStatus). A value a
+// client does not know is PENDING for it.
+enum PanelOpenAnswerStatus {
+  PANEL_OPEN_ANSWER_STATUS_UNSPECIFIED = 0;
+  // No open answer was sent for this attempt (the task was skipped): no grade, 0 points.
+  PANEL_OPEN_ANSWER_STATUS_NONE = 1;
+  // Being checked ("Sprawdzamy odpowiedź...").
+  PANEL_OPEN_ANSWER_STATUS_PENDING = 2;
+  // Marked by the AI and not yet changed by the author.
+  PANEL_OPEN_ANSWER_STATUS_GRADED = 3;
+  // Waits for the author ("Czeka na sprawdzenie").
+  PANEL_OPEN_ANSWER_STATUS_NEEDS_REVIEW = 4;
+  // Not gradable ("Nie możemy ocenić tej odpowiedzi"); no marks, no reason.
+  PANEL_OPEN_ANSWER_STATUS_REJECTED = 5;
+  // The author asks for a correction (see seller_comment).
+  PANEL_OPEN_ANSWER_STATUS_REVISION = 6;
+  // Checked by the author.
+  PANEL_OPEN_ANSWER_STATUS_REVIEWED = 7;
+}
+
+message PanelOpenCriterion {
+  // What the author looks for ("Na co zwrócimy uwagę"). The seller's hint is never sent before marking.
+  string text = 1;
+}
+
+message PanelOpenAnswerConfig {
+  repeated PanelOpenCriterion criteria = 1;
+  // At most 600.
+  int32 max_chars = 2;
+}
+
+// The learner's text, at most max_chars characters. No files, no links.
+message PanelOpenAnswer {
+  string text = 1;
+}
+
 // An answer to one question. The variant has to match the question's config.
 message PanelAnswer {
   string question_id = 1;
@@ -408,6 +456,7 @@ message PanelAnswer {
     PanelTodolistAnswer todolist = 11;
     PanelFillGapAnswer fill_gap = 12;
     PanelSortOrderAnswer sort_order = 13;
+    PanelOpenAnswer open = 14;
   }
 }
 
@@ -428,6 +477,35 @@ message PanelQuestionResult {
   optional PanelAnswer correct_answer = 4;
   // Why the answer is right. Set whenever the correct answer is revealed, empty otherwise.
   string explanation = 5;
+  // Set for an open task only. For it `correct` is false and `points` the points earned so far (0
+  // until it is marked or accepted).
+  optional PanelOpenAnswerResult open = 6;
+}
+
+message PanelOpenCriterionResult {
+  string text = 1;
+  bool covered = 2;
+  // The author's hint; set only for a missed criterion.
+  string hint = 3;
+}
+
+message PanelOpenFeedback {
+  string text = 1;
+  // "ai" (shown as "Wskazówka AI") or "author" ("Wskazówka od autora").
+  string source = 2;
+}
+
+message PanelOpenAnswerResult {
+  PanelOpenAnswerStatus status = 1;
+  // One entry per criterion, in order, once marks exist (GRADED, REVIEWED); empty otherwise.
+  repeated PanelOpenCriterionResult criteria = 2;
+  optional PanelOpenFeedback feedback = 3;
+  // The author's comment (REVISION, and REVIEWED when they wrote one).
+  string seller_comment = 4;
+  // Why the answer waits for the author (open string, e.g. "ai_off", "addon_off"); empty otherwise.
+  string review_reason = 5;
+  // "Przykładowa odpowiedź", set once the answer is marked.
+  string reference_answer = 6;
 }
 
 message UserPanelSubmitTestRequest {
@@ -448,6 +526,41 @@ message UserPanelSubmitTestResponse {
     repeated PanelQuestionResult results = 2;
     // Unset when the number of attempts is unlimited.
     optional int32 attempts_left = 3;
+    // False while an open answer is still PENDING: poll GetTestSubmission.
+    bool settled = 4;
+    // The server's polling pace; 0 when settled.
+    int32 retry_after_seconds = 5;
+  }
+
+  oneof result {
+    Result success = 1;
+    PanelCourseFailure failure = 2;
+  }
+}
+
+message UserPanelGetTestSubmissionRequest {
+  string access_token = 1;
+  string access_id = 2;
+  // PanelTestSubmission.id or PanelLessonCheck.latest_submission_id. Only the caller's own.
+  string submission_id = 3;
+}
+
+message UserPanelGetTestSubmissionResponse {
+  message Result {
+    string test_id = 1;
+    // score_percent and passed as they stand now (an author's review changes them).
+    PanelTestSubmission submission = 2;
+    // When the attempt was sent: a client stops polling about a minute after it, whatever the state.
+    google.protobuf.Timestamp submitted_at = 3;
+    // True once no open answer is PENDING (after the server's effectiveStatus, so a stale pending reads
+    // NEEDS_REVIEW).
+    bool settled = 4;
+    // The server's polling pace in seconds; 0 when settled.
+    int32 retry_after_seconds = 5;
+    // The learner's own answers, to prefill "Popraw odpowiedź".
+    repeated PanelAnswer answers = 6;
+    // One per question; open tasks carry `open`. Never the votes, the guard result or a reject reason.
+    repeated PanelQuestionResult results = 7;
   }
 
   oneof result {

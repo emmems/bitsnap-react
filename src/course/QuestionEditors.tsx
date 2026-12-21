@@ -3,7 +3,7 @@
  * lesson check: one renderer, so both look and behave the same.
  */
 import { ArrowDown, ArrowUp, Check, X } from "lucide-react";
-import { useId } from "react";
+import { lazy, Suspense, useId } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -31,7 +31,7 @@ const CHOICE_WRONG =
 const CHOICE_INPUT =
   "mt-0.5 size-4 shrink-0 accent-[var(--course-accent,var(--primary))] dark:accent-[var(--course-accent-dark,var(--course-accent,var(--primary)))]";
 
-type AnswerEditorProps<A extends QuestionAnswer> = {
+export type AnswerEditorProps<A extends QuestionAnswer> = {
   question: TestQuestion;
   answer: A;
   disabled: boolean;
@@ -308,6 +308,9 @@ function SortEditor({
   );
 }
 
+// The open task's field: its own chunk, loaded when a test or check has one.
+const LazyOpenEditor = lazy(() => import("./OpenEditor"));
+
 export function QuestionEditor({
   question,
   answer,
@@ -338,6 +341,12 @@ export function QuestionEditor({
       return <FillGapEditor {...common} answer={answer} />;
     case "sort_order":
       return <SortEditor {...common} answer={answer} />;
+    case "open":
+      return (
+        <Suspense fallback={null}>
+          <LazyOpenEditor {...common} answer={answer} />
+        </Suspense>
+      );
   }
 }
 

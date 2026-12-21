@@ -1,5 +1,6 @@
 import { getLocale } from "../components/checkout/locale";
 import { resolveTexts, type LocaleTables } from "../lib/texts";
+import type { OpenTaskTexts } from "./open-texts";
 
 /**
  * Every string of the course view. Pass a partial object through the `texts`
@@ -115,6 +116,14 @@ export type CourseTexts = {
   /** A full set of inline answers came back after a reload, but no attempt holds it. */
   checkNotSaved?: string;
   checkSaveResult?: string;
+  // Open task, the lesson card (since 1.49.0); the other screens: `OpenTaskTexts`
+  openRevision?: string;
+  openRevise?: string;
+  openCardPending?: string;
+  openCardWaiting?: string;
+  openCardGraded?: string;
+  openCardRejected?: string;
+  openCardView?: string;
   /** An inline card left unanswered after the attempt was stored. */
   inlineLocked?: string;
   // Questions inside the lesson (since 1.48.0)
@@ -197,9 +206,12 @@ export type CourseTexts = {
   rateSaved: string;
   /** Placeholders `{average}` and `{count}`. */
   rateAverage: string;
-};
+} & Partial<OpenTaskTexts>;
 
-export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
+/** The keys of the tables below (the open task's screens have their own: `OPEN_TASK_TEXT_TABLES`). */
+type CourseTableKey = Exclude<keyof CourseTexts, keyof OpenTaskTexts>;
+
+export const COURSE_TEXT_TABLES: LocaleTables<CourseTableKey> = {
   pl: {
     back: "Wróć",
     loading: "Ładowanie kursu...",
@@ -288,6 +300,13 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     checkSaving: "Zapisywanie wyniku...",
     checkNotSaved: "Wynik nie został zapisany",
     checkSaveResult: "Zapisz wynik",
+    openRevision: "Prowadzący prosi o poprawkę",
+    openRevise: "Popraw odpowiedź",
+    openCardPending: "Sprawdzamy Twoją odpowiedź na zadanie",
+    openCardWaiting: "Odpowiedź na zadanie czeka na sprawdzenie",
+    openCardGraded: "Zadanie ocenione",
+    openCardRejected: "Odpowiedź na zadanie do poprawienia",
+    openCardView: "Zobacz wynik",
     inlineLocked: "Wynik sprawdzianu jest już zapisany.",
     inlineLabel: "Sprawdź się",
     inlineAria: "Sprawdź się, pytanie {current} z {total} w tej lekcji",
@@ -442,6 +461,13 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     checkSaving: "Saving the result...",
     checkNotSaved: "Your result was not saved",
     checkSaveResult: "Save the result",
+    openRevision: "The instructor asks for a correction",
+    openRevise: "Edit your answer",
+    openCardPending: "Checking your answer to the task",
+    openCardWaiting: "Your answer to the task is waiting to be checked",
+    openCardGraded: "Task assessed",
+    openCardRejected: "Your answer to the task needs a new version",
+    openCardView: "See the result",
     inlineLocked: "The result of the check is already saved.",
     inlineLabel: "Check yourself",
     inlineAria: "Check yourself, question {current} of {total} in this lesson",
@@ -516,7 +542,8 @@ export function getCourseTexts(
   overrides?: Partial<CourseTexts>,
   locale: string = getLocale(),
 ): CourseTexts {
-  return resolveTexts(COURSE_TEXT_TABLES, locale, overrides);
+  // The open task's keys come from its own table (`getOpenTaskTexts`); an override of one is kept.
+  return resolveTexts(COURSE_TEXT_TABLES, locale, overrides as Partial<Record<CourseTableKey, string>>) as CourseTexts;
 }
 
 /**

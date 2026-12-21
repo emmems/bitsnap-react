@@ -206,14 +206,21 @@ export function emptyAnswer(config: TestQuestionConfig): QuestionAnswer {
         type: "sort_order",
         orderedIds: config.items.map((item) => item.id),
       };
+    case "open":
+      return { type: "open", text: "" };
   }
 }
 
-/** The kinds a lesson check shows. A to-do list has no right answer to grade. */
+/**
+ * The kinds a lesson check shows. A to-do list has no right answer to grade.
+ * An open task (since 1.49.0) is marked after the attempt is stored, not
+ * one by one.
+ */
 const KNOWN_KINDS: ReadonlySet<string> = new Set([
   "mcq",
   "fill_gap",
   "sort_order",
+  "open",
 ]);
 
 /**
@@ -244,6 +251,8 @@ export function isAnswered(
     case "sort_order":
       // The view stores a sort answer once the customer moved an item.
       return answer.orderedIds.length > 0;
+    case "open":
+      return answer.text.trim() !== "";
   }
 }
 
@@ -323,6 +332,9 @@ export function describeAnswer(
   }
   if (config.type === "sort_order" && answer.type === "sort_order") {
     return answer.orderedIds.map((id) => label(config.items, id)).join(" → ");
+  }
+  if (config.type === "open" && answer.type === "open") {
+    return answer.text.trim();
   }
   if (config.type === "fill_gap" && answer.type === "fill_gap") {
     return splitGapTemplate(config.template, config.blanks)

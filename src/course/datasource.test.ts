@@ -360,6 +360,8 @@ describe("course data source", () => {
       captchaEnforced: false,
       captchaContext: undefined,
       version: undefined,
+      // An older server: no open task known.
+      openStatus: undefined,
     });
     const fresh = (await ds.getLesson("fresh")).check;
     assert.equal(fresh?.latestSubmissionId, undefined);

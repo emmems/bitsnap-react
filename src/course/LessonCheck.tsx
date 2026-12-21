@@ -1,12 +1,13 @@
-import { ArrowRight, ListChecks, RotateCcw } from "lucide-react";
+import { ArrowRight, ListChecks, PenLine, RotateCcw } from "lucide-react";
 import { lazy, Suspense, type Ref } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { useCourseView } from "./context";
 import { fillTemplate } from "./logic";
-import { checkMinutes, courseText, questionCountText } from "./texts";
+import { openCardAction } from "./open-rules";
+import { checkMinutes, courseText, questionCountText, type CourseTexts } from "./texts";
 import type { InlineAnswers } from "./inline";
-import type { LessonCheck, Test, TestQuestion, TestResult } from "./types";
+import type { LessonCheck, OpenAnswerStatus, Test, TestQuestion, TestResult } from "./types";
 import type { AttemptRunner } from "./useTestAttempt";
 import {
   ACCENT_BUTTON,
@@ -28,16 +29,43 @@ export function checkSummaryText(
   )}`;
 }
 
+/** The card's line about the open task of the latest attempt. */
+function openCardText(texts: CourseTexts, status: OpenAnswerStatus | undefined): string {
+  switch (status) {
+    case undefined:
+    case "none":
+      return "";
+    case "needs_review":
+      return courseText(texts, "openCardWaiting");
+    case "graded":
+    case "reviewed":
+      return courseText(texts, "openCardGraded");
+    case "revision":
+      return courseText(texts, "openRevision");
+    case "rejected":
+      return courseText(texts, "openCardRejected");
+    case "pending":
+    default:
+      return courseText(texts, "openCardPending");
+  }
+}
+
 /** The check of a lesson under its content: what it is and the latest attempt. */
 export function LessonCheckCard({
   check,
   onStart,
+  onOpenTask,
   startRef,
   retake,
   score,
 }: {
   check: LessonCheck;
   onStart: () => void;
+  /**
+   * Opens the latest attempt on its open task (since 1.49.0): `true` for
+   * "Popraw odpowiedź", `false` for "Zobacz wynik". None: not offered.
+   */
+  onOpenTask?: (revise: boolean) => void;
   /** The start button; focus comes back to it when the check closes. */
   startRef?: Ref<HTMLButtonElement>;
   /** "Powtórz sprawdzian" instead of "Zacznij"; by default after an attempt. */
@@ -48,6 +76,11 @@ export function LessonCheckCard({
   const { texts } = useCourseView();
   const attempted = retake ?? check.attemptCount > 0;
   const headingId = `lesson-check-${check.testId}`;
+  const openLine = openCardText(texts, check.openStatus);
+  const openAction =
+    onOpenTask != null && check.latestSubmissionId != null
+      ? openCardAction(check.openStatus)
+      : undefined;
   return (
     <section
       data-lesson-check-card
@@ -91,7 +124,32 @@ export function LessonCheckCard({
             checkSummaryText(texts, check)
           )}
         </p>
+        {openLine !== "" && (
+          <p
+            data-lesson-check-open={check.openStatus}
+            className="text-sm font-medium text-neutral-800 dark:text-neutral-200"
+          >
+            {openLine}
+          </p>
+        )}
       </div>
+      {openAction != null && (
+        <Button
+          data-lesson-check-open-action={openAction}
+          variant={openAction === "revise" ? "default" : "outline"}
+          className={cn("min-h-11 w-full sm:w-auto", openAction === "revise" && ACCENT_BUTTON)}
+          onClick={() => onOpenTask!(openAction === "revise")}
+        >
+          {openAction === "revise" ? (
+            <>
+              <PenLine aria-hidden />
+              {courseText(texts, "openRevise")}
+            </>
+          ) : (
+            courseText(texts, "openCardView")
+          )}
+        </Button>
+      )}
       <Button
         ref={startRef}
         data-lesson-check-start
@@ -118,6 +176,14 @@ export function LessonCheckCard({
   );
 }
 
+/** What a stored attempt means for the lesson (since 1.49.0). */
+export type CheckSubmitted = {
+  /** The open task of this attempt; unset when the check has none. */
+  openStatus?: OpenAnswerStatus;
+  /** Soft completion: an attempt with an open task completes the lesson. */
+  completesLesson: boolean;
+};
+
 export type CheckNext = {
   label: string;
   onNext: () => void;
@@ -129,7 +195,14 @@ export type LessonCheckRunnerProps = {
   next?: CheckNext;
   onClose: () => void;
   /** After the attempt is stored (one `submitTest` per attempt). */
-  onSubmitted: (result: TestResult) => void;
+  onSubmitted: (result: TestResult, info?: CheckSubmitted) => void;
+  /** A new state of the open task while its grade is polled (since 1.49.0). */
+  onOpenStatus?: (status: OpenAnswerStatus) => void;
+  /**
+   * Opens a stored attempt instead of a new one (since 1.49.0): the card's
+   * "Zobacz wynik" (`revise: false`) or "Popraw odpowiedź" (`revise: true`).
+   */
+  resume?: { submissionId: string; revise: boolean };
   /**
    * The number of questions this player shows, once the check has loaded.
    * The card and the bar offer take it, so every count on screen is the same.

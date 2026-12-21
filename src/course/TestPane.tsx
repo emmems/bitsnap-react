@@ -1,5 +1,5 @@
 import { ArrowRight, Check, X } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { scoreBucket } from "@/src/analytics/instrument";
@@ -32,6 +32,9 @@ import {
 import { useAsyncResource } from "./useAsyncResource";
 import { attemptGate } from "./attempt";
 import { useTestAttempt } from "./useTestAttempt";
+
+// The result screens of an open task: only a test with one, once it is sent.
+const OpenTaskTestResult = lazy(() => import("./OpenTaskTestResult"));
 
 function Chip({ children, title }: { children: ReactNode; title?: string }) {
   return (
@@ -86,6 +89,7 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
   const { dataSource, texts } = useCourseView();
   const [answers, setAnswers] = useState<TestAnswers>({});
   const [result, setResult] = useState<TestResult>();
+  const [sent, setSent] = useState<TestAnswers>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>();
   const startedAt = useRef(Date.now());
@@ -108,7 +112,13 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
       // The shuffled order of a sort question that was not touched is an answer too.
       const complete: TestAnswers = {};
       for (const question of questions) {
-        complete[question.id] = answerOf(question);
+        const answer = answerOf(question);
+        // An open task without text is not sent: it scores 0 and is not marked.
+        if (answer.type === "open") {
+          if (answer.text.trim() !== "") complete[question.id] = { type: "open", text: answer.text.trim() };
+          continue;
+        }
+        complete[question.id] = answer;
       }
       // Stays enabled in `preview` so creators can try the quiz; preview callers pass a non-writing `submitTest`.
       const durationMs = Date.now() - startedAt.current;
@@ -117,6 +127,7 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
           ? dataSource.submitTest(test.id, complete, durationMs)
           : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
       );
+      setSent(complete);
       setResult(submitted);
       onSubmitted(submitted);
     } catch (e) {
@@ -214,7 +225,12 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
                   setAnswers((current) => ({ ...current, [question.id]: answer }));
                 }}
               />
-              {questionResult && (
+              {questionResult && question.config.type === "open" && result && (
+                <Suspense fallback={null}>
+                  <OpenTaskTestResult question={question} result={result} answers={sent} />
+                </Suspense>
+              )}
+              {questionResult && question.config.type !== "open" && (
                 <div
                   className={cn(
                     "flex items-start gap-2 text-sm",

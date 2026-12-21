@@ -4,7 +4,10 @@ import {
   PanelCourseFailure,
   PanelCourseItemKind,
   PanelCourseType,
+  PanelOpenAnswerStatus,
   type PanelAnswer,
+  type PanelOpenAnswerResult,
+  type PanelQuestionResult,
   type PanelCourse,
   type PanelCourseItem,
   type PanelItemRef,
@@ -28,11 +31,15 @@ import {
   type LessonCheck,
   type LessonQuestion,
   type LessonSegment,
+  type OpenAnswerResult,
+  type OpenAnswerStatus,
   type QuestionAnswer,
+  type QuestionResult,
   type Test,
   type TestAnswers,
   type TestQuestion,
   type TestSubmission,
+  type TestSubmissionState,
 } from "./types";
 
 /** The part of the generated Connect client the data source calls. */
@@ -163,6 +170,48 @@ function versionOf(version: bigint): string | undefined {
   return version > BigInt(0) ? version.toString() : undefined;
 }
 
+const OPEN_STATUSES: Partial<Record<number, OpenAnswerStatus>> = {
+  [PanelOpenAnswerStatus.NONE]: "none",
+  [PanelOpenAnswerStatus.PENDING]: "pending",
+  [PanelOpenAnswerStatus.GRADED]: "graded",
+  [PanelOpenAnswerStatus.NEEDS_REVIEW]: "needs_review",
+  [PanelOpenAnswerStatus.REJECTED]: "rejected",
+  [PanelOpenAnswerStatus.REVISION]: "revision",
+  [PanelOpenAnswerStatus.REVIEWED]: "reviewed",
+};
+
+/** The state of an open answer; UNSPECIFIED and any value this build does not know read as `pending`. */
+export function mapOpenStatus(status: PanelOpenAnswerStatus | number): OpenAnswerStatus {
+  return OPEN_STATUSES[status] ?? "pending";
+}
+
+export function mapOpenResult(open: PanelOpenAnswerResult): OpenAnswerResult {
+  const feedback = open.feedback;
+  return {
+    status: mapOpenStatus(open.status),
+    criteria: open.criteria.map((c) => ({ text: c.text, covered: c.covered, hint: c.hint })),
+    feedback:
+      feedback != null && feedback.text.trim() !== ""
+        ? { text: feedback.text, source: feedback.source === "author" ? "author" : "ai" }
+        : undefined,
+    sellerComment: open.sellerComment,
+    reviewReason: open.reviewReason,
+    referenceAnswer: open.referenceAnswer,
+  };
+}
+
+export function mapQuestionResult(r: PanelQuestionResult): QuestionResult {
+  return {
+    questionId: r.questionId,
+    correct: r.correct,
+    points: r.points,
+    correctAnswer:
+      r.correctAnswer != null ? mapAnswerFromProto(r.correctAnswer) : undefined,
+    explanation: r.explanation || undefined,
+    ...(r.open != null ? { open: mapOpenResult(r.open) } : {}),
+  };
+}
+
 export function mapLessonCheck(
   check: PanelLessonCheck | undefined,
 ): LessonCheck | undefined {
@@ -179,6 +228,8 @@ export function mapLessonCheck(
     captchaEnforced: check.captchaEnforced,
     captchaContext: check.captchaContext || undefined,
     version: versionOf(check.version),
+    // 0 (UNSPECIFIED) is an older server: no open task known.
+    openStatus: check.openStatus === 0 ? undefined : mapOpenStatus(check.openStatus),
   };
 }
 
@@ -282,6 +333,15 @@ function mapQuestion(question: PanelTestQuestion): TestQuestion | undefined {
           items: config.value.items.map((c) => ({ id: c.id, label: c.label })),
         },
       };
+    case "openAnswer":
+      return {
+        ...base,
+        config: {
+          type: "open",
+          criteria: config.value.criteria.map((c) => ({ text: c.text })),
+          maxChars: config.value.maxChars,
+        },
+      };
     default:
       // A kind this version of the panel does not know.
       return undefined;
@@ -332,6 +392,8 @@ export function mapAnswerFromProto(answer: PanelAnswer): QuestionAnswer | undefi
       return { type: "fill_gap", values: { ...value.value.values } };
     case "sortOrder":
       return { type: "sort_order", orderedIds: [...value.value.orderedIds] };
+    case "open":
+      return { type: "open", text: value.value.text };
     default:
       return undefined;
   }
@@ -359,6 +421,11 @@ export function mapAnswerToProto(questionId: string, answer: QuestionAnswer) {
       return {
         questionId,
         value: { case: "sortOrder" as const, value: { orderedIds: answer.orderedIds } },
+      };
+    case "open":
+      return {
+        questionId,
+        value: { case: "open" as const, value: { text: answer.text } },
       };
   }
 }
@@ -452,17 +519,34 @@ export function createCourseDataSource(
         }
         return {
           submission: mapSubmission(result.submission),
-          results: result.results.map((r) => ({
-            questionId: r.questionId,
-            correct: r.correct,
-            points: r.points,
-            correctAnswer:
-              r.correctAnswer != null
-                ? mapAnswerFromProto(r.correctAnswer)
-                : undefined,
-            explanation: r.explanation || undefined,
-          })),
+          results: result.results.map(mapQuestionResult),
           attemptsLeft: result.attemptsLeft,
+          settled: result.settled,
+          retryAfterSeconds: result.retryAfterSeconds,
+        };
+      }),
+
+    getTestSubmission: (submissionId) =>
+      call(async (): Promise<TestSubmissionState> => {
+        const read = unwrap(
+          await client.getTestSubmission({ ...credentials(), submissionId }),
+        );
+        if (read.submission == null) {
+          throw new CourseError("unknown", "missing submission");
+        }
+        const answers: TestAnswers = {};
+        for (const answer of read.answers) {
+          const value = mapAnswerFromProto(answer);
+          if (value != null && answer.questionId !== "") answers[answer.questionId] = value;
+        }
+        return {
+          testId: read.testId,
+          submission: mapSubmission(read.submission),
+          submittedAt: read.submittedAt != null ? timestampDate(read.submittedAt) : undefined,
+          settled: read.settled,
+          retryAfterSeconds: read.retryAfterSeconds,
+          answers,
+          results: read.results.map(mapQuestionResult),
         };
       }),
 

@@ -21,7 +21,8 @@ const mcq = (id: string): TestQuestion => ({
   config: { type: "mcq", multiple: false, choices: [{ id: "a", label: "A" }] },
 });
 const unknown = (id: string) =>
-  ({ id, prompt: "Open", points: 1, config: { type: "open" } }) as unknown as TestQuestion;
+  // A kind added after this build ("open" is known since 1.49.0).
+  ({ id, prompt: "Later", points: 1, config: { type: "voice_note" } }) as unknown as TestQuestion;
 
 const answered = (correct: boolean) => ({
   answer: { type: "mcq" as const, selectedIds: ["a"] },

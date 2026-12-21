@@ -62,6 +62,15 @@ export const getAnswerFeedback = UserPanelCourseService.method.getAnswerFeedback
 export const startTestAttempt = UserPanelCourseService.method.startTestAttempt;
 
 /**
+ * One of the learner's own attempts with the state of its open answers (phase P4a). A read: the player
+ * polls it while an open answer is pending, at the pace of retry_after_seconds, and stops on settled.
+ * Needs the panel token only (no attempt token); the rate limit is per token.
+ *
+ * @generated from rpc public_api.v1.UserPanelCourseService.GetTestSubmission
+ */
+export const getTestSubmission = UserPanelCourseService.method.getTestSubmission;
+
+/**
  * @generated from rpc public_api.v1.UserPanelCourseService.ListLessonQuestions
  */
 export const listLessonQuestions = UserPanelCourseService.method.listLessonQuestions;

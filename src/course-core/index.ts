@@ -6,7 +6,9 @@
  * questions inside a lesson and the soft completion), the texts with their
  * plural forms, the `AnswerStore` contract with its key builder, and the
  * Turnstile gate of a test attempt (`createTestAttempt` over a `CaptchaSolver`
- * the client brings, e.g. a WebView of the challenge page).
+ * the client brings, e.g. a WebView of the challenge page), and the open task
+ * of a lesson check (`createOpenTaskSession`: send, skip, the polling of its
+ * grade, "Popraw odpowiedź"; since 1.49.0).
  *
  * Named exports only: what is here is the public contract. Helpers of the web
  * player (formatting, the sort and gap editors) stay out.
@@ -36,6 +38,9 @@ export {
   type LessonSegment,
   type LessonVideo,
   type LockReason,
+  type OpenAnswerResult,
+  type OpenAnswerStatus,
+  type OpenCriterionResult,
   type ProgressSaved,
   type QuestionAnswer,
   type QuestionResult,
@@ -48,6 +53,7 @@ export {
   type TestResult,
   type TestSubmission,
   type TestSubmissionList,
+  type TestSubmissionState,
   type TestAttemptToken,
 } from "../course/types";
 
@@ -120,6 +126,13 @@ export {
   type PluralKeys,
 } from "../course/texts";
 
+export {
+  OPEN_TASK_TEXT_TABLES,
+  getOpenTaskTexts,
+  type OpenTaskTextKey,
+  type OpenTaskTexts,
+} from "../course/open-texts";
+
 // Security check of an attempt (Turnstile `lms_test_start`)
 export {
   ATTEMPT_TOKEN_MARGIN_MS,
@@ -137,5 +150,41 @@ export {
   createMemoryAnswerStore,
   safeAnswerStore,
   type AnswerStore,
+  type SafeAnswerStore,
   type StoredInlineAnswers,
 } from "../course/answer-store";
+export { readOpenDraft, saveOpenDraft } from "../course/open-drafts";
+
+// Polling of a stored attempt (an open answer being checked)
+export {
+  POLL_LIMIT_MS,
+  nextPollDelay,
+  pollSubmission,
+  watchSubmission,
+  type PollOptions,
+  type PollState,
+  type PollStop,
+} from "../course/poll";
+
+// Open task (since 1.49.0)
+export {
+  OPEN_ANSWER_MAX_CHARS,
+  canReviseOpen,
+  clampOpenText,
+  closedAnswers,
+  combineOpenStatuses,
+  createOpenTaskSession,
+  criteriaMet,
+  isOpenQuestion,
+  markedBy,
+  openAttemptCompletesLesson,
+  openCardAction,
+  openMaxChars,
+  openResultOf,
+  openStatusOfAttempt,
+  openTaskScreen,
+  type OpenTaskScreen,
+  type OpenTaskSession,
+  type OpenTaskSessionOptions,
+  type OpenTaskState,
+} from "../course/open-answer";

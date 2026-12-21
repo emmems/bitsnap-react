@@ -14,6 +14,8 @@ export type CourseAnalytics = {
 export type CourseViewContextValue = {
   dataSource: CourseDataSource;
   texts: CourseTexts;
+  /** The locale of the view (since 1.49.0): lazily loaded texts follow it. */
+  locale?: string;
   /** Creator preview: nothing the viewer does is saved as progress. */
   preview: boolean;
   /** Usage statistics; none without it. */
