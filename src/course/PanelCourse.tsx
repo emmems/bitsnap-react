@@ -32,6 +32,7 @@ import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { accentVars } from "./accent";
 import { useCourseTrack } from "./analytics";
+import { createSessionAnswerStore, type AnswerStore } from "./answer-store";
 import { CourseViewProvider, useCourseView } from "./context";
 import { CourseHub } from "./CourseHub";
 import { CourseOutline } from "./CourseOutline";
@@ -106,7 +107,15 @@ export type PanelCourseProps = {
    * visitor's device.
    */
   analytics?: AnalyticsOption;
+  /**
+   * Where the answers of the questions inside a lesson wait until the
+   * attempt is stored, so a reload brings them back (since 1.48.0). The
+   * `sessionStorage` of the tab by default.
+   */
+  answerStore?: AnswerStore;
 };
+
+const sessionAnswerStore = createSessionAnswerStore();
 
 const AUTOPLAY_KEY = "bitsnap-course-autoplay";
 
@@ -727,6 +736,7 @@ export function PanelCourse({
   theme,
   className,
   analytics,
+  answerStore = sessionAnswerStore,
 }: PanelCourseProps) {
   const panel = usePanelConfig();
   // The creator preview reports nothing, not even the page view of the page it sits on.
@@ -770,8 +780,9 @@ export function PanelCourse({
       texts,
       preview,
       analytics: { courseId, instrument },
+      answerStore,
     }),
-    [dataSource, texts, preview, courseId, instrument],
+    [dataSource, texts, preview, courseId, instrument, answerStore],
   );
 
   return (

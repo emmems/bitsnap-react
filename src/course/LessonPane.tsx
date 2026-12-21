@@ -1,4 +1,5 @@
 import {
+  ArrowDown,
   ArrowRight,
   Check,
   ChevronLeft,
@@ -34,16 +35,20 @@ import {
   type CheckNext,
 } from "./LessonCheck";
 import { LessonQuestions, LessonRatingBox } from "./LessonSocial";
+import { InlineQuestion } from "./InlineQuestion";
 import { sanitizeLessonHtml } from "./sanitize";
-import { courseText } from "./texts";
+import { answerPromptText, courseText } from "./texts";
 import type {
   Course,
   CourseItem,
   ItemRef,
   Lesson,
   LessonCheck,
+  LessonSegment,
   ProgressSaved,
+  TestResult,
 } from "./types";
+import { useInlineCheck } from "./useInlineCheck";
 import {
   ACCENT_BORDER,
   ACCENT_BUTTON,
@@ -175,6 +180,20 @@ export function LessonPane({
     () => sanitizeLessonHtml(lesson.contentHtml),
     [lesson.contentHtml],
   );
+  // The lesson text cut where check questions show (`body`). The server
+  // sanitizes every piece; the browser sanitizes it again, piece by piece, as
+  // it does `contentHtml` (each piece is a run of whole blocks).
+  const segments = useMemo<LessonSegment[] | undefined>(
+    () =>
+      lesson.body != null && lesson.body.length > 0
+        ? lesson.body.map((segment) =>
+            segment.kind === "html"
+              ? { kind: "html", html: sanitizeLessonHtml(segment.html) }
+              : segment,
+          )
+        : undefined,
+    [lesson.body],
+  );
 
   /** Saves the progress; resolves whether this save completed the lesson. */
   async function save(
@@ -259,9 +278,93 @@ export function LessonPane({
     check != null &&
     check.questionCount > 0 &&
     dataSource.getAnswerFeedback != null;
+  const recordAttempt = (result: TestResult) =>
+    setCheck((current) =>
+      current && {
+        ...current,
+        attemptCount: current.attemptCount + 1,
+        latestSubmissionId: result.submission.id,
+        latestScorePercent: result.submission.scorePercent,
+      },
+    );
+
+  // Questions inside the lesson: the server placed them in `body` or after
+  // the video; the rest stay in the end card.
+  const inline = useInlineCheck({
+    lesson,
+    check,
+    enabled: hasCheck,
+    lessonCompleted: () => completedRef.current,
+    // Answering the last inline question completes the lesson, right or
+    // wrong, with the hint "Ukończ i przejdź dalej" sends.
+    complete: () => {
+      save(lastKnownPosition.current, lesson.video?.durationSeconds ?? 0, true).catch(
+        (error: unknown) => {
+          console.warn("Completing the lesson after its questions failed", error);
+          if (mountedRef.current) setSaveError(error);
+        },
+      );
+    },
+    onSubmitted: recordAttempt,
+  });
+  const layout = inline.layout;
+  const inlineIndex = (questionId: string) =>
+    layout ? layout.inline.findIndex((q) => q.id === questionId) : -1;
+  const endCount = layout ? layout.end.length : (check?.questionCount ?? 0);
+
+  const answeredInline = layout ? layout.inline.length - inline.unanswered.length : 0;
+  // The end card continues this view's attempt (its inline answers) unless
+  // an attempt was stored already; "Powtórz sprawdzian" runs every question.
+  const endContinues =
+    layout != null &&
+    endCount > 0 &&
+    !inline.attemptStored &&
+    (check?.attemptCount === 0 || answeredInline > 0);
+  // The card counts what its button runs: the rest of this view's attempt,
+  // or every question for "Powtórz sprawdzian".
+  const endCheck: LessonCheck | undefined =
+    check && layout
+      ? {
+          ...check,
+          questionCount: endContinues ? endCount : layout.inline.length + endCount,
+        }
+      : check;
+  // Every question is inline: the card is only the summary of a stored attempt.
+  const inlineOnly = layout != null && endCount === 0;
+  const inlinePendingSave =
+    inlineOnly && inline.unanswered.length === 0 && !inline.attemptStored;
+  const showCard =
+    hasCheck && (!inlineOnly || inline.attemptStored || (check?.attemptCount ?? 0) > 0);
+  const [checkMode, setCheckMode] = useState<"end" | "all">("all");
+  const [scrollTarget, setScrollTarget] = useState<{ id: string; n: number }>();
+  const inlinePending =
+    layout != null && inline.unanswered.length > 0 && !completed && !preview;
+
+  // "Odpowiedz na N pytań": the first unanswered card, above the bar.
+  useEffect(() => {
+    if (scrollTarget == null) return;
+    const card = [
+      ...(articleRef.current?.querySelectorAll<HTMLElement>("[data-inline-question]") ?? []),
+    ].find((element) => element.dataset.inlineQuestion === scrollTarget.id);
+    if (card == null) return;
+    card.scrollIntoView({ block: "start" });
+    card.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  }, [scrollTarget]);
+
+  function goToUnanswered() {
+    const id = inline.unanswered[0];
+    if (id == null) return;
+    setActiveTab("content");
+    setScrollTarget((current) => ({ id, n: (current?.n ?? 0) + 1 }));
+  }
+
   // The bar offers the check once, above Prev / Next; it never blocks.
   const offerCheck =
-    hasCheck && completedHere && !offerSkipped && check.attemptCount === 0;
+    hasCheck &&
+    endCount > 0 &&
+    completedHere &&
+    !offerSkipped &&
+    check.attemptCount === 0;
 
   // Focus after the offer or the check goes away: the next item when it can
   // be opened, the card's start button otherwise (the last lesson).
@@ -276,6 +379,7 @@ export function LessonPane({
   }, [focusRequest]);
 
   function openCheck() {
+    setCheckMode(endContinues ? "end" : "all");
     setCheckOpen(true);
     articleRef.current?.scrollIntoView({ block: "start" });
   }
@@ -294,7 +398,11 @@ export function LessonPane({
   }
 
   const description = lesson.description.trim();
-  const hasBody = html !== "" || description !== "";
+  const hasBody =
+    description !== "" ||
+    (segments
+      ? segments.some((segment) => segment.kind === "html" && segment.html !== "")
+      : html !== "");
   const resumeAt = lesson.video
     ? resumePosition(lesson.positionSeconds, lesson.video.durationSeconds)
     : 0;
@@ -341,6 +449,38 @@ export function LessonPane({
       ? (texts.openNext ?? texts.nextItem)
       : courseText(texts, "nextLesson");
 
+  /** "Czytaj dalej": the content right under the card. */
+  function readOn(questionId: string) {
+    const card = [
+      ...(articleRef.current?.querySelectorAll<HTMLElement>("[data-inline-question]") ?? []),
+    ].find((element) => element.dataset.inlineQuestion === questionId);
+    const following = card?.nextElementSibling ?? card?.parentElement?.nextElementSibling;
+    following?.scrollIntoView({ block: "start" });
+  }
+
+  function inlineCard(questionId: string, followed: boolean) {
+    const index = inlineIndex(questionId);
+    if (layout == null || check == null || index < 0) return null;
+    const question = layout.inline[index]!;
+    return (
+      <InlineQuestion
+        key={`q-${questionId}`}
+        testId={check.testId}
+        question={question}
+        position={index + 1}
+        total={layout.inline.length}
+        answered={inline.answers[questionId]}
+        onAnswered={inline.answer}
+        onReadOn={followed ? () => readOn(questionId) : undefined}
+      />
+    );
+  }
+
+  const videoCards =
+    layout != null
+      ? (lesson.videoQuestionIds ?? []).filter((id) => inlineIndex(id) >= 0)
+      : [];
+
   if (checkOpen && check) {
     const checkNext: CheckNext | undefined =
       canAdvance && next
@@ -368,19 +508,25 @@ export function LessonPane({
           check={check}
           next={checkNext}
           onClose={closeCheck}
-          onQuestionCount={(questionCount) =>
-            setCheck((current) => current && { ...current, questionCount })
+          test={inline.test}
+          questionIds={
+            layout && checkMode === "end" ? layout.end.map((q) => q.id) : undefined
           }
-          onSubmitted={(result) =>
-            setCheck((current) =>
-              current && {
-                ...current,
-                attemptCount: current.attemptCount + 1,
-                latestSubmissionId: result.submission.id,
-                latestScorePercent: result.submission.scorePercent,
-              },
-            )
+          inline={
+            layout && checkMode === "end"
+              ? { questions: layout.inline, answers: inline.answers }
+              : undefined
           }
+          onQuestionCount={
+            layout
+              ? undefined
+              : (questionCount) =>
+                  setCheck((current) => current && { ...current, questionCount })
+          }
+          onSubmitted={(result) => {
+            if (layout) inline.markStored();
+            recordAttempt(result);
+          }}
         />
       </article>
     );
@@ -485,6 +631,12 @@ export function LessonPane({
         </header>
       )}
 
+      {videoCards.length > 0 && (
+        <div data-lesson-video-questions className="flex flex-col gap-4 [&>section]:my-0">
+          {videoCards.map((id) => inlineCard(id, true))}
+        </div>
+      )}
+
       <div
         role="tablist"
         aria-label={texts.contents}
@@ -545,23 +697,89 @@ export function LessonPane({
               {description}
             </p>
           )}
-          {html !== "" && (
-            <div
-              className={PROSE}
-              // Sanitised by DOMPurify (see sanitize.ts).
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
+          {segments ? (
+            // Block flow, not flex: the margins of the text and the cards collapse.
+            <div data-lesson-body className="min-w-0 [&>:first-child]:mt-0">
+              {segments.map((segment, index) =>
+                segment.kind === "html" ? (
+                  segment.html !== "" && (
+                    <div
+                      key={`h-${index}`}
+                      data-lesson-segment
+                      className={PROSE}
+                      // Sanitised by the server and again by DOMPurify (see sanitize.ts).
+                      dangerouslySetInnerHTML={{ __html: segment.html }}
+                    />
+                  )
+                ) : segment.kind === "question" ? (
+                  inlineCard(
+                    segment.questionId,
+                    segments
+                      .slice(index + 1)
+                      .some((next) => next.kind === "html" && next.html !== ""),
+                  )
+                ) : null,
+              )}
+            </div>
+          ) : (
+            html !== "" && (
+              <div
+                className={PROSE}
+                // Sanitised by DOMPurify (see sanitize.ts).
+                dangerouslySetInnerHTML={{ __html: html }}
+              />
+            )
           )}
           {!hasBody && !hasCheck && (
             <p className={cn("text-sm", MUTED)}>{texts.noContent}</p>
           )}
-          {hasCheck && (
+          {showCard && endCheck && (
             <div className={cn(hasBody && "mt-4")}>
               <LessonCheckCard
-                check={check}
+                check={endCheck}
                 onStart={openCheck}
                 startRef={checkStartRef}
+                retake={layout ? !endContinues : undefined}
+                score={
+                  inlineOnly && inline.attemptStored && layout
+                    ? {
+                        correct: layout.inline.filter(
+                          (q) => inline.answers[q.id]?.feedback.correct,
+                        ).length,
+                        total: layout.inline.length,
+                      }
+                    : undefined
+                }
               />
+            </div>
+          )}
+          {inlinePendingSave && (
+            <div
+              data-inline-attempt
+              role={inline.submitError != null ? "alert" : "status"}
+              className={cn(
+                "flex max-w-[68ch] flex-wrap items-center gap-3 text-sm",
+                inline.submitError != null ? "text-red-700 dark:text-red-400" : MUTED,
+              )}
+            >
+              <span>
+                {inline.submitError != null
+                  ? errorMessage(inline.submitError, texts)
+                  : inline.submitting
+                    ? courseText(texts, "checkSaving")
+                    : ""}
+              </span>
+              {!inline.submitting && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-inline-attempt-retry
+                  className="min-h-11"
+                  onClick={inline.retrySubmit}
+                >
+                  {texts.retry}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -734,6 +952,72 @@ export function LessonPane({
             </Button>
           </div>
         )}
+        {inlinePending && lesson.video != null && (
+          <div
+            data-course-inline-mention
+            className={cn("mb-2 flex border-b pb-2 lg:mb-3 lg:justify-end lg:pb-3", HAIRLINE)}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              data-course-answer-prompt
+              className="min-h-11 tabular-nums"
+              onClick={goToUnanswered}
+            >
+              <ArrowDown aria-hidden />
+              {answerPromptText(texts, inline.unanswered.length)}
+            </Button>
+          </div>
+        )}
+        {inlinePending && lesson.video == null ? (
+          // A text lesson waits for its questions, softly: "Pomiń pytania"
+          // completes it as "Ukończ i przejdź dalej" does.
+          <div
+            data-course-inline-prompt
+            className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2"
+          >
+            <Button
+              size="sm"
+              data-course-answer-prompt
+              className={cn(
+                ACCENT_BUTTON,
+                "min-h-11 h-auto w-full whitespace-normal tabular-nums sm:order-last sm:w-auto",
+              )}
+              onClick={goToUnanswered}
+            >
+              {answerPromptText(texts, inline.unanswered.length)}
+              <ArrowDown aria-hidden />
+            </Button>
+            <div className="flex items-center justify-between gap-2 sm:contents">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="min-h-11 sm:mr-auto"
+                disabled={prev == null}
+                onClick={() => prev && onNavigate(prev)}
+              >
+                <ChevronLeft aria-hidden />
+                <span className="sm:hidden">{texts.mobilePrev ?? texts.prevItem}</span>
+                <span className="hidden sm:inline">{texts.prevItem}</span>
+              </Button>
+              {saveError != null && (
+                <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                  {errorMessage(saveError, texts)}
+                </p>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                data-course-skip-questions
+                className="min-h-11 text-neutral-600 underline underline-offset-4 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-neutral-50"
+                disabled={saving}
+                onClick={completeAndContinue}
+              >
+                {courseText(texts, "inlineSkip")}
+              </Button>
+            </div>
+          </div>
+        ) : (
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"
@@ -759,6 +1043,11 @@ export function LessonPane({
               >
                 <Check className="size-4" aria-hidden />
                 {texts.completed}
+                {layout != null &&
+                  ` · ${fillTemplate(courseText(texts, "inlineAnswered"), {
+                    answered: answeredInline,
+                    total: layout.inline.length,
+                  })}`}
               </span>
             )}
             {completed || preview ? (
@@ -789,6 +1078,7 @@ export function LessonPane({
             )}
           </div>
         </div>
+        )}
       </nav>
     </article>
   );

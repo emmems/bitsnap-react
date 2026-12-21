@@ -1,0 +1,113 @@
+/**
+ * Where a lesson keeps the inline answers of its check until the attempt is
+ * stored, so a reload brings the answered cards back (since 1.48.0).
+ *
+ * The web player keeps them in `sessionStorage` (the same tab; a new tab
+ * starts empty, as practice). Another client brings its own adapter, e.g.
+ * AsyncStorage in React Native: methods may return a promise.
+ *
+ * Every call may fail (private mode, a full or blocked storage): the player
+ * wraps each one with `safeAnswerStore` and works without it.
+ */
+import type { InlineAnswers } from "./inline";
+
+/** What a store keeps under one key. */
+export type StoredInlineAnswers = {
+  answers: InlineAnswers;
+};
+
+type MaybePromise<T> = T | Promise<T>;
+
+export interface AnswerStore {
+  get(key: string): MaybePromise<StoredInlineAnswers | undefined>;
+  set(key: string, value: StoredInlineAnswers): MaybePromise<void>;
+  clear(key: string): MaybePromise<void>;
+}
+
+/** The key of one check version: `bitsnap-course-check:<testId>:<version>`. */
+export function answerStoreKey(testId: string, version: string): string {
+  return `bitsnap-course-check:${testId}:${version}`;
+}
+
+function isStored(value: unknown): value is StoredInlineAnswers {
+  if (value == null || typeof value !== "object") return false;
+  const answers = (value as { answers?: unknown }).answers;
+  if (answers == null || typeof answers !== "object" || Array.isArray(answers)) {
+    return false;
+  }
+  return Object.values(answers).every(
+    (entry) =>
+      entry != null &&
+      typeof entry === "object" &&
+      typeof (entry as { answer?: { type?: unknown } }).answer?.type === "string" &&
+      typeof (entry as { feedback?: { correct?: unknown } }).feedback?.correct ===
+        "boolean",
+  );
+}
+
+/** A store whose calls never throw or reject; a failed read reads as empty. */
+export function safeAnswerStore(store: AnswerStore | undefined): {
+  get(key: string): Promise<StoredInlineAnswers | undefined>;
+  set(key: string, value: StoredInlineAnswers): Promise<void>;
+  clear(key: string): Promise<void>;
+} {
+  const attempt = async <T>(run: () => MaybePromise<T>, fallback: T): Promise<T> => {
+    if (store == null) return fallback;
+    try {
+      return await run();
+    } catch {
+      return fallback;
+    }
+  };
+  return {
+    get: async (key) => {
+      const value = await attempt(() => store!.get(key), undefined);
+      return isStored(value) ? value : undefined;
+    },
+    set: (key, value) => attempt(() => store!.set(key, value), undefined),
+    clear: (key) => attempt(() => store!.clear(key), undefined),
+  };
+}
+
+/** The part of the Web Storage API the adapter uses. */
+export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/**
+ * An adapter over a Web Storage object (JSON values). `storage` is read on
+ * every call, so a blocked `window.sessionStorage` getter only fails that call.
+ */
+export function createStorageAnswerStore(
+  storage: () => StorageLike | undefined,
+): AnswerStore {
+  return {
+    get(key) {
+      const raw = storage()?.getItem(key);
+      if (raw == null) return undefined;
+      const value: unknown = JSON.parse(raw);
+      return isStored(value) ? value : undefined;
+    },
+    set(key, value) {
+      storage()?.setItem(key, JSON.stringify(value));
+    },
+    clear(key) {
+      storage()?.removeItem(key);
+    },
+  };
+}
+
+/** The web adapter: `sessionStorage` of the current tab. */
+export function createSessionAnswerStore(): AnswerStore {
+  return createStorageAnswerStore(() =>
+    typeof window === "undefined" ? undefined : window.sessionStorage,
+  );
+}
+
+/** A store in memory, for tests and clients without storage. */
+export function createMemoryAnswerStore(): AnswerStore {
+  const values = new Map<string, StoredInlineAnswers>();
+  return {
+    get: (key) => values.get(key),
+    set: (key, value) => void values.set(key, value),
+    clear: (key) => void values.delete(key),
+  };
+}

@@ -1064,6 +1064,439 @@ describe("lesson check", () => {
   });
 });
 
+describe("questions inside the lesson", () => {
+  type Calls = {
+    feedback: string[];
+    submits: Array<Record<string, unknown>>;
+    saves: Array<{ completed: boolean }>;
+    navigated: string[];
+  };
+
+  const mcq = (id: string, prompt: string, labels: [string, string]) => ({
+    id,
+    prompt,
+    points: 1,
+    config: {
+      type: "mcq",
+      multiple: false,
+      choices: [
+        { id: `${id}a`, label: labels[0] },
+        { id: `${id}b`, label: labels[1] },
+      ],
+    },
+  });
+
+  async function mountInline(
+    options: {
+      /** q2 is not placed: it stays in the end card. */
+      endItem?: boolean;
+      /** The server sent no body (an old server or a player that ignores placement). */
+      noBody?: boolean;
+      video?: boolean;
+      videoQuestion?: boolean;
+      completed?: boolean;
+      store?: import("./answer-store.ts").AnswerStore | null;
+      rateLimitOnce?: boolean;
+      locale?: string;
+    } = {},
+  ) {
+    const container = dom.window.document.getElementById("root")!;
+    const root = createRoot(container);
+    const calls: Calls = { feedback: [], submits: [], saves: [], navigated: [] };
+    const course = sampleCourse({ resumeItemId: "l2" });
+    course.sections[1].items[0].locked = false;
+    let rateLimited = options.rateLimitOnce ?? false;
+    const questions = [
+      mcq("q1", "Source data changed: what happens to the table?", ["Changes at once", "After Refresh"]),
+      ...(options.endItem === false ? [] : [mcq("q2", "Which area sums the amounts?", ["Values", "Rows"])]),
+      mcq("q3", "Where do you drag the grouped date?", ["Rows", "Columns"]),
+      // A kind added after this player, placed in the text: no card, no answer.
+      { id: "q4", prompt: "Explain", points: 1, config: { type: "open" } },
+    ];
+    const lesson: Lesson = {
+      id: "l2",
+      sectionId: "m1",
+      title: "Pivot tables",
+      description: "",
+      contentHtml: "<p>Intro paragraph.</p><p>Refresh paragraph.</p><p>Grouping paragraph.</p>",
+      attachments: [],
+      completed: options.completed ?? false,
+      positionSeconds: 0,
+      myRating: 0,
+      averageRating: 0,
+      ratingCount: 0,
+      prev: { id: "l1", kind: "lesson" },
+      next: { id: "l3", kind: "lesson" },
+      ...(options.video
+        ? { video: { hlsUrl: "https://stream.test/l2.m3u8", durationSeconds: 100 } }
+        : {}),
+      check: {
+        testId: "c1",
+        title: "Lesson check",
+        questionCount: questions.length,
+        attemptCount: 0,
+        inlineCount: 2,
+      },
+      body: options.noBody
+        ? []
+        : ([
+            { kind: "html", html: "<p>Intro paragraph.</p><p>Refresh paragraph.</p>" },
+            { kind: "question", questionId: options.videoQuestion ? "q4" : "q1" },
+            // A segment kind added after this player.
+            { kind: "image", url: "https://example.com/x.png" },
+            { kind: "html", html: "<p>Grouping paragraph.</p><script>alert(1)</script>" },
+            { kind: "question", questionId: "q3" },
+            { kind: "question", questionId: "q4" },
+            { kind: "html", html: "<p>Summary paragraph.</p>" },
+          ] as unknown as Lesson["body"]),
+      videoQuestionIds: options.videoQuestion ? ["q1"] : [],
+    };
+    const test = {
+      id: "c1",
+      title: "Lesson check",
+      description: "",
+      gating: false,
+      passThresholdPercent: 0,
+      attemptsAllowed: 0,
+      attemptCount: 0,
+      bestScorePercent: 0,
+      passed: false,
+      questions,
+    };
+    const { CourseError } = await import("./types.ts");
+    const source = {
+      ...dataSource,
+      getCourse: async () => course,
+      getLesson: async () => lesson,
+      listQuestions: async () => [],
+      getTest: async () => test,
+      saveProgress: async (input: { completed: boolean }) => {
+        calls.saves.push({ completed: input.completed });
+        return { completed: true, completedLessons: 2, progressPercent: 50 };
+      },
+      submitTest: async (_testId: string, answers: Record<string, unknown>) => {
+        calls.submits.push(answers);
+        return {
+          submission: { id: "sub-1", scorePercent: 50, passed: true, durationMs: 1 },
+          results: [],
+        };
+      },
+      getAnswerFeedback: async (_testId: string, questionId: string) => {
+        calls.feedback.push(questionId);
+        if (rateLimited) {
+          rateLimited = false;
+          throw new CourseError("rate_limited");
+        }
+        return questionId === "q1"
+          ? {
+              correct: false,
+              explanation: "Changes show after a refresh.",
+              correctAnswer: { type: "mcq", selectedIds: ["q1b"] },
+            }
+          : { correct: true, explanation: "" };
+      },
+    } as unknown as CourseDataSource;
+    const tick = () =>
+      React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    await React.act(async () =>
+      root.render(
+        <PanelCourse
+          dataSource={source}
+          initialCourse={course}
+          itemId="l2"
+          onItemChange={(id) => calls.navigated.push(id)}
+          locale={options.locale ?? "en"}
+          {...(options.store === undefined ? {} : { answerStore: options.store ?? undefined })}
+        />,
+      ),
+    );
+    for (let i = 0; i < 5; i += 1) await tick();
+    const $ = <T extends Element = HTMLElement>(selector: string) =>
+      container.querySelector(selector) as T | null;
+    const click = async (element: Element | null | undefined) => {
+      assert.ok(element);
+      await React.act(async () => (element as HTMLElement).click());
+      await tick();
+      await tick();
+    };
+    const card = (id: string) => $(`[data-inline-question="${id}"]`);
+    /** Picks a choice in an inline card and presses "Check". */
+    const answer = async (id: string, label: string) => {
+      const row = [...card(id)!.querySelectorAll("label")].find((entry) =>
+        entry.textContent?.includes(label),
+      );
+      await click(row?.querySelector("input"));
+      await click(card(id)!.querySelector("[data-inline-grade]"));
+    };
+    const unmount = async () => {
+      await React.act(async () => root.unmount());
+    };
+    return { container, calls, $, click, card, answer, unmount };
+  }
+
+  it("renders the body in order with the cards between the pieces, skipping what it cannot show", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline();
+    try {
+      const body = view.$("[data-lesson-body]")!;
+      const order = [...body.children].map((child) =>
+        child.hasAttribute("data-inline-question")
+          ? `card:${child.getAttribute("data-inline-question")}`
+          : (child.textContent ?? "").trim(),
+      );
+      assert.deepEqual(order, [
+        "Intro paragraph.Refresh paragraph.",
+        "card:q1",
+        "Grouping paragraph.",
+        "card:q3",
+        "Summary paragraph.",
+      ]);
+      // Defence in depth: every piece goes through the client sanitizer too.
+      assert.equal(body.querySelector("script"), null);
+      const first = view.card("q1")!;
+      assert.equal(first.getAttribute("aria-label"), "Check yourself, question 1 of 2 in this lesson");
+      assert.match(first.textContent ?? "", /Check yourself1 of 2/);
+      assert.equal(view.card("q2"), null, "an unplaced question stays at the end");
+      assert.equal(
+        view.$<HTMLButtonElement>("[data-inline-question=q1] [data-inline-grade]")!.disabled,
+        true,
+        "Check waits for an answer",
+      );
+      // The end card shows only the unplaced question.
+      assert.match(view.$("[data-lesson-check-card]")?.textContent ?? "", /1 question · about 1 min/);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("answers in place once, with A's verdict, and keeps the text below readable", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline();
+    try {
+      await view.answer("q1", "Changes at once");
+      const card = view.card("q1")!;
+      assert.equal(card.getAttribute("data-inline-state"), "wrong");
+      const verdict = card.querySelector("[data-inline-verdict]")!;
+      assert.match(verdict.textContent ?? "", /Not this time/);
+      assert.match(verdict.textContent ?? "", /Correct answer: After Refresh/);
+      assert.match(card.querySelector("[data-inline-why]")?.textContent ?? "", /Changes show after a refresh\./);
+      assert.equal(verdict.querySelector('[role="img"]')?.getAttribute("aria-label"), "wrong");
+      // No retry inside the lesson: the inputs are locked and "Check" is gone.
+      assert.equal(card.querySelector("[data-inline-grade]"), null);
+      assert.ok([...card.querySelectorAll("input")].every((input) => input.matches(":disabled")));
+      assert.equal(dom.window.document.activeElement, verdict);
+      assert.ok(card.querySelector("[data-inline-read-on]"), "Read on leads to the text below");
+      assert.deepEqual(view.calls.feedback, ["q1"]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("asks for the questions in the bar of a text lesson, with plural forms, and Pomiń pytania completes it", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline({ locale: "pl" });
+    try {
+      const prompt = () => view.$("[data-course-answer-prompt]");
+      assert.equal(prompt()?.textContent, "Odpowiedz na 2 pytania");
+      assert.equal(view.$("[data-course-complete]"), null, "the bar offers the questions instead");
+      await view.click(prompt());
+      assert.equal(
+        dom.window.document.activeElement,
+        view.card("q1")!.querySelector("input"),
+        "the first unanswered card takes the focus",
+      );
+      await view.answer("q1", "Changes at once");
+      assert.equal(prompt()?.textContent, "Odpowiedz na 1 pytanie");
+      await view.click(view.$("[data-course-skip-questions]"));
+      assert.deepEqual(view.calls.saves, [{ completed: true }]);
+      assert.deepEqual(view.calls.navigated, ["l3"]);
+      assert.equal(view.calls.submits.length, 0, "skipping stores no attempt");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("keeps the bar from covering a card's Check button", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline();
+    try {
+      const article = view.$("[data-lesson-id]")!;
+      assert.match(article.getAttribute("style") ?? "", /--lesson-bar:/, "the bar's height is measured");
+      assert.match(article.className, /pb-\[calc\(var\(--lesson-bar/);
+      const card = view.card("q1")!;
+      assert.match(card.className, /\[&_button\]:scroll-mb-\[calc\(var\(--lesson-bar/);
+      assert.match(card.className, /\bscroll-mb-\[calc\(var\(--lesson-bar/);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("completes the lesson once with the last inline answer, right or wrong", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline();
+    try {
+      await view.answer("q1", "Changes at once");
+      assert.deepEqual(view.calls.saves, []);
+      await view.answer("q3", "Columns");
+      assert.deepEqual(view.calls.saves, [{ completed: true }]);
+      assert.deepEqual(view.calls.navigated, [], "completing does not leave the lesson");
+      assert.ok(view.$("[data-course-next]"), "the bar moves on to the next item");
+      assert.match(view.$("[data-course-completed]")?.textContent ?? "", /2 of 2 answered/);
+      // The end card still has its question: no attempt yet.
+      assert.equal(view.calls.submits.length, 0);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("completes a lesson with video and text the same way, and the bar only mentions the questions", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline({ video: true, videoQuestion: true });
+    try {
+      // q1 is right after the video, before the tabs.
+      const videoCards = view.$("[data-lesson-video-questions]")!;
+      assert.ok(videoCards.querySelector('[data-inline-question="q1"]'));
+      assert.ok(
+        videoCards.compareDocumentPosition(view.$('[role="tablist"]')!) &
+          dom.window.Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      assert.ok(view.$("[data-course-complete]"), "a video lesson keeps Complete and continue");
+      assert.equal(view.$("[data-course-answer-prompt]")?.textContent, "Answer 2 questions");
+      await view.answer("q1", "Changes at once");
+      await view.answer("q3", "Columns");
+      assert.deepEqual(view.calls.saves, [{ completed: true }]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("stores one attempt with the full answer set right after the last inline answer when the end card is empty", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline({ endItem: false });
+    try {
+      assert.equal(view.$("[data-lesson-check-card]"), null, "nothing left for the end card yet");
+      await view.answer("q1", "Changes at once");
+      assert.equal(view.calls.submits.length, 0, "never a partial set");
+      await view.answer("q3", "Columns");
+      assert.equal(view.calls.submits.length, 1);
+      assert.deepEqual(view.calls.submits[0], {
+        q1: { type: "mcq", selectedIds: ["q1a"] },
+        q3: { type: "mcq", selectedIds: ["q3b"] },
+      });
+      const summary = view.$("[data-lesson-check-card]")!;
+      assert.match(view.$("[data-lesson-check-score]")?.textContent ?? "", /^1 of 2 correct$/);
+      assert.match(summary.textContent ?? "", /Latest attempt: 50% · 2 questions/);
+      assert.match(view.$("[data-lesson-check-start]")?.textContent ?? "", /Retake the check/);
+      assert.equal(dom.window.sessionStorage.length, 0, "stored answers are cleared after the attempt");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("sends the inline answers together with the end card's in one SubmitTest", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline();
+    try {
+      await view.answer("q1", "Changes at once");
+      await view.answer("q3", "Columns");
+      await view.click(view.$("[data-lesson-check-start]"));
+      for (let i = 0; i < 20 && view.$("[data-lesson-check-progress]") == null; i += 1) {
+        await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      }
+      assert.equal(view.$("[data-lesson-check-progress]")?.textContent, "1 of 1", "only the unplaced question");
+      const row = [...view.container.querySelectorAll("label")].find((l) => l.textContent?.includes("Values"));
+      await view.click(row?.querySelector("input"));
+      await view.click(view.$("[data-lesson-check-grade]"));
+      await view.click(view.$("[data-lesson-check-continue]"));
+      assert.equal(view.calls.submits.length, 1);
+      assert.deepEqual(Object.keys(view.calls.submits[0]!).sort(), ["q1", "q2", "q3"]);
+      assert.match(
+        view.$("[data-lesson-check-summary] h2")?.textContent ?? "",
+        /^2 of 3 correct$/,
+        "the summary covers the inline answers too",
+      );
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("degrades to the end card when the lesson places nothing", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline({ noBody: true });
+    try {
+      assert.equal(view.$("[data-inline-question]"), null);
+      assert.equal(view.$("[data-lesson-body]"), null);
+      assert.match(view.$(".bitsnap-course-html")?.textContent ?? "", /Grouping paragraph\./, "content_html renders as before");
+      assert.match(view.$("[data-lesson-check-card]")?.textContent ?? "", /4 questions/);
+      assert.ok(view.$("[data-course-complete]"), "no question prompt in the bar");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("brings the answers back after a reload from sessionStorage", async () => {
+    dom.window.sessionStorage.clear();
+    const first = await mountInline();
+    await first.answer("q1", "Changes at once");
+    assert.equal(dom.window.sessionStorage.length, 1);
+    assert.match(dom.window.sessionStorage.key(0) ?? "", /^bitsnap-course-check:c1:/);
+    await first.unmount();
+
+    const second = await mountInline();
+    try {
+      assert.equal(second.card("q1")?.getAttribute("data-inline-state"), "wrong");
+      assert.match(second.card("q1")?.textContent ?? "", /Not this time/);
+      assert.deepEqual(second.calls.feedback, [], "a restored answer is not graded again");
+      assert.equal(second.$("[data-course-answer-prompt]")?.textContent, "Answer 1 question");
+      assert.deepEqual(second.calls.saves, [], "a restored answer triggers nothing");
+    } finally {
+      await second.unmount();
+    }
+  });
+
+  it("works when the answer store throws", async () => {
+    const broken = {
+      get: () => {
+        throw new Error("SecurityError");
+      },
+      set: () => {
+        throw new Error("QuotaExceededError");
+      },
+      clear: () => {
+        throw new Error("SecurityError");
+      },
+    };
+    const view = await mountInline({ store: broken, endItem: false });
+    try {
+      await view.answer("q1", "Changes at once");
+      await view.answer("q3", "Columns");
+      assert.equal(view.card("q3")?.getAttribute("data-inline-state"), "correct");
+      assert.deepEqual(view.calls.saves, [{ completed: true }]);
+      assert.equal(view.calls.submits.length, 1);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("shows a calm retry message when answers are rate limited", async () => {
+    dom.window.sessionStorage.clear();
+    const view = await mountInline({ rateLimitOnce: true });
+    try {
+      await view.answer("q1", "After Refresh");
+      const alert = view.card("q1")!.querySelector("[data-inline-error][role=alert]");
+      assert.equal(alert?.textContent, "Too many answers in a short time. Wait a moment and try again.");
+      const retry = view.card("q1")!.querySelector<HTMLButtonElement>("[data-inline-grade]")!;
+      assert.equal(retry.textContent, "Try again");
+      assert.equal(retry.disabled, false);
+      await view.click(retry);
+      assert.deepEqual(view.calls.feedback, ["q1", "q1"]);
+      assert.ok(view.card("q1")!.querySelector("[data-inline-verdict]"));
+    } finally {
+      await view.unmount();
+    }
+  });
+});
+
 describe("course test results", () => {
   it("shows the seller's Why line under a graded question", async () => {
     const container = dom.window.document.getElementById("root")!;

@@ -196,3 +196,12 @@ test("renders the lesson check card on the server, before and after an attempt",
   assert.match(attempted, /Retake the check/);
   assert.doesNotMatch(attempted, /data-lesson-check-runner/);
 });
+
+test("course-core loads in plain Node and shares the course rules", () => {
+  const core = require("../dist/course-core.js");
+  assert.equal(typeof core.createCourseDataSource, "function");
+  assert.equal(typeof core.splitCheckQuestions, "function");
+  const texts = core.getCourseTexts(undefined, "pl");
+  assert.equal(core.answerPromptText(texts, 5), "Odpowiedz na 5 pytań");
+  assert.equal(typeof window, "undefined");
+});

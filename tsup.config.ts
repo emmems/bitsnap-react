@@ -94,6 +94,7 @@ export default defineConfig((overrideOptions) => {
       catalog: "src/catalog/index.ts",
       cart: "src/cart/index.ts",
       course: "src/course/index.ts",
+      "course-core": "src/course-core/index.ts",
       chat: "src/chat/index.ts",
       consent: "src/consent/index.ts",
       analytics: "src/analytics/index.ts",

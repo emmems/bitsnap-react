@@ -11,6 +11,13 @@ export {
 export { createCourseDataSource } from "./datasource";
 export { sanitizeLessonHtml } from "./sanitize";
 export {
+  createMemoryAnswerStore,
+  createSessionAnswerStore,
+  createStorageAnswerStore,
+  type AnswerStore,
+  type StoredInlineAnswers,
+} from "./answer-store";
+export {
   COURSE_TEXT_TABLES,
   getCourseTexts,
   type CourseTexts,
@@ -31,6 +38,7 @@ export {
   type LessonCheck,
   type LessonQuestion,
   type LessonRating,
+  type LessonSegment,
   type LessonVideo,
   type LockReason,
   type ProgressSaved,

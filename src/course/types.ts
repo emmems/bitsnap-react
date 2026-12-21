@@ -88,7 +88,23 @@ export type LessonCheck = {
   /** The latest attempt, not the best; unset before the first one. */
   latestSubmissionId?: string;
   latestScorePercent?: number;
+  /**
+   * Questions the server placed inside the lesson (`Lesson.body` or
+   * `Lesson.videoQuestionIds`); the others are in the end card. 0 or unset
+   * when every question is at the end. Since 1.48.0.
+   */
+  inlineCount?: number;
 };
+
+/**
+ * One piece of the lesson text, in order (since 1.48.0). `html` is a run of
+ * whole top-level blocks of the lesson, sanitized by the server; `question`
+ * is the id of a `TestQuestion` of the lesson check, shown between the
+ * neighbouring pieces.
+ */
+export type LessonSegment =
+  | { kind: "html"; html: string }
+  | { kind: "question"; questionId: string };
 
 export type Lesson = {
   id: string;
@@ -112,6 +128,13 @@ export type Lesson = {
   urlsExpireAt?: Date;
   /** Unset when the lesson has no published check. */
   check?: LessonCheck;
+  /**
+   * The lesson text cut where check questions show (since 1.48.0). Empty or
+   * unset: render `contentHtml` as before.
+   */
+  body?: LessonSegment[];
+  /** Check questions shown right after the video, in order (since 1.48.0). */
+  videoQuestionIds?: string[];
 };
 
 export type SaveProgressInput = {

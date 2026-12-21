@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Instrument } from "@/src/analytics/instrument";
+import type { AnswerStore } from "./answer-store";
 import type { CourseTexts } from "./texts";
 import type { CourseDataSource } from "./types";
 
@@ -16,6 +17,8 @@ export type CourseViewContextValue = {
   preview: boolean;
   /** Usage statistics; none without it. */
   analytics?: CourseAnalytics;
+  /** Keeps inline answers until the attempt is stored; none without it. */
+  answerStore?: AnswerStore;
 };
 
 const CourseViewContext = createContext<CourseViewContextValue | undefined>(

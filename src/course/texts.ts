@@ -112,6 +112,22 @@ export type CourseTexts = {
   checkScore?: string;
   checkSummaryNote?: string;
   checkSaving?: string;
+  // Questions inside the lesson (since 1.48.0)
+  inlineLabel?: string;
+  /** Placeholders `{current}` and `{total}`: the card's name for screen readers. */
+  inlineAria?: string;
+  /** Placeholder `{count}`: 1. */
+  inlineAnswerOne?: string;
+  /** Placeholder `{count}`: 2-4, 22-24... */
+  inlineAnswerFew?: string;
+  /** Placeholder `{count}`: 0, 5-21, 25... */
+  inlineAnswerMany?: string;
+  inlineSkip?: string;
+  inlineReadOn?: string;
+  /** Placeholders `{answered}` and `{total}`. */
+  inlineAnswered?: string;
+  /** A failure the learner fixes by waiting a moment (too many answers at once). */
+  errorRateLimited?: string;
   // Lesson
   markComplete: string;
   markedComplete: string;
@@ -259,6 +275,16 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     checkSummaryNote:
       "Możesz powtórzyć sprawdzian w każdej chwili. Karta lekcji pokaże ostatnią próbę.",
     checkSaving: "Zapisywanie wyniku...",
+    inlineLabel: "Sprawdź się",
+    inlineAria: "Sprawdź się, pytanie {current} z {total} w tej lekcji",
+    inlineAnswerOne: "Odpowiedz na {count} pytanie",
+    inlineAnswerFew: "Odpowiedz na {count} pytania",
+    inlineAnswerMany: "Odpowiedz na {count} pytań",
+    inlineSkip: "Pomiń pytania",
+    inlineReadOn: "Czytaj dalej",
+    inlineAnswered: "{answered} z {total} odpowiedzi",
+    errorRateLimited:
+      "Za dużo odpowiedzi w krótkim czasie. Odczekaj chwilę i spróbuj ponownie.",
     markComplete: "Oznacz jako ukończoną",
     markedComplete: "Lekcja ukończona",
     prevItem: "Poprzednia",
@@ -395,6 +421,16 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     checkSummaryNote:
       "You can retake the check at any time. The lesson shows your latest attempt.",
     checkSaving: "Saving the result...",
+    inlineLabel: "Check yourself",
+    inlineAria: "Check yourself, question {current} of {total} in this lesson",
+    inlineAnswerOne: "Answer {count} question",
+    inlineAnswerFew: "Answer {count} questions",
+    inlineAnswerMany: "Answer {count} questions",
+    inlineSkip: "Skip the questions",
+    inlineReadOn: "Keep reading",
+    inlineAnswered: "{answered} of {total} answered",
+    errorRateLimited:
+      "Too many answers in a short time. Wait a moment and try again.",
     markComplete: "Mark as completed",
     markedComplete: "Lesson completed",
     prevItem: "Previous",
@@ -481,18 +517,41 @@ export function pluralForm(count: number): "one" | "few" | "many" {
   return "many";
 }
 
+/** The keys of one count text, by plural form. */
+export type PluralKeys = Record<ReturnType<typeof pluralForm>, keyof CourseTexts>;
+
 const QUESTION_KEYS = {
   one: "checkQuestionsOne",
   few: "checkQuestionsFew",
   many: "checkQuestionsMany",
-} as const;
+} as const satisfies PluralKeys;
 
-/** "4 pytania", "5 pytań": the question count of a lesson check. */
-export function questionCountText(texts: CourseTexts, count: number): string {
-  return courseText(texts, QUESTION_KEYS[pluralForm(count)]).replace(
+const ANSWER_KEYS = {
+  one: "inlineAnswerOne",
+  few: "inlineAnswerFew",
+  many: "inlineAnswerMany",
+} as const satisfies PluralKeys;
+
+/** The text of a count in its plural form, `{count}` filled in. */
+export function pluralText(
+  texts: CourseTexts,
+  keys: PluralKeys,
+  count: number,
+): string {
+  return courseText(texts, keys[pluralForm(count)]).replace(
     "{count}",
     String(count),
   );
+}
+
+/** "4 pytania", "5 pytań": the question count of a lesson check. */
+export function questionCountText(texts: CourseTexts, count: number): string {
+  return pluralText(texts, QUESTION_KEYS, count);
+}
+
+/** "Odpowiedz na 2 pytania": the bar of a lesson with unanswered inline questions. */
+export function answerPromptText(texts: CourseTexts, count: number): string {
+  return pluralText(texts, ANSWER_KEYS, count);
 }
 
 /** About 15 seconds per question, at least one minute. */

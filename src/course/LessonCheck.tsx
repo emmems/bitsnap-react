@@ -5,7 +5,8 @@ import { Button } from "../ui/button";
 import { useCourseView } from "./context";
 import { fillTemplate } from "./logic";
 import { checkMinutes, courseText, questionCountText } from "./texts";
-import type { LessonCheck, TestResult } from "./types";
+import type { InlineAnswers } from "./inline";
+import type { LessonCheck, Test, TestQuestion, TestResult } from "./types";
 import {
   ACCENT_BUTTON,
   ACCENT_LINE_TEXT,
@@ -31,14 +32,20 @@ export function LessonCheckCard({
   check,
   onStart,
   startRef,
+  retake,
+  score,
 }: {
   check: LessonCheck;
   onStart: () => void;
   /** The start button; focus comes back to it when the check closes. */
   startRef?: Ref<HTMLButtonElement>;
+  /** "Powtórz sprawdzian" instead of "Zacznij"; by default after an attempt. */
+  retake?: boolean;
+  /** The attempt just stored from the lesson's own questions: "2 z 2 dobrze". */
+  score?: { correct: number; total: number };
 }) {
   const { texts } = useCourseView();
-  const attempted = check.attemptCount > 0;
+  const attempted = retake ?? check.attemptCount > 0;
   const headingId = `lesson-check-${check.testId}`;
   return (
     <section
@@ -61,6 +68,14 @@ export function LessonCheckCard({
           {check.title.trim() || courseText(texts, "checkTitle")}
         </h3>
         <p className={cn("text-sm tabular-nums", MUTED)}>
+          {score != null && (
+            <span
+              data-lesson-check-score
+              className="block text-base font-semibold text-neutral-900 dark:text-neutral-50"
+            >
+              {fillTemplate(courseText(texts, "checkScore"), score)}
+            </span>
+          )}
           {attempted && check.latestScorePercent != null ? (
             <>
               <span data-lesson-check-latest className="font-medium text-neutral-800 dark:text-neutral-200">
@@ -119,6 +134,18 @@ export type LessonCheckRunnerProps = {
    * The card and the bar offer take it, so every count on screen is the same.
    */
   onQuestionCount?: (count: number) => void;
+  /** The check, when the lesson has loaded it already (inline questions). */
+  test?: Test;
+  /**
+   * Only these questions get a screen (the end card of a lesson that shows
+   * the others inline); all the questions this player knows by default.
+   */
+  questionIds?: string[];
+  /**
+   * The lesson's inline questions and their answers: sent with this attempt
+   * and listed on its summary.
+   */
+  inline?: { questions: TestQuestion[]; answers: InlineAnswers };
 };
 
 // The runner is a separate chunk: most lesson views never open the check.

@@ -75,6 +75,53 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.48.0
+
+- **Questions inside the lesson.** A lesson whose check places questions in
+  its text (`Lesson.body`, from `PanelLesson.body` of `GetLesson`) shows a
+  "Sprawdź się · 1 z 2" card right after the paragraph the seller picked, and
+  the questions of `Lesson.videoQuestionIds` right after the video. The player
+  renders the pieces the server cut; it parses no HTML. Each `html` piece is
+  sanitized by the server and again in the browser, as `contentHtml` is. An
+  empty `body` renders `contentHtml` as before; a segment or question kind
+  this build does not know is skipped.
+- A card grades its answer on the server (`getAnswerFeedback`) and shows the
+  verdict of the check in place ("Dobrze!" / "Nie tym razem", the correct
+  answer, "Dlaczego:") with "Czytaj dalej". The first answer counts: there is
+  no retry inside the lesson. Too many answers at once (`rate_limited`) show
+  "Za dużo odpowiedzi w krótkim czasie. Odczekaj chwilę i spróbuj ponownie."
+  with a retry button.
+- The end card lists only the questions that are not placed. When every
+  question is placed, it appears once the attempt is stored, as its summary
+  ("2 z 2 dobrze", "Powtórz sprawdzian" runs every question).
+- A text lesson with unanswered cards: the bar says "Odpowiedz na 2 pytania"
+  (scrolls to the first one; plural forms) with "Pomiń pytania", which
+  completes the lesson as "Ukończ i przejdź dalej" does. A lesson with a video
+  keeps "Ukończ i przejdź dalej" and only mentions the questions. The bar
+  never covers a card's "Sprawdź": the lesson keeps the bar's measured height
+  free under its content and as the scroll margin of every card control.
+- Answering the last card completes the lesson once (`saveProgress` with
+  `completed: true`), right or wrong, in a text lesson and in one with a video.
+- One attempt per check, one `submitTest` with the full answer set: right
+  after the last card when nothing is left for the end card, together with
+  the end card's answers otherwise. A card left unanswered is not sent.
+- `PanelCourse` takes an `answerStore` (default: `sessionStorage` of the tab):
+  card answers come back after a reload until the attempt is stored. Every
+  store call may fail; the lesson works without it. Adapters:
+  `createSessionAnswerStore`, `createStorageAnswerStore`,
+  `createMemoryAnswerStore`; a React Native app can pass AsyncStorage (methods
+  may return promises).
+- **New subpath `bitsnap-react/course-core`**: the DOM-free part of the course
+  view, for clients that render a course themselves (the Expo app). Types,
+  `createCourseDataSource`, the pure rules (`splitCheckQuestions`,
+  `inlineAnswerEvent`, `answerSet`, `checkVersion`), texts with plural forms
+  (`questionCountText`, `answerPromptText`), the `AnswerStore` contract
+  (`answerStoreKey`, `safeAnswerStore`) and `pollSubmission` for open answers
+  of a later release. No React, no DOM.
+- New types `LessonSegment`, `Lesson.body`, `Lesson.videoQuestionIds`,
+  `LessonCheck.inlineCount`; new optional texts `inline*` and
+  `errorRateLimited`.
+
 ## 1.47.0
 
 - **Lesson check in the course view.** A lesson with a published check

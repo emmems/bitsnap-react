@@ -353,11 +353,48 @@ describe("course data source", () => {
       attemptCount: 2,
       latestSubmissionId: "s9",
       latestScorePercent: 75,
+      inlineCount: 0,
     });
     const fresh = (await ds.getLesson("fresh")).check;
     assert.equal(fresh?.latestSubmissionId, undefined);
     assert.equal(fresh?.latestScorePercent, undefined);
     assert.equal((await ds.getLesson("without")).check, undefined);
+  });
+
+  it("maps the lesson body and the questions after the video, skipping unknown segments", async () => {
+    const ds = createCourseDataSource(
+      clientWith({
+        getLesson: () =>
+          create(UserPanelGetLessonResponseSchema, {
+            result: {
+              case: "success",
+              value: create(PanelLessonSchema, {
+                id: "l1",
+                contentHtml: "<p>a</p><p>b</p>",
+                check: { testId: "c1", questionCount: 3, inlineCount: 2 },
+                body: [
+                  { kind: { case: "html", value: "<p>a</p>" } },
+                  { kind: { case: "questionId", value: "q1" } },
+                  // A segment kind added after this build: no case.
+                  { kind: { case: undefined } },
+                  { kind: { case: "html", value: "<p>b</p>" } },
+                ],
+                videoQuestionIds: ["q2", ""],
+              }),
+            },
+          }),
+      }),
+      AUTH,
+    );
+    const lesson = await ds.getLesson("l1");
+    assert.deepEqual(lesson.body, [
+      { kind: "html", html: "<p>a</p>" },
+      { kind: "question", questionId: "q1" },
+      { kind: "html", html: "<p>b</p>" },
+    ]);
+    assert.deepEqual(lesson.videoQuestionIds, ["q2"]);
+    assert.equal(lesson.check?.inlineCount, 2);
+    assert.equal(lesson.contentHtml, "<p>a</p><p>b</p>", "content_html stays for old players");
   });
 
   it("asks for the verdict on one answer of a check", async () => {

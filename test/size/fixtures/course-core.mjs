@@ -1,0 +1,1 @@
+import { createCourseDataSource, splitCheckQuestions, inlineAnswerEvent, getCourseTexts } from "bitsnap-react/course-core"; console.log(createCourseDataSource, splitCheckQuestions, inlineAnswerEvent, getCourseTexts);

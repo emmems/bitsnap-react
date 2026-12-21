@@ -11,6 +11,7 @@ import {
   type PanelLesson,
   type PanelLessonCheck,
   type PanelLessonQuestion,
+  type PanelLessonSegment,
   type PanelTest,
   type PanelTestQuestion,
   type PanelTestSubmission,
@@ -26,6 +27,7 @@ import {
   type Lesson,
   type LessonCheck,
   type LessonQuestion,
+  type LessonSegment,
   type QuestionAnswer,
   type Test,
   type TestAnswers,
@@ -165,7 +167,30 @@ export function mapLessonCheck(
     attemptCount: check.attemptCount,
     latestSubmissionId: check.latestSubmissionId || undefined,
     latestScorePercent: check.latestScorePercent,
+    inlineCount: check.inlineCount,
   };
+}
+
+/** The lesson body; a segment kind this build does not know is skipped. */
+export function mapLessonBody(
+  body: readonly PanelLessonSegment[],
+): LessonSegment[] {
+  const segments: LessonSegment[] = [];
+  for (const segment of body) {
+    switch (segment.kind.case) {
+      case "html":
+        segments.push({ kind: "html", html: segment.kind.value });
+        break;
+      case "questionId":
+        if (segment.kind.value !== "") {
+          segments.push({ kind: "question", questionId: segment.kind.value });
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  return segments;
 }
 
 export function mapLesson(lesson: PanelLesson): Lesson {
@@ -199,6 +224,8 @@ export function mapLesson(lesson: PanelLesson): Lesson {
     urlsExpireAt:
       lesson.urlsExpireAt != null ? timestampDate(lesson.urlsExpireAt) : undefined,
     check: mapLessonCheck(lesson.check),
+    body: mapLessonBody(lesson.body),
+    videoQuestionIds: lesson.videoQuestionIds.filter((id) => id !== ""),
   };
 }
 

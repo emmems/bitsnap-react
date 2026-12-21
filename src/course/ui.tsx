@@ -4,7 +4,7 @@ import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { useCourseView } from "./context";
-import type { CourseTexts } from "./texts";
+import { courseText, type CourseTexts } from "./texts";
 import { CourseError } from "./types";
 
 /** Accent (brand) colors of the course, set as CSS variables by `PanelCourse`. */
@@ -62,6 +62,8 @@ export function errorMessage(error: unknown, texts: CourseTexts): string {
         return texts.errorNotFound;
       case "unavailable":
         return texts.errorUnavailable;
+      case "rate_limited":
+        return courseText(texts, "errorRateLimited");
     }
   }
   return texts.errorGeneric;

@@ -49,7 +49,16 @@
       "forbidStatic": [
         "node_modules/hls.js/"
       ],
-      "jsGzipKB": 124.5
+      "jsGzipKB": 129.0
+    },
+    "course-core": {
+      "forbidStatic": [
+        "node_modules/dompurify/",
+        "node_modules/hls.js/",
+        "node_modules/lucide-react/",
+        "node_modules/tailwind-merge/"
+      ],
+      "jsGzipKB": 28.0
     },
     "models": {
       "jsGzipKB": 16.9
@@ -63,7 +72,7 @@
   },
   "css": {
     "dist/cart.css": 4.52,
-    "dist/index.css": 28.5,
+    "dist/index.css": 28.9,
     "dist/testimonials.css": 1.9,
     "dist/google-reviews.css": 1.5
   },

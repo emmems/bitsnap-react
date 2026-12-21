@@ -66,6 +66,10 @@ const requiredFiles = [
   "course.mjs",
   "course.d.ts",
   "course.d.mts",
+  "course-core.js",
+  "course-core.mjs",
+  "course-core.d.ts",
+  "course-core.d.mts",
   "chat.js",
   "chat.mjs",
   "chat.d.ts",
@@ -377,6 +381,66 @@ assert.ok(
   const courseDeclaration = readFileSync(join(dist, "course.d.ts"), "utf8");
   for (const name of ["PanelCourseProps", "CourseDataSource", "createRpcCourseDataSource"]) {
     assert.match(courseDeclaration, new RegExp(name), `dist/course.d.ts lacks ${name}`);
+  }
+}
+
+// `bitsnap-react/course-core` is the DOM-free part of the course view (an
+// Expo app imports it): no React, no DOM library, nothing that needs a window,
+// in the entry and in every chunk it loads.
+{
+  const coreNames = [
+    "createCourseDataSource",
+    "splitCheckQuestions",
+    "inlineAnswerEvent",
+    "answerSet",
+    "answerStoreKey",
+    "safeAnswerStore",
+    "createMemoryAnswerStore",
+    "questionCountText",
+    "answerPromptText",
+    "pluralForm",
+    "pollSubmission",
+    "CourseError",
+  ];
+  const visited = new Set();
+  const pending = ["course-core.mjs"];
+  const sources = [];
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (visited.has(file)) continue;
+    visited.add(file);
+    const source = readFileSync(join(dist, file), "utf8");
+    sources.push([file, source]);
+    for (const match of source.matchAll(/(?:from|import)\s*"\.\/([\w.-]+\.mjs)"/g)) {
+      pending.push(match[1]);
+    }
+  }
+  for (const [file, source] of sources) {
+    for (const forbidden of ['"react"', '"react-dom"', '"react/jsx-runtime"', "dompurify", "hls.js", "lucide-react"]) {
+      assert.ok(!source.includes(`from${forbidden}`) && !source.includes(`from "${forbidden.replace(/"/g, "")}"`), `${file} (loaded by course-core) imports ${forbidden}`);
+    }
+    assert.ok(!source.includes("data-bitsnap-course"), `${file} (loaded by course-core) carries the course view`);
+  }
+  // Loads and works in a plain Node process: no window, no document.
+  const { execFileSync } = await import("node:child_process");
+  const script = `
+    if (typeof window !== "undefined" || typeof document !== "undefined") throw new Error("a DOM is present");
+    const core = await import(${JSON.stringify(pathToFileURL(join(dist, "course-core.mjs")).href)});
+    const cjs = (await import("node:module")).createRequire(import.meta.url)(${JSON.stringify(join(dist, "course-core.js"))});
+    for (const name of ${JSON.stringify(coreNames)}) {
+      if (typeof core[name] !== "function") throw new Error("missing ESM export " + name);
+      if (typeof cjs[name] !== "function") throw new Error("missing CJS export " + name);
+    }
+    const texts = core.getCourseTexts(undefined, "pl");
+    if (core.answerPromptText(texts, 2) !== "Odpowiedz na 2 pytania") throw new Error("plural forms");
+  `;
+  execFileSync(process.execPath, ["--input-type=module", "-e", script], { stdio: "inherit" });
+  const exportsEntry = packageJSON.exports["./course-core"];
+  assert.equal(exportsEntry.import.default, "./dist/course-core.mjs");
+  assert.equal(exportsEntry.require.default, "./dist/course-core.js");
+  const declaration = readFileSync(join(dist, "course-core.d.ts"), "utf8");
+  for (const name of ["AnswerStore", "InlineAnswers", "CourseDataSource", "LessonSegment"]) {
+    assert.match(declaration, new RegExp(name), `dist/course-core.d.ts lacks ${name}`);
   }
 }
 

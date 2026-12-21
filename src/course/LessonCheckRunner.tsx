@@ -1,4 +1,4 @@
-import { ArrowRight, Check, RotateCcw, X } from "lucide-react";
+import { ArrowRight, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { scoreBucket } from "@/src/analytics/instrument";
 import { cn } from "../lib/utils";
@@ -13,7 +13,8 @@ import {
   isAnswered,
   isKnownQuestion,
 } from "./logic";
-import { QuestionEditor } from "./QuestionEditors";
+import { answerSet } from "./inline";
+import { QuestionEditor, VerdictIcon } from "./QuestionEditors";
 import { courseText } from "./texts";
 import type {
   AnswerFeedback,
@@ -41,35 +42,6 @@ const BOTTOM_BAR = cn(
   "lg:sticky lg:bottom-0 lg:z-10",
 );
 
-/** The verdict icon: drawn mark plus a text alternative ("dobrze" / "źle"). */
-function VerdictIcon({
-  correct,
-  className,
-}: {
-  correct: boolean;
-  className?: string;
-}) {
-  const { texts } = useCourseView();
-  return (
-    <span
-      role="img"
-      aria-label={courseText(texts, correct ? "checkSrCorrect" : "checkSrWrong")}
-      data-verdict-icon={correct ? "correct" : "wrong"}
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-full text-white",
-        correct ? "bg-emerald-700" : "bg-red-700",
-        className,
-      )}
-    >
-      {correct ? (
-        <Check className="size-[60%]" strokeWidth={3} aria-hidden />
-      ) : (
-        <X className="size-[60%]" strokeWidth={3} aria-hidden />
-      )}
-    </span>
-  );
-}
-
 /**
  * The lesson check, one question per screen: "Sprawdź" grades the answer on
  * the server (`getAnswerFeedback`), the verdict sheet explains it, and the
@@ -81,11 +53,15 @@ export function LessonCheckRunner({
   onClose,
   onSubmitted,
   onQuestionCount,
+  test: loadedTest,
+  questionIds,
+  inline,
 }: LessonCheckRunnerProps) {
   const { dataSource, texts } = useCourseView();
   const test = useAsyncResource<Test>(
     () => dataSource.getTest(check.testId),
     [dataSource, check.testId],
+    loadedTest,
   );
   // A new attempt starts from the first question with empty answers.
   const [attempt, setAttempt] = useState(0);
@@ -94,6 +70,9 @@ export function LessonCheckRunner({
     test.status === "success"
       ? test.data.questions.filter(isKnownQuestion).length
       : undefined;
+  // A new attempt (Powtórz sprawdzian) runs every question, as in a lesson
+  // without inline questions: the inline answers belong to the first one.
+  const firstAttempt = attempt === 0;
   useEffect(() => {
     if (knownCount != null) onQuestionCount?.(knownCount);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,6 +95,8 @@ export function LessonCheckRunner({
         <CheckAttempt
           key={attempt}
           test={test.data}
+          questionIds={firstAttempt ? questionIds : undefined}
+          inline={firstAttempt ? inline : undefined}
           next={next}
           onClose={onClose}
           onSubmitted={onSubmitted}
@@ -146,12 +127,16 @@ type Verdict = AnswerFeedback & { questionId: string };
 
 function CheckAttempt({
   test,
+  questionIds,
+  inline,
   next,
   onClose,
   onSubmitted,
   onRetake,
 }: {
   test: Test;
+  questionIds?: string[];
+  inline?: LessonCheckRunnerProps["inline"];
   next?: CheckNext;
   onClose: () => void;
   onSubmitted: (result: TestResult) => void;
@@ -161,7 +146,22 @@ function CheckAttempt({
   const track = useCourseTrack();
   // Only the kinds this player knows: any other gets no screen and no answer.
   // Every count on screen (card, progress, summary) is this one.
-  const questions = useRef(test.questions.filter(isKnownQuestion)).current;
+  const questions = useRef(
+    test.questions
+      .filter(isKnownQuestion)
+      .filter((q) => questionIds == null || questionIds.includes(q.id)),
+  ).current;
+  // The summary covers the whole attempt: the inline questions too.
+  const summaryQuestions = useRef(
+    inline == null
+      ? questions
+      : test.questions.filter(
+          (q) =>
+            questions.includes(q) || inline.questions.some((i) => i.id === q.id),
+        ),
+  ).current;
+  const isRight = (q: TestQuestion) =>
+    verdicts[q.id]?.correct ?? inline?.answers[q.id]?.feedback.correct ?? false;
   const startedAt = useRef(Date.now());
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<TestAnswers>({});
@@ -218,8 +218,10 @@ function CheckAttempt({
     setSaveError(undefined);
     try {
       // The answers that were graded, unchanged: the inputs lock after "Sprawdź".
-      const complete: TestAnswers = {};
-      for (const q of questions) complete[q.id] = answerOf(q);
+      const own: TestAnswers = {};
+      for (const q of questions) own[q.id] = answerOf(q);
+      // One attempt, the full set: the lesson's inline answers and these.
+      const complete = answerSet(test.questions, inline?.answers ?? {}, own);
       const result = await dataSource.submitTest(
         test.id,
         complete,
@@ -257,7 +259,8 @@ function CheckAttempt({
   }
 
   if (finished) {
-    const correct = questions.filter((q) => verdicts[q.id]?.correct).length;
+    const correct = summaryQuestions.filter(isRight).length;
+    const summaryTotal = summaryQuestions.length;
     const saved = stored != null;
     return (
       <div data-lesson-check-summary className="flex flex-col gap-6">
@@ -268,7 +271,10 @@ function CheckAttempt({
             tabIndex={-1}
             className="text-2xl font-semibold tracking-tight tabular-nums outline-none sm:text-3xl"
           >
-            {fillTemplate(courseText(texts, "checkScore"), { correct, total })}
+            {fillTemplate(courseText(texts, "checkScore"), {
+              correct,
+              total: summaryTotal,
+            })}
           </h2>
           {/*
             The stored percent is the server's: it counts every question of
@@ -291,8 +297,8 @@ function CheckAttempt({
           </p>
         </div>
         <ul className={cn("flex flex-col border-y", HAIRLINE)}>
-          {questions.map((q) => {
-            const right = verdicts[q.id]?.correct ?? false;
+          {summaryQuestions.map((q) => {
+            const right = isRight(q);
             return (
               <li
                 key={q.id}

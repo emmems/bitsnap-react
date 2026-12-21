@@ -306,3 +306,32 @@ export function QuestionEditor({
       return <SortEditor {...common} answer={answer} />;
   }
 }
+
+/** The verdict icon: drawn mark plus a text alternative ("dobrze" / "źle"). */
+export function VerdictIcon({
+  correct,
+  className,
+}: {
+  correct: boolean;
+  className?: string;
+}) {
+  const { texts } = useCourseView();
+  return (
+    <span
+      role="img"
+      aria-label={courseText(texts, correct ? "checkSrCorrect" : "checkSrWrong")}
+      data-verdict-icon={correct ? "correct" : "wrong"}
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full text-white",
+        correct ? "bg-emerald-700" : "bg-red-700",
+        className,
+      )}
+    >
+      {correct ? (
+        <Check className="size-[60%]" strokeWidth={3} aria-hidden />
+      ) : (
+        <X className="size-[60%]" strokeWidth={3} aria-hidden />
+      )}
+    </span>
+  );
+}

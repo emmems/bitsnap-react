@@ -185,6 +185,18 @@ message PanelLessonCheck {
   // The latest attempt, not the best. Unset before the first attempt.
   optional string latest_submission_id = 5;
   optional int32 latest_score_percent = 6;
+  // Questions shown inside the lesson (in PanelLesson.body or video_question_ids); the others are in the end card.
+  int32 inline_count = 7;
+}
+
+// One piece of the lesson text. `html` is sanitized by the server (like content_html, no client
+// sanitizing is needed); `question_id` is the id of a PanelTestQuestion of the lesson check, shown
+// between the neighbouring html segments. A kind this build does not know is skipped.
+message PanelLessonSegment {
+  oneof kind {
+    string html = 1;
+    string question_id = 2;
+  }
 }
 
 message PanelLesson {
@@ -213,6 +225,11 @@ message PanelLesson {
   optional google.protobuf.Timestamp urls_expire_at = 15;
   // Unset when the lesson has no published check.
   optional PanelLessonCheck check = 16;
+  // The lesson text cut at the places where check questions show, in order. Empty means "use
+  // content_html" (no check, no placed question, or an old server). Every html is server-sanitized.
+  repeated PanelLessonSegment body = 17;
+  // Questions shown between the video and the tabs, in order.
+  repeated string video_question_ids = 18;
 }
 
 message UserPanelGetLessonRequest {
