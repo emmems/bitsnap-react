@@ -20,8 +20,10 @@ let PanelCourse: typeof import("./PanelCourse.tsx").PanelCourse;
 let sampleCourse: typeof import("./fixtures.ts").sampleCourse;
 let CourseError: typeof import("./types.ts").CourseError;
 let createMemoryAnswerStore: typeof import("./answer-store.ts").createMemoryAnswerStore;
+let setSheetLoader: typeof import("./CourseCaptcha.tsx").setSheetLoader;
 
 before(async () => {
+  setSheetLoader = (await import("./CourseCaptcha.tsx")).setSheetLoader;
   React = await import("react");
   createRoot = (await import("react-dom/client")).createRoot;
   PanelCourse = (await import("./PanelCourse.tsx")).PanelCourse;
@@ -158,20 +160,23 @@ async function mount(options: {
           return next;
         };
   const tick = () => React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-  await React.act(async () =>
-    root.render(
-      <PanelCourse
-        dataSource={source}
-        initialCourse={course}
-        itemId={options.item === "lesson" ? "l2" : "t1"}
-        onItemChange={() => {}}
-        locale="en"
-        accessId="learner-1"
-        answerStore={options.store ?? createMemoryAnswerStore()}
-        captchaSolver={solver}
-      />,
-    ),
-  );
+  const answerStore = options.store ?? createMemoryAnswerStore();
+  const render = (captchaSolver: CaptchaSolver | undefined) =>
+    React.act(async () =>
+      root.render(
+        <PanelCourse
+          dataSource={source}
+          initialCourse={course}
+          itemId={options.item === "lesson" ? "l2" : "t1"}
+          onItemChange={() => {}}
+          locale="en"
+          accessId="learner-1"
+          answerStore={answerStore}
+          captchaSolver={captchaSolver}
+        />,
+      ),
+    );
+  await render(solver);
   await tick();
   await tick();
   const $ = <T extends HTMLElement = HTMLElement>(selector: string) => container.querySelector<T>(selector);
@@ -196,13 +201,47 @@ async function mount(options: {
     await tick();
   };
   const unmount = () => React.act(async () => root.unmount());
-  return { container, calls, $, click, choose, startCheck, submitForm, tick, unmount };
+  /** The sheet is portalled to the body: look in the whole document. */
+  const $doc = <T extends HTMLElement = HTMLElement>(selector: string) =>
+    dom.window.document.querySelector<T>(selector);
+  const frame = () => $doc<HTMLIFrameElement>("[data-course-captcha] iframe");
+  const waitForFrame = async () => {
+    for (let i = 0; i < 20 && frame() == null; i += 1) await tick();
+    assert.ok(frame(), "the challenge is framed");
+    return new URL(frame()!.src).searchParams.get("attempt")!;
+  };
+  /** What the challenge page posts: right origin and frame unless overridden. */
+  const post = async (
+    data: Record<string, unknown>,
+    from: { origin?: string; source?: unknown } = {},
+  ) => {
+    const attempt = new URL(frame()!.src).searchParams.get("attempt")!;
+    await React.act(async () => {
+      dom.window.dispatchEvent(
+        new dom.window.MessageEvent("message", {
+          origin: from.origin ?? "https://bitsnap.pl",
+          source: ("source" in from ? from.source : frame()!.contentWindow) as MessageEventSource | null,
+          data: { type: "bitsnap:turnstile", action: "lms_test_start", formContext: "lms_abc", attempt, ...data },
+        }),
+      );
+    });
+    await tick();
+  };
+  const press = async (key: string) => {
+    await React.act(async () => {
+      dom.window.document.dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+    await tick();
+  };
+  return { container, calls, $, $doc, click, choose, startCheck, submitForm, tick, unmount, render, frame, waitForFrame, post, press };
 }
 
 const ENFORCE: Gate = { attemptTokenRequired: true, captchaEnforced: true, captchaContext: "lms_abc" };
 const SOFT: Gate = { attemptTokenRequired: true, captchaEnforced: false, captchaContext: "lms_abc" };
 
-describe("Turnstile on tests", () => {
+describe("Turnstile on tests", { timeout: 30_000 }, () => {
   it("lesson check, enforced: one challenge at the start, its token on every answer and the submit", async () => {
     const view = await mount({ item: "lesson", gate: ENFORCE, solver: ["ts-1"] });
     try {
@@ -305,7 +344,7 @@ describe("Turnstile on tests", () => {
       await view.click(view.$("[data-lesson-check-grade]"));
       assert.ok(view.$("[data-lesson-check-verdict]"), "graded");
       assert.deepEqual(view.calls.feedback.map((f) => [f.token, f.args]), [[undefined, 3]]);
-      assert.equal(view.$("[data-lesson-check-grade-bar] [role=alert]"), null);
+      assert.ok(view.$("[data-lesson-check-grade-bar] [role=alert]") == null);
     } finally {
       await view.unmount();
     }
@@ -376,9 +415,8 @@ describe("Turnstile on tests", () => {
     const view = await mount({ item: "lesson", gate: ENFORCE, solver: null });
     try {
       await view.startCheck();
-      const frame = () => view.$<HTMLIFrameElement>("[data-course-captcha] iframe");
-      for (let i = 0; i < 20 && frame() == null; i += 1) await view.tick();
-      assert.ok(frame(), "the challenge is framed");
+      const frame = view.frame;
+      await view.waitForFrame();
       const src = new URL(frame()!.src);
       assert.equal(src.origin, "https://bitsnap.pl");
       assert.equal(src.pathname, "/challenge");
@@ -386,37 +424,207 @@ describe("Turnstile on tests", () => {
       assert.equal(src.searchParams.get("origin"), "https://course.test");
       assert.equal(src.searchParams.get("formContext"), "lms_abc");
       const attempt = src.searchParams.get("attempt")!;
-      assert.match(attempt, /^[A-Za-z0-9]{16}$/);
-      assert.equal(view.$("[data-course-captcha]")!.getAttribute("data-course-captcha"), "silent");
+      assert.match(attempt, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      assert.equal(view.$doc("[data-course-captcha]")!.getAttribute("data-course-captcha"), "silent");
       assert.ok(frame()!.className.includes("h-0"), "no space until interactive");
-      assert.equal(view.$("[role=dialog]"), null);
+      assert.ok(view.$doc("[role=dialog]") == null);
+      assert.ok(view.container.querySelector("[data-course-captcha]") == null, "portalled out of the course layout");
 
-      const post = async (data: Record<string, unknown>) => {
-        await React.act(async () => {
-          dom.window.dispatchEvent(
-            new dom.window.MessageEvent("message", {
-              origin: "https://bitsnap.pl",
-              source: frame()!.contentWindow,
-              data: { type: "bitsnap:turnstile", action: "lms_test_start", formContext: "lms_abc", attempt, ...data },
-            }),
-          );
-        });
-        await view.tick();
-      };
+      const post = view.post;
       // Another form's message is ignored.
       await post({ attempt: "other", interactive: true });
-      assert.equal(view.$("[role=dialog]"), null);
+      assert.ok(view.$doc("[role=dialog]") == null);
       await post({ interactive: true });
-      const dialog = view.$("[role=dialog]")!;
+      const dialog = view.$doc("[role=dialog]")!;
       assert.ok(dialog, "the sheet opens");
       assert.match(dialog.textContent ?? "", /Confirm it is you/);
       assert.equal(frame()!.className.includes("h-0"), false);
       await post({ token: "ts-web" });
       await view.tick();
       assert.deepEqual(view.calls.starts.map((s) => [s.turnstile, s.key]), [["ts-web", attempt]]);
-      assert.equal(view.$("[data-course-captcha]"), null, "the sheet closes with the token");
+      assert.ok(view.$doc("[data-course-captcha]") == null, "the sheet closes with the token");
     } finally {
       await view.unmount();
     }
+  });
+
+  it("ignores a message from another origin, and from the right origin but another frame", async () => {
+    const view = await mount({ item: "lesson", gate: ENFORCE, solver: null });
+    try {
+      await view.startCheck();
+      await view.waitForFrame();
+      await view.post({ token: "ts-evil" }, { origin: "https://evil.test" });
+      await view.post({ interactive: true }, { origin: "https://evil.test" });
+      await view.post({ token: "ts-other-frame" }, { source: dom.window });
+      await view.post({ interactive: true }, { source: null });
+      assert.equal(view.calls.starts.length, 0, "no token was taken");
+      assert.ok(view.$doc("[role=dialog]") == null, "no sheet was opened");
+      await view.post({ token: "ts-ok" });
+      assert.deepEqual(view.calls.starts.map((s) => s.turnstile), ["ts-ok"]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  for (const how of ["the close button", "the backdrop", "Escape"] as const) {
+    it(`cancelling the sheet with ${how} keeps the answers and shows the error`, async () => {
+      const view = await mount({ item: "test", gate: ENFORCE, solver: null });
+      try {
+        await view.choose("Beta");
+        await view.waitForFrame();
+        // The submit waits for the challenge the first answer started.
+        await view.submitForm();
+        await view.post({ interactive: true });
+        assert.ok(view.$doc("[role=dialog]"), "the sheet opens");
+        assert.equal(dom.window.document.body.style.overflow, "hidden", "the page does not scroll behind it");
+        const dialog = view.$doc("[role=dialog]")!;
+        assert.equal(
+          dialog.getAttribute("aria-describedby"),
+          view.$doc("[data-course-captcha] p")!.id,
+          "described by the body text",
+        );
+        if (how === "the close button") await view.click(view.$doc("[data-course-captcha-close]"));
+        else if (how === "the backdrop") await view.click(view.$doc("[data-course-captcha] > [aria-hidden]"));
+        else await view.press("Escape");
+        assert.ok(view.$doc("[data-course-captcha]") == null, "the sheet closes");
+        assert.equal(dom.window.document.body.style.overflow, "", "scroll is restored");
+        assert.equal(view.calls.submits.length, 0, "nothing was sent");
+        assert.equal(view.calls.starts.length, 0);
+        assert.match(
+          view.container.querySelector("form [role=alert]")?.textContent ?? "",
+          /could not confirm it is you\. Your answers are kept/,
+        );
+        const chosen = [...view.container.querySelectorAll<HTMLInputElement>('[data-question-id="q1"] input')];
+        assert.deepEqual(chosen.map((input) => input.checked), [false, true], "the answer is still there");
+      } finally {
+        await view.unmount();
+      }
+    });
+  }
+
+  it("keeps Tab inside the open sheet", async () => {
+    const view = await mount({ item: "test", gate: ENFORCE, solver: null });
+    try {
+      await view.choose("Alpha");
+      await view.waitForFrame();
+      await view.post({ interactive: true });
+      const close = view.$doc<HTMLElement>("[data-course-captcha-close]")!;
+      const dialog = view.$doc("[role=dialog]")!;
+      // The last tabbable thing in the sheet: the frame, then the help links under it.
+      const tabbable = [...dialog.querySelectorAll<HTMLElement>("a[href], button, iframe")];
+      const last = tabbable[tabbable.length - 1]!;
+      assert.ok(tabbable[0] === close, "the close button is first");
+      // jsdom does not tab into a bare frame as a browser does.
+      view.frame()!.setAttribute("tabindex", "0");
+      const tab = async (shiftKey: boolean) => {
+        const event = new dom.window.KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+        await React.act(async () => void dom.window.document.dispatchEvent(event));
+        return event.defaultPrevented;
+      };
+      // Focus outside the dialog is pulled in.
+      (view.$<HTMLElement>("[data-question-id] input"))!.focus();
+      assert.equal(await tab(false), true);
+      assert.ok(dom.window.document.activeElement === close, "focus is on the close element");
+      // Shift+Tab on the first element wraps to the last; Tab on the last wraps to the first.
+      assert.equal(await tab(true), true);
+      assert.ok(dom.window.document.activeElement === last, "focus wrapped to the last element");
+      assert.equal(await tab(false), true);
+      assert.ok(dom.window.document.activeElement === close, "focus is on the close element");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("gives up silently after 20 seconds without a word from the page", async () => {
+    const view = await mount({ item: "test", gate: ENFORCE, solver: null });
+    const real = dom.window.setTimeout;
+    const silent: Array<() => void> = [];
+    (dom.window as unknown as { setTimeout: unknown }).setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms === 20_000) {
+        silent.push(fn);
+        return -1;
+      }
+      return (real as (...a: unknown[]) => number)(fn, ms, ...rest);
+    }) as typeof real;
+    try {
+      await view.choose("Alpha");
+      await view.waitForFrame();
+      await view.submitForm();
+      assert.equal(silent.length, 1, "one silence timer for the challenge");
+      assert.equal(view.calls.submits.length, 0);
+      await React.act(async () => silent[0]!());
+      await view.tick();
+      assert.ok(view.$doc("[data-course-captcha]") == null, "the frame is gone");
+      assert.equal(view.calls.submits.length, 0, "nothing is sent without a token");
+      assert.match(view.container.querySelector("form [role=alert]")?.textContent ?? "", /./);
+      const chosen = [...view.container.querySelectorAll<HTMLInputElement>('[data-question-id="q1"] input')];
+      assert.deepEqual(chosen.map((input) => input.checked), [true, false]);
+    } finally {
+      (dom.window as unknown as { setTimeout: unknown }).setTimeout = real;
+      await view.unmount();
+    }
+  });
+
+  it("a chunk that fails to load fails that challenge as unavailable; the next challenge imports it again", async () => {
+    let imports = 0;
+    setSheetLoader(() => {
+      imports += 1;
+      if (imports === 1) return Promise.reject(new Error("Failed to fetch dynamically imported module"));
+      return import("./CourseCaptchaSheet.tsx");
+    });
+    const view = await mount({ item: "test", gate: ENFORCE, solver: null });
+    try {
+      await view.choose("Alpha");
+      for (let i = 0; i < 5; i += 1) await view.tick();
+      assert.equal(imports, 1);
+      assert.ok(view.frame() == null, "no frame without the chunk");
+      await view.submitForm();
+      // The submit starts a new challenge, which imports the chunk again.
+      assert.equal(await view.waitForFrame().then(() => imports), 2);
+      await view.post({ token: "ts-after-retry" });
+      assert.equal(view.calls.submits.length, 1);
+      assert.equal(view.calls.submits[0]!.token, "bat_1");
+      assert.deepEqual(view.calls.starts.map((s) => s.turnstile), ["ts-after-retry"]);
+    } finally {
+      setSheetLoader();
+      await view.unmount();
+    }
+  });
+
+  it("a new inline solver on every render neither disposes the attempt nor starts a new challenge", async () => {
+    const view = await mount({ item: "test", gate: ENFORCE, solver: ["ts-1", "ts-2"] });
+    try {
+      await view.choose("Alpha");
+      assert.equal(view.calls.solved.length, 1);
+      const signal = view.calls.solved[0]!.signal;
+      for (let i = 0; i < 3; i += 1) {
+        await view.render((request) => {
+          view.calls.solved.push(request);
+          return Promise.resolve(`inline-${i}`);
+        });
+        await view.tick();
+      }
+      assert.equal(signal.aborted, false, "the attempt was not disposed");
+      assert.equal(view.calls.solved.length, 1, "no new challenge");
+      await view.submitForm();
+      assert.equal(view.calls.solved.length, 1);
+      assert.deepEqual(view.calls.starts.map((s) => s.turnstile), ["ts-1"]);
+      assert.deepEqual(view.calls.submits.map((s) => s.token), ["bat_1"]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("closing the view while the challenge is open sends nothing", async () => {
+    const view = await mount({ item: "test", gate: ENFORCE, solver: null });
+    await view.choose("Alpha");
+    await view.waitForFrame();
+    await view.submitForm();
+    await view.post({ interactive: true });
+    await view.unmount();
+    await view.tick();
+    assert.equal(view.calls.submits.length, 0);
+    assert.equal(view.calls.starts.length, 0);
+    assert.equal(dom.window.document.body.style.overflow, "", "scroll is restored on unmount");
   });
 });

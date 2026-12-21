@@ -40,7 +40,7 @@ function harness(options: {
   return { attempt, requests, startCalls };
 }
 
-describe("test attempt token", () => {
+describe("test attempt token", { timeout: 30_000 }, () => {
   it("reads the gate from the test, then from the lesson check", () => {
     assert.deepEqual(attemptGate(undefined), { required: false, enforced: false, captchaContext: "" });
     assert.deepEqual(
@@ -66,7 +66,7 @@ describe("test attempt token", () => {
     assert.deepEqual(sent, ["bat_1", "bat_1", "bat_1"]);
     assert.equal(h.requests.length, 1, "concurrent calls share one challenge");
     assert.equal(h.requests[0]!.captchaContext, "lms_abc");
-    assert.match(h.requests[0]!.attempt, /^[A-Za-z0-9]{16}$/);
+    assert.match(h.requests[0]!.attempt, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.deepEqual(h.startCalls, [{ testId: "t1", turnstile: "ts-1", key: h.requests[0]!.attempt }]);
   });
 
@@ -193,8 +193,9 @@ describe("test attempt token", () => {
     assert.deepEqual(sent, [undefined, "bat_1"]);
   });
 
-  it("aborts the challenge on dispose", async () => {
+  it("aborts the challenge on dispose and sends nothing", async () => {
     let signal: AbortSignal | undefined;
+    const sent: Array<string | undefined> = [];
     const attempt = createTestAttempt({
       testId: "t1",
       gate: ENFORCED,
@@ -205,10 +206,101 @@ describe("test attempt token", () => {
         }),
       dataSource: { startTestAttempt: async () => ({ attemptToken: "bat" }) },
     });
-    const running = attempt.run(async (token) => token);
+    const running = attempt.run(async (token) => {
+      sent.push(token);
+      return token;
+    });
     await new Promise((resolve) => setTimeout(resolve, 0));
     attempt.dispose();
     assert.equal(signal?.aborted, true);
-    assert.equal(await running, undefined);
+    await assert.rejects(running, (error: unknown) => {
+      assert.ok(error instanceof CourseError);
+      assert.equal(error.code, "captcha_invalid");
+      assert.match(error.message, /disposed/);
+      return true;
+    });
+    assert.deepEqual(sent, [], "no call went out");
+    // A later call is refused the same way, soft mode or not needed included.
+    await assert.rejects(attempt.run(async (token) => token), /disposed/);
+    const plain = createTestAttempt({
+      testId: "t1",
+      gate: { required: false, enforced: false, captchaContext: "" },
+      dataSource: {},
+    });
+    assert.equal(await plain.run(async () => "ok"), "ok");
+    plain.dispose();
+    await assert.rejects(plain.run(async () => "ok"), /disposed/);
+  });
+
+  it("dispose while a call is in flight: no retry after captcha_required", async () => {
+    const h = harness({});
+    const sent: Array<string | undefined> = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const running = h.attempt.run(async (token) => {
+      sent.push(token);
+      await gate;
+      throw new CourseError("captcha_required");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    h.attempt.dispose();
+    release();
+    await assert.rejects(running, /disposed/);
+    assert.deepEqual(sent, ["bat_1"], "the retry was never sent");
+    assert.equal(h.requests.length, 1, "no second challenge");
+  });
+
+  it("enforced without a solver fails fast and sends nothing", async () => {
+    const sent: unknown[] = [];
+    const attempt = createTestAttempt({
+      testId: "t1",
+      gate: ENFORCED,
+      dataSource: { startTestAttempt: async () => ({ attemptToken: "bat" }) },
+    });
+    await assert.rejects(
+      attempt.run(async (token) => sent.push(token)),
+      (error: unknown) => error instanceof CourseError && error.code === "captcha_invalid",
+    );
+    assert.deepEqual(sent, []);
+    // Soft mode, and a data source without startTestAttempt (legacy preview), still send without a token.
+    const soft = createTestAttempt({ testId: "t1", gate: SOFT, dataSource: { startTestAttempt: async () => ({ attemptToken: "bat" }) } });
+    assert.equal(await soft.run(async (token) => token ?? "none"), "none");
+    const legacy = createTestAttempt({ testId: "t1", gate: ENFORCED, dataSource: {}, solve: async () => "ts" });
+    assert.equal(await legacy.run(async (token) => token ?? "none"), "none");
+  });
+
+  it("uses a UUID as the challenge id and idempotency key", async () => {
+    const h = harness({});
+    await h.attempt.run(async (token) => token);
+    const id = h.requests[0]!.attempt;
+    assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.equal(h.startCalls[0]!.key, id);
+    // Without randomUUID the fallback is UUID-shaped too (at most 36 characters).
+    const original = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: { getRandomValues: (bytes: Uint8Array) => bytes.fill(171) },
+    });
+    try {
+      const fallback = harness({});
+      await fallback.attempt.run(async (token) => token);
+      const key = fallback.requests[0]!.attempt;
+      assert.ok(key.length <= 36);
+      assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    } finally {
+      if (original) Object.defineProperty(globalThis, "crypto", original);
+      else delete (globalThis as { crypto?: unknown }).crypto;
+    }
+  });
+
+  it("either the test or the lesson check can ask for a token", () => {
+    // The RPC sends the test's booleans as false, never unset.
+    assert.deepEqual(
+      attemptGate(
+        { attemptTokenRequired: false, captchaEnforced: false, captchaContext: "" },
+        { attemptTokenRequired: true, captchaEnforced: true, captchaContext: "lms_c" },
+      ),
+      { required: true, enforced: true, captchaContext: "lms_c" },
+    );
   });
 });

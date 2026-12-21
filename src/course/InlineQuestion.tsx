@@ -120,6 +120,8 @@ export function InlineQuestion({
       data-inline-question={question.id}
       data-inline-state={tone ?? (locked ? "locked" : "open")}
       aria-labelledby={promptId}
+      // Focusing the card starts the security check, so it is done by "Sprawdź".
+      onFocusCapture={() => attempt?.prepare()}
       className={cn(
         "my-8 flex max-w-[68ch] flex-col gap-3 rounded-2xl border-[1.5px] p-4 sm:p-5",
         "transition-colors duration-200 motion-reduce:transition-none",
@@ -164,7 +166,7 @@ export function InlineQuestion({
         disabled={grading || answered != null || locked}
         correctAnswer={feedback?.correctAnswer}
         onChange={(value) => {
-          // The first touch starts the security check, so it is done by "Sprawdź".
+          // Fallback for a touch that did not focus (Safari does not focus radios on click).
           attempt?.prepare();
           setDraft(value);
         }}

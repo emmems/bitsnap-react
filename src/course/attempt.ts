@@ -18,6 +18,10 @@
  *   challenge. Nothing here touches the answers: the caller keeps them.
  * - No token needed, or a data source without `startTestAttempt` (an older
  *   preview): calls go out without a token, as before.
+ * - Enforced but no solver: no challenge can run, so a call fails with
+ *   `captcha_invalid` instead of going out without a token.
+ * - After `dispose()` every call rejects with `captcha_invalid` ("disposed")
+ *   and sends nothing: the caller is gone.
  */
 import { CourseError, type CourseDataSource, type LessonCheck, type Test } from "./types";
 
@@ -48,15 +52,19 @@ export type AttemptGate = {
   captchaContext: string;
 };
 
-/** The gate of a test; the lesson check's hints fill in what the test lacks. */
+/**
+ * The gate of a test. Either the test or the lesson check asking for a token
+ * is enough (`||`: the RPC always sends the test's booleans, `false` included,
+ * so "unset" cannot mean "ask the check").
+ */
 export function attemptGate(
   test: Pick<Test, "attemptTokenRequired" | "captchaEnforced" | "captchaContext"> | undefined,
   check?: Pick<LessonCheck, "attemptTokenRequired" | "captchaEnforced" | "captchaContext">,
 ): AttemptGate {
-  const required = test?.attemptTokenRequired ?? check?.attemptTokenRequired ?? false;
+  const required = Boolean(test?.attemptTokenRequired || check?.attemptTokenRequired);
   return {
     required,
-    enforced: required && (test?.captchaEnforced ?? check?.captchaEnforced ?? false),
+    enforced: required && Boolean(test?.captchaEnforced || check?.captchaEnforced),
     captchaContext: test?.captchaContext || check?.captchaContext || "",
   };
 }
@@ -79,17 +87,25 @@ export interface TestAttempt {
    * Rejects with the call's error, or with the challenge's in enforced mode.
    */
   run<T>(call: (attemptToken: string | undefined) => Promise<T>): Promise<T>;
-  /** Aborts a challenge in flight; later calls go out without a token. */
+  /** Aborts a challenge in flight; later calls reject with `captcha_invalid` and send nothing. */
   dispose(): void;
 }
 
+/** A new id per challenge and start: a UUID (36 characters, within `{1,36}` and `{1,64}`). */
 function randomId(): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const crypto = (
+    globalThis as {
+      crypto?: { randomUUID?: () => string; getRandomValues?: (a: Uint8Array) => Uint8Array };
+    }
+  ).crypto;
+  if (crypto?.randomUUID) return crypto.randomUUID();
   const bytes = new Uint8Array(16);
-  const crypto = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
   if (crypto?.getRandomValues) crypto.getRandomValues(bytes);
   else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
-  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function codeOf(error: unknown): string | undefined {
@@ -109,6 +125,9 @@ export function createTestAttempt(options: {
   const required =
     gate.required && dataSource.startTestAttempt != null && solve != null;
   const controller = new AbortController();
+  // Enforced and nothing can solve the challenge: sending without a token would only be refused.
+  const unsolvable = gate.enforced && dataSource.startTestAttempt != null && solve == null;
+  const gone = () => new CourseError("captcha_invalid", "disposed");
   // `null`: go on without a token (not needed, or the soft fallback).
   let token: { value: string; expiresAt?: number } | null | undefined = required ? undefined : null;
   let pending: Promise<string | undefined> | undefined;
@@ -189,15 +208,22 @@ export function createTestAttempt(options: {
       acquire().catch(() => undefined);
     },
     async run(call) {
+      if (controller.signal.aborted) throw gone();
+      if (unsolvable) throw new CourseError("captcha_invalid", "no captcha solver");
       const first = await acquire();
+      // Disposed while the challenge was in flight: the caller is gone, send nothing.
+      if (controller.signal.aborted) throw gone();
       try {
         return await call(first);
       } catch (error) {
         if (!required || codeOf(error) !== "captcha_required") throw error;
+        if (controller.signal.aborted) throw gone();
         // The token was not taken (expired, rotated, foreign): one new challenge, one retry.
         // A soft fallback the server now refuses gets a challenge too.
         if (token === null || token?.value === first) token = undefined;
-        return call(await acquire());
+        const next = await acquire();
+        if (controller.signal.aborted) throw gone();
+        return call(next);
       }
     },
     dispose() {

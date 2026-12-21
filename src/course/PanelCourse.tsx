@@ -123,7 +123,11 @@ export type PanelCourseProps = {
    * Solves the Cloudflare Turnstile check a test may need before its first
    * answer (since 1.48.0): `(request) => Promise<turnstileToken>`. By default
    * the player frames the Bitsnap challenge page, invisible unless the
-   * learner has to click. Pass your own where no iframe can run.
+   * learner has to click. Pass your own where no iframe can run. Keep it
+   * stable (`useCallback`, or a module-level function): the player calls the
+   * latest one for each new challenge, and an inline function does not restart
+   * an attempt, but a stable one keeps the view value (and its memo) steady.
+   * With no solver on an enforced test, answers fail with `captcha_invalid`.
    */
   captchaSolver?: CaptchaSolver;
 };

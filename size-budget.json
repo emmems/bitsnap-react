@@ -60,7 +60,7 @@
         "node_modules/react/",
         "node_modules/react-dom/"
       ],
-      "jsGzipKB": 28.5
+      "jsGzipKB": 28.3
     },
     "models": {
       "jsGzipKB": 16.9

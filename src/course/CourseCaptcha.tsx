@@ -1,6 +1,5 @@
+import { createPortal } from "react-dom";
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -8,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { cn } from "../lib/utils";
 import type { CaptchaRequest, CaptchaSolver } from "./attempt";
 import type { CourseTexts } from "./texts";
 import { CourseError } from "./types";
@@ -62,11 +62,8 @@ export function useWebCaptchaSolver({
           return;
         }
         const root = rootRef.current;
-        const dark =
-          root?.closest(".dark") != null ||
-          (root?.closest(".light") == null &&
-            typeof window.matchMedia === "function" &&
-            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        // The same signal as the sheet's `dark:` classes (`.dark *`), never the OS setting.
+        const dark = root?.closest(".dark") != null;
         const entry: Pending = { request, theme: dark ? "dark" : "light", resolve, reject };
         request.signal.addEventListener(
           "abort",
@@ -79,18 +76,26 @@ export function useWebCaptchaSolver({
     [advance, rootRef, settle],
   );
 
-  const element = pending ? (
-    <Suspense fallback={null}>
-      <ChallengeSheet
-        key={pending.request.attempt}
-        pending={pending}
-        texts={texts}
-        locale={locale}
-        onToken={(token) => settle(pending, { token })}
-        onError={(error) => settle(pending, { error })}
-      />
-    </Suspense>
-  ) : null;
+  // Portalled to the body (a fixed overlay must not sit inside the course's
+  // layout), so the `.dark` ancestor the sheet's `dark:` classes need is given
+  // back on the wrapper. Nothing renders (and nothing touches `document`) until
+  // a challenge is pending, so the server render is empty.
+  const element =
+    pending && typeof document !== "undefined"
+      ? createPortal(
+          <div className={cn("font-inter", pending.theme === "dark" && "dark")}>
+            <ChallengeSlot
+              key={pending.request.attempt}
+              pending={pending}
+              texts={texts}
+              locale={locale}
+              onToken={(token) => settle(pending, { token })}
+              onError={(error) => settle(pending, { error })}
+            />
+          </div>,
+          document.body,
+        )
+      : null;
 
   return { solver, element };
 }
@@ -112,8 +117,48 @@ function Unloaded({ onError }: ChallengeSheetProps) {
   return null;
 }
 
-// The sheet and the Turnstile frame are a separate chunk: most views never need them.
-const ChallengeSheet = lazy(
-  (): Promise<{ default: (props: ChallengeSheetProps) => ReactNode }> =>
-    import("./CourseCaptchaSheet").catch(() => ({ default: Unloaded })),
-);
+type SheetComponent = (props: ChallengeSheetProps) => ReactNode;
+
+// The sheet and the Turnstile frame are a separate chunk: most views never need
+// them. The import promise lives here, not in `React.lazy`, because `lazy`
+// caches a failure for good: a failed import is forgotten, so the next
+// challenge tries the chunk again.
+let sheetLoader: () => Promise<{ default: SheetComponent }> = () => import("./CourseCaptchaSheet");
+let sheetImport: Promise<SheetComponent | null> | undefined;
+let loadedSheet: SheetComponent | undefined;
+
+function loadSheet(): Promise<SheetComponent | null> {
+  sheetImport ??= sheetLoader().then(
+    (module) => (loadedSheet = module.default),
+    () => {
+      sheetImport = undefined;
+      return null;
+    },
+  );
+  return sheetImport;
+}
+
+/** Test seam: replaces how the sheet chunk is imported and forgets what was loaded. */
+export function setSheetLoader(loader?: () => Promise<{ default: SheetComponent }>) {
+  sheetLoader = loader ?? (() => import("./CourseCaptchaSheet"));
+  sheetImport = undefined;
+  loadedSheet = undefined;
+}
+
+/** Loads the sheet chunk for this challenge; `null` (failed) fails the challenge. */
+function ChallengeSlot(props: ChallengeSheetProps) {
+  const [Sheet, setSheet] = useState<SheetComponent | null | undefined>(() => loadedSheet);
+  useEffect(() => {
+    if (Sheet !== undefined) return;
+    let live = true;
+    void loadSheet().then((component) => {
+      if (live) setSheet(() => component);
+    });
+    return () => {
+      live = false;
+    };
+  }, [Sheet]);
+  if (Sheet === undefined) return null;
+  if (Sheet === null) return <Unloaded {...props} />;
+  return <Sheet {...props} />;
+}

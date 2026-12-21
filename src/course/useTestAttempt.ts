@@ -9,12 +9,20 @@ export type AttemptRunner = Pick<TestAttempt, "prepare" | "run">;
  * One attempt of a test (`createTestAttempt`) for the life of the component:
  * a new mount (a retake, a new form) is a new attempt. The challenge in
  * flight is aborted on unmount.
+ *
+ * The attempt is keyed on the test and its gate only. The data source and the
+ * `captchaSolver` of the course view are read through refs on every call, so a
+ * new identity of either never starts a new attempt (and never a new
+ * challenge). Still, pass a stable solver (`useCallback`, or a module-level
+ * function): the latest one is used for challenges started later.
  */
 export function useTestAttempt(
   testId: string | undefined,
   gate: AttemptGate,
 ): AttemptRunner {
-  const { dataSource, captchaSolver } = useCourseView();
+  const view = useCourseView();
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const key = `${testId ?? ""}|${gate.required}|${gate.enforced}|${gate.captchaContext}`;
   const current = useRef<{ key: string; attempt: TestAttempt } | undefined>(undefined);
   const gateRef = useRef(gate);
@@ -27,15 +35,22 @@ export function useTestAttempt(
       current.current = {
         key,
         attempt: createTestAttempt({
-          dataSource,
+          // Read at call time: the latest data source and solver, same attempt.
+          dataSource: {
+            startTestAttempt: viewRef.current.dataSource.startTestAttempt
+              ? (...args) => viewRef.current.dataSource.startTestAttempt!(...args)
+              : undefined,
+          },
           testId,
           gate: gateRef.current,
-          solve: captchaSolver,
+          solve: viewRef.current.captchaSolver
+            ? (request) => viewRef.current.captchaSolver!(request)
+            : undefined,
         }),
       };
     }
     return current.current.attempt;
-  }, [key, testId, dataSource, captchaSolver]);
+  }, [key, testId]);
 
   useEffect(
     () => () => {

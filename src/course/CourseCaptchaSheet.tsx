@@ -11,6 +11,9 @@ import { HAIRLINE, MUTED } from "./ui";
 /** The page never answered (blocked, offline) and nobody has to click: give up. */
 const SILENT_TIMEOUT_MS = 20_000;
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])';
+
 /**
  * One `lms_test_start` challenge: no space while Turnstile decides on its
  * own, a sheet with the widget when the learner has to click. A separate
@@ -25,6 +28,7 @@ export default function ChallengeSheet({
 }: ChallengeSheetProps) {
   const [interactive, setInteractive] = useState(false);
   const titleId = `course-captcha-${pending.request.attempt}`;
+  const bodyId = `${titleId}-body`;
   const sheetRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<Element | null>(null);
 
@@ -49,14 +53,55 @@ export default function ChallengeSheet({
   }, [interactive]);
 
   const cancel = () => onError(new CourseError("captcha_invalid", "dismissed"));
+  const cancelRef = useRef(cancel);
+  cancelRef.current = cancel;
+
+  // Escape closes, Tab stays inside the dialog (the Turnstile frame is
+  // cross-origin: its own keys are its business), and the page behind does not
+  // scroll while the sheet is up.
+  useEffect(() => {
+    if (!interactive) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancelRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const sheet = sheetRef.current;
+      if (!sheet) return;
+      const items = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      const active = document.activeElement;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (first == null || last == null) {
+        event.preventDefault();
+        sheet.focus({ preventScroll: true });
+      } else if (!sheet.contains(active) || active === sheet) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus({ preventScroll: true });
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    const body = document.body;
+    const overflow = body.style.overflow;
+    body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      body.style.overflow = overflow;
+    };
+  }, [interactive]);
 
   return (
     <div
       data-course-captcha={interactive ? "interactive" : "silent"}
       className={interactive ? "fixed inset-0 z-50" : "pointer-events-none fixed bottom-0 left-0 h-0 w-full overflow-hidden"}
-      onKeyDown={(event) => {
-        if (interactive && event.key === "Escape") cancel();
-      }}
     >
       {interactive && (
         <div
@@ -70,6 +115,7 @@ export default function ChallengeSheet({
         role={interactive ? "dialog" : undefined}
         aria-modal={interactive || undefined}
         aria-labelledby={interactive ? titleId : undefined}
+        aria-describedby={interactive ? bodyId : undefined}
         tabIndex={interactive ? -1 : undefined}
         className={
           interactive
@@ -94,7 +140,7 @@ export default function ChallengeSheet({
               <h2 id={titleId} className="text-base font-semibold tracking-tight">
                 {courseText(texts, "captchaTitle")}
               </h2>
-              <p className={cn("text-sm leading-relaxed", MUTED)}>
+              <p id={bodyId} className={cn("text-sm leading-relaxed", MUTED)}>
                 {courseText(texts, "captchaBody")}
               </p>
             </div>

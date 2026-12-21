@@ -198,6 +198,7 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
               key={question.id}
               className={cn("flex flex-col gap-3 border-t py-5 first:border-t-0 first:pt-0", HAIRLINE)}
               data-question-id={question.id}
+              onFocusCapture={() => attempt.prepare()}
             >
               <p className="font-medium break-words">
                 <span className={cn("mr-1 tabular-nums", MUTED)}>{index + 1}.</span>
@@ -208,6 +209,7 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
                 answer={answerOf(question)}
                 disabled={result != null || submitting || outOfAttempts}
                 onChange={(answer) => {
+                  // Fallback for a touch that did not focus (Safari does not focus radios on click).
                   attempt.prepare();
                   setAnswers((current) => ({ ...current, [question.id]: answer }));
                 }}

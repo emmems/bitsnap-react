@@ -124,6 +124,9 @@ defaults, overridable through `texts`).
   hash otherwise (it ignores the order of shuffled items). A full set
   that came back after a reload is never stored by itself: the lesson shows
   "Wynik nie został zapisany" with "Zapisz wynik".
+  Upgrade note: once the server sends `version`, the key moves from the
+  content hash to `v<n>`, so answers kept in a tab (`sessionStorage`) before
+  the rollout are not found once; the learner answers those questions again.
 - **Turnstile on tests.** When the server marks a test or a lesson check
   `attemptTokenRequired`, the first answer of an attempt waits for one
   Cloudflare Turnstile check (`/challenge?action=lms_test_start`, framed
@@ -132,7 +135,9 @@ defaults, overridable through `texts`).
   token with every `GetAnswerFeedback` and `SubmitTest` of the attempt; it
   renews the token before it expires and, after `captcha_required`, runs the
   check again and retries once. With `captchaEnforced: false` a failed check
-  goes on without a token. A failure never loses answers: they stay on screen
+  goes on without a token. An enforced test with no solver fails with
+  `captcha_invalid` and sends nothing; a disposed attempt (the view closed)
+  rejects and sends nothing. Pass a stable `captchaSolver`. A failure never loses answers: they stay on screen
   and in the `AnswerStore`, with a retry. An older server (no fields) works as
   before. `PanelCourse` takes `captchaSolver` (`(request) => Promise<token>`)
   to replace the web solver; `course-core` exports `createTestAttempt`,
