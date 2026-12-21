@@ -129,3 +129,70 @@ test("shows a locked lesson page when a deep link points at a locked item", () =
 test("never renders lesson html on the server", () => {
   assert.equal(course.sanitizeLessonHtml("<p>hi</p>"), "");
 });
+
+// The card of a lesson check, rendered on the server from the source (it is
+// not a public export): what the learner sees before opening the check.
+function loadCheckCard() {
+  const path = require("node:path");
+  const { buildSync } = require("esbuild");
+  const root = path.resolve(__dirname, "..");
+  const out = buildSync({
+    stdin: {
+      contents: [
+        'export { LessonCheckCard } from "./src/course/LessonCheck";',
+        'export { CourseViewProvider } from "./src/course/context";',
+        'export { getCourseTexts } from "./src/course/texts";',
+      ].join("\n"),
+      resolveDir: root,
+      loader: "ts",
+    },
+    bundle: true,
+    write: false,
+    format: "cjs",
+    platform: "node",
+    jsx: "automatic",
+    tsconfig: path.join(root, "tsconfig.json"),
+    external: ["react", "react-dom", "react/jsx-runtime"],
+    logLevel: "silent",
+  });
+  const module = { exports: {} };
+  new Function("module", "exports", "require", out.outputFiles[0].text)(
+    module,
+    module.exports,
+    require,
+  );
+  return module.exports;
+}
+
+test("renders the lesson check card on the server, before and after an attempt", () => {
+  const { LessonCheckCard, CourseViewProvider, getCourseTexts } = loadCheckCard();
+  const render = (check, locale) =>
+    renderToString(
+      React.createElement(
+        CourseViewProvider,
+        {
+          value: { dataSource, texts: getCourseTexts(undefined, locale), preview: false },
+        },
+        React.createElement(LessonCheckCard, { check, onStart: () => {} }),
+      ),
+    );
+  const fresh = render(
+    { testId: "c1", title: "", questionCount: 4, attemptCount: 0 },
+    "pl",
+  );
+  assert.match(fresh, /data-lesson-check-card/);
+  assert.match(fresh, /Sprawdzian po lekcji/);
+  assert.match(fresh, /4 pytania · ok\. 1 min/);
+  assert.match(fresh, /Zacznij/);
+  assert.match(fresh, /aria-labelledby="lesson-check-c1"/);
+
+  const attempted = render(
+    { testId: "c1", title: "Pivot check", questionCount: 5, attemptCount: 2, latestScorePercent: 75 },
+    "en-US",
+  );
+  assert.match(attempted, /Pivot check/);
+  assert.match(attempted, /Latest attempt: 75%/);
+  assert.match(attempted, /5 questions/);
+  assert.match(attempted, /Retake the check/);
+  assert.doesNotMatch(attempted, /data-lesson-check-runner/);
+});

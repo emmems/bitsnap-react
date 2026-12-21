@@ -513,7 +513,9 @@ Rules:
   lesson content, bar offer after completion, one question per screen graded
   by `getAnswerFeedback`, one `submitTest` per attempt. The question inputs live
   in `QuestionEditors.tsx`, shared with `TestPane`. A data source without
-  `getAnswerFeedback` shows no check; unknown question kinds are skipped.
+  `getAnswerFeedback` shows no check; kinds other than mcq, fill_gap and
+  sort_order are skipped (the stored percent counts them as 0, a server
+  rule). The runner (`LessonCheckRunner.tsx`) is a lazy chunk.
 - The contract is drafted in `proto-draft/` (see its README); generated code in
   `src/gen/proto/public/v1/user_panel_course_*` comes from
   `./proto-course-draft.sh`.

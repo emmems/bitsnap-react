@@ -179,7 +179,9 @@ describe("course lesson controls", () => {
         const article = view.container.querySelector("article")!;
         assert.ok(bar.classList.contains("bottom-[var(--course-mobile-bottom,0px)]"));
         assert.ok(bar.classList.contains("lg:sticky"), "sticky at the bottom on desktop");
-        assert.ok(article.classList.contains("pb-[calc(5rem+env(safe-area-inset-bottom)+var(--course-mobile-bottom,0px))]"));
+        // Padded by the measured bar height, above the panel's tab bar.
+        assert.ok(article.classList.contains("pb-[calc(var(--lesson-bar,calc(4rem+env(safe-area-inset-bottom)))+var(--course-mobile-bottom,0px)+1rem)]"));
+        assert.match(article.getAttribute("style") ?? "", /--lesson-bar: \d+px/);
         assert.ok(article.classList.contains("lg:pb-0"));
         const wrapper = view.container.querySelector('[class*="--course-mobile-bottom:calc"]');
         assert.equal(Boolean(wrapper), panel);
@@ -625,17 +627,30 @@ describe("lesson check", () => {
   type Calls = {
     feedback: Array<{ testId: string; questionId: string; answer: unknown }>;
     submits: Array<{ testId: string; answers: Record<string, unknown> }>;
+    saves: Array<{ lessonId: string; completed: boolean }>;
     navigated: string[];
   };
 
   async function mountCheck(
-    options: { feedback?: boolean; attemptCount?: number; latest?: number } = {},
+    options: {
+      feedback?: boolean;
+      attemptCount?: number;
+      latest?: number;
+      completed?: boolean;
+      video?: boolean;
+      last?: boolean;
+      title?: string;
+      failFeedback?: number;
+      failSubmit?: number;
+    } = {},
   ) {
     const container = dom.window.document.getElementById("root")!;
     const root = createRoot(container);
-    const calls: Calls = { feedback: [], submits: [], navigated: [] };
+    const calls: Calls = { feedback: [], submits: [], saves: [], navigated: [] };
     const course = sampleCourse({ resumeItemId: "l2" });
     course.sections[1].items[0].locked = false;
+    let feedbackFailures = options.failFeedback ?? 0;
+    let submitFailures = options.failSubmit ?? 0;
     const lesson: Lesson = {
       id: "l2",
       sectionId: "m1",
@@ -643,21 +658,29 @@ describe("lesson check", () => {
       description: "Lesson description",
       contentHtml: "",
       attachments: [],
-      completed: true,
+      completed: options.completed ?? true,
       positionSeconds: 0,
       myRating: 0,
       averageRating: 0,
       ratingCount: 0,
       prev: { id: "l1", kind: "lesson" },
-      next: { id: "l3", kind: "lesson" },
+      next: options.last ? undefined : { id: "l3", kind: "lesson" },
+      ...(options.video
+        ? { video: { hlsUrl: "https://stream.test/l2.m3u8", durationSeconds: 100 } }
+        : {}),
       check: {
         testId: "c1",
-        title: "Lesson check",
+        title: options.title ?? "Lesson check",
         questionCount: 3,
         attemptCount: options.attemptCount ?? 0,
         latestScorePercent: options.latest,
       },
     };
+    if (options.last) {
+      // The lesson is the last item of the course.
+      course.sections = [{ ...course.sections[0], items: course.sections[0].items.slice(0, 2) }];
+      course.finalItems = [];
+    }
     const test = {
       id: "c1",
       title: "Lesson check",
@@ -705,12 +728,20 @@ describe("lesson check", () => {
       getLesson: async () => lesson,
       listQuestions: async () => [],
       listSubmissions: async () => ({ submissions: [], bestScorePercent: 0, attemptCount: 0 }),
-      saveProgress: async () => ({ completed: true, completedLessons: 2, progressPercent: 50 }),
+      saveProgress: async (input: { lessonId: string; completed: boolean }) => {
+        calls.saves.push({ lessonId: input.lessonId, completed: input.completed });
+        return { completed: input.completed, completedLessons: 2, progressPercent: 50 };
+      },
       getTest: async () => test,
       submitTest: async (testId: string, answers: Record<string, unknown>) => {
         calls.submits.push({ testId, answers });
+        if (submitFailures > 0) {
+          submitFailures -= 1;
+          throw new Error("network down");
+        }
         return {
-          submission: { id: "sub-1", scorePercent: 50, passed: true, durationMs: 1000 },
+          // The server counts the skipped kind as 0: 1 of 3 questions.
+          submission: { id: "sub-1", scorePercent: 33, passed: true, durationMs: 1000 },
           results: [],
         };
       },
@@ -723,6 +754,10 @@ describe("lesson check", () => {
               answer: unknown,
             ) => {
               calls.feedback.push({ testId, questionId, answer });
+              if (feedbackFailures > 0) {
+                feedbackFailures -= 1;
+                throw new Error("network down");
+              }
               return questionId === "q1"
                 ? {
                     correct: false,
@@ -733,6 +768,8 @@ describe("lesson check", () => {
             },
           }),
     } as unknown as CourseDataSource;
+    const tick = () =>
+      React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     await React.act(async () =>
       root.render(
         <PanelCourse
@@ -744,13 +781,13 @@ describe("lesson check", () => {
         />,
       ),
     );
-    await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    await tick();
     const $ = <T extends Element = HTMLElement>(selector: string) =>
       container.querySelector<T & Element>(selector) as T | null;
     const click = async (element: Element | null | undefined) => {
       assert.ok(element);
       await React.act(async () => (element as HTMLElement).click());
-      await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+      await tick();
     };
     const choose = async (label: string) => {
       const row = [...container.querySelectorAll("label")].find(
@@ -758,33 +795,89 @@ describe("lesson check", () => {
       );
       await click(row?.querySelector("input"));
     };
+    /** Opens the check from the card and waits for the runner chunk and the test. */
+    const start = async (selector = "[data-lesson-check-start]") => {
+      await click($(selector));
+      for (let i = 0; i < 20 && $("[data-lesson-check-progress]") == null; i += 1) await tick();
+      assert.ok($("[data-lesson-check-progress]"), "the runner loaded");
+    };
+    /** Plays the lesson video to its end (the lesson completes during this view). */
+    const finishVideo = async () => {
+      const video = container.querySelector("video")!;
+      Object.defineProperty(video, "currentTime", { value: 100, configurable: true });
+      Object.defineProperty(video, "duration", { value: 100, configurable: true });
+      await React.act(async () => void video.dispatchEvent(new dom.window.Event("ended")));
+      await tick();
+    };
     const unmount = async () => {
       await React.act(async () => root.unmount());
     };
-    return { container, calls, $, click, choose, unmount };
+    return { container, calls, $, click, choose, start, finishVideo, unmount };
   }
 
-  it("offers the check in the bar after the lesson and under the content", async () => {
+  it("shows the card under the content, and no bar offer when the lesson was completed before", async () => {
     const view = await mountCheck();
     try {
-      const offer = view.$("[data-course-check-offer]");
-      assert.ok(offer, "the bar offers the check of a completed lesson");
-      assert.equal(
-        view.$("[data-course-check-start]")?.textContent,
-        "Check yourself · 3 questions · about 1 min",
-      );
-      assert.equal(view.$("[data-course-complete]"), null, "the lesson is already complete");
       const card = view.$("[data-lesson-check-card]")!;
       assert.match(card.textContent ?? "", /Lesson check/);
       assert.match(card.textContent ?? "", /3 questions · about 1 min/);
       assert.match(view.$("[data-lesson-check-start]")?.textContent ?? "", /Start/);
+      assert.equal(view.$("[data-course-check-offer]"), null, "a revisit gets no offer");
+      assert.ok(view.$("[data-course-next]"));
+    } finally {
+      await view.unmount();
+    }
+  });
 
-      // "Pomiń" only dismisses the offer: the bar moves on as before.
+  it("offers the check above Prev / Next once the video completes the lesson in this view", async () => {
+    const view = await mountCheck({ completed: false, video: true });
+    try {
+      assert.equal(view.$("[data-course-check-offer]"), null);
+      await view.finishVideo();
+      assert.deepEqual(view.calls.saves.at(-1), { lessonId: "l2", completed: true });
+      assert.ok(view.$("[data-course-check-offer]"), "the bar offers the check");
+      assert.equal(
+        view.$("[data-course-check-start]")?.textContent,
+        "Check yourself · 3 questions · about 1 min",
+      );
+      // The navigation stays reachable next to the offer.
+      const nav = view.$('[data-lesson-navigation="bar"]')!;
+      assert.ok(nav.querySelector("[data-course-check-offer]"));
+      const next = nav.querySelector<HTMLButtonElement>("[data-course-next]")!;
+      assert.equal(next.disabled, false);
+      assert.ok([...nav.querySelectorAll("button")].some((b) => /Previous/.test(b.textContent ?? "")));
+
+      // "Pomiń" only dismisses the offer; focus lands on the next item.
       await view.click(view.$("[data-course-check-skip]"));
       assert.equal(view.$("[data-course-check-offer]"), null);
-      const next = view.$<HTMLButtonElement>("[data-course-next]")!;
-      assert.equal(dom.window.document.activeElement, next);
+      assert.equal(dom.window.document.activeElement, view.$("[data-course-next]"));
       assert.deepEqual(view.calls.navigated, []);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("moves focus to the card after Pomiń on the last lesson", async () => {
+    const view = await mountCheck({ completed: false, video: true, last: true });
+    try {
+      await view.finishVideo();
+      assert.ok(view.$("[data-course-check-offer]"));
+      await view.click(view.$("[data-course-check-skip]"));
+      assert.equal(view.$<HTMLButtonElement>("[data-course-next]")?.disabled, true);
+      assert.equal(dom.window.document.activeElement, view.$("[data-lesson-check-start]"));
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("completes an incomplete lesson with a check and moves on in one click", async () => {
+    const view = await mountCheck({ completed: false });
+    try {
+      assert.ok(view.$("[data-lesson-check-card]"));
+      assert.equal(view.$("[data-course-check-offer]"), null);
+      await view.click(view.$("[data-course-complete]"));
+      assert.deepEqual(view.calls.saves, [{ lessonId: "l2", completed: true }]);
+      assert.deepEqual(view.calls.navigated, ["l3"]);
     } finally {
       await view.unmount();
     }
@@ -793,10 +886,14 @@ describe("lesson check", () => {
   it("runs one question per screen, skips an unknown kind and stores one attempt", async () => {
     const view = await mountCheck();
     try {
-      await view.click(view.$("[data-course-check-start]"));
-      assert.ok(view.$("[data-lesson-check-runner]"));
+      await view.start();
+      const runner = view.$("[data-lesson-check-runner]")!;
+      assert.equal(runner.getAttribute("aria-label"), "Lesson check");
       assert.equal(view.$('[data-lesson-navigation="bar"]'), null);
       assert.equal(view.$("[data-lesson-check-progress]")?.textContent, "1 of 2");
+      const bar = () => view.$("[data-lesson-check-progressbar]")!;
+      assert.equal(bar().getAttribute("aria-valuenow"), "0");
+      assert.equal(bar().getAttribute("aria-valuetext"), "0 of 2");
       const grade = () => view.$<HTMLButtonElement>("[data-lesson-check-grade]")!;
       assert.equal(grade().disabled, true, "Check waits for an answer");
 
@@ -806,6 +903,8 @@ describe("lesson check", () => {
       assert.deepEqual(view.calls.feedback, [
         { testId: "c1", questionId: "q1", answer: { type: "mcq", selectedIds: ["a"] } },
       ]);
+      assert.equal(bar().getAttribute("aria-valuenow"), "1");
+      assert.equal(bar().getAttribute("aria-valuetext"), "1 of 2");
       const verdict = view.$("[data-lesson-check-verdict]")!;
       assert.equal(verdict.getAttribute("data-lesson-check-verdict"), "wrong");
       assert.match(verdict.textContent ?? "", /Not this time/);
@@ -847,19 +946,88 @@ describe("lesson check", () => {
         [...summary.querySelectorAll("li [role=img]")].map((i) => i.getAttribute("aria-label")),
         ["wrong", "correct"],
       );
-      // One SubmitTest for the attempt, with no answer for the unknown kind.
+      // One SubmitTest for the attempt, with exactly the graded answers and
+      // none for the unknown kind.
       assert.equal(view.calls.submits.length, 1);
-      assert.deepEqual(Object.keys(view.calls.submits[0]!.answers), ["q1", "q3"]);
+      assert.deepEqual(view.calls.submits[0]!.answers, {
+        q1: view.calls.feedback[0]!.answer,
+        q3: view.calls.feedback[1]!.answer,
+      });
       assert.equal(view.calls.feedback.length, 2);
+      // The stored percent, the same number the card shows afterwards.
+      assert.equal(view.$("[data-lesson-check-percent]")?.textContent, "Score: 33%");
       const next = view.$<HTMLButtonElement>("[data-lesson-check-next]")!;
       assert.equal(next.disabled, false);
       assert.match(next.textContent ?? "", /Next lesson: Lesson l3/);
 
-      // Back on the lesson, the card shows the latest attempt.
+      // Back on the lesson: the card shows the latest attempt, counts the
+      // questions this player shows, and takes the focus back.
       await view.click(view.$("[data-lesson-check-close]"));
-      assert.match(view.$("[data-lesson-check-latest]")?.textContent ?? "", /Latest attempt: 50%/);
-      assert.match(view.$("[data-lesson-check-start]")?.textContent ?? "", /Retake the check/);
+      const start = view.$("[data-lesson-check-start]")!;
+      assert.match(view.$("[data-lesson-check-latest]")?.textContent ?? "", /Latest attempt: 33%/);
+      assert.match(view.$("[data-lesson-check-card]")?.textContent ?? "", /2 questions/);
+      assert.match(start.textContent ?? "", /Retake the check/);
+      assert.equal(dom.window.document.activeElement, start);
       assert.equal(view.$("[data-course-check-offer]"), null, "no offer after an attempt");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("returns the focus to the card's start button when the check is closed early", async () => {
+    const view = await mountCheck({ title: "  " });
+    try {
+      await view.start();
+      assert.equal(
+        view.$("[data-lesson-check-runner]")?.getAttribute("aria-label"),
+        "Lesson check",
+        "a check without a title is still named",
+      );
+      await view.click(view.$("[data-lesson-check-close]"));
+      assert.equal(view.$("[data-lesson-check-runner]"), null);
+      assert.equal(dom.window.document.activeElement, view.$("[data-lesson-check-start]"));
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("shows a grading failure as an alert and grades again on retry", async () => {
+    const view = await mountCheck({ failFeedback: 1 });
+    try {
+      await view.start();
+      await view.choose("Refresh the table");
+      await view.click(view.$("[data-lesson-check-grade]"));
+      const alert = view.$("[data-lesson-check-grade-bar] [role=alert]");
+      assert.ok(alert, "the failure is announced");
+      assert.equal(view.$("[data-lesson-check-verdict]"), null);
+      const grade = view.$<HTMLButtonElement>("[data-lesson-check-grade]")!;
+      assert.equal(grade.disabled, false, "the learner can try again");
+      await view.click(grade);
+      assert.equal(view.calls.feedback.length, 2);
+      assert.ok(view.$("[data-lesson-check-verdict]"));
+      assert.equal(view.$("[data-lesson-check-grade-bar] [role=alert]"), null);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("keeps Next disabled while the attempt is not stored, and Retry submits it again", async () => {
+    const view = await mountCheck({ failSubmit: 1 });
+    try {
+      await view.start();
+      for (const label of ["Refresh the table", "No"]) {
+        await view.choose(label);
+        await view.click(view.$("[data-lesson-check-grade]"));
+        await view.click(view.$("[data-lesson-check-continue]"));
+      }
+      assert.equal(view.calls.submits.length, 1);
+      assert.ok(view.$("[data-lesson-check-save-error][role=alert]"));
+      assert.equal(view.$<HTMLButtonElement>("[data-lesson-check-next]")?.disabled, true);
+      await view.click(view.$("[data-lesson-check-save-retry]"));
+      assert.equal(view.calls.submits.length, 2);
+      assert.deepEqual(view.calls.submits[1]!.answers, view.calls.submits[0]!.answers);
+      assert.equal(view.$("[data-lesson-check-save-error]"), null);
+      assert.equal(view.$<HTMLButtonElement>("[data-lesson-check-next]")?.disabled, false);
     } finally {
       await view.unmount();
     }
@@ -869,7 +1037,7 @@ describe("lesson check", () => {
     const view = await mountCheck({ attemptCount: 1, latest: 100 });
     try {
       assert.equal(view.$("[data-course-check-offer]"), null);
-      await view.click(view.$("[data-lesson-check-start]"));
+      await view.start();
       for (const label of ["Value field", "No"]) {
         await view.choose(label);
         await view.click(view.$("[data-lesson-check-grade]"));
@@ -892,6 +1060,76 @@ describe("lesson check", () => {
       assert.ok(view.$("[data-course-next]"));
     } finally {
       await view.unmount();
+    }
+  });
+});
+
+describe("course test results", () => {
+  it("shows the seller's Why line under a graded question", async () => {
+    const container = dom.window.document.getElementById("root")!;
+    const root = createRoot(container);
+    const course = sampleCourse({ resumeItemId: "t1" });
+    const source = {
+      ...dataSource,
+      getCourse: async () => course,
+      listSubmissions: async () => ({ submissions: [], bestScorePercent: 0, attemptCount: 0 }),
+      getTest: async () => ({
+        id: "t1",
+        title: "Test t1",
+        description: "",
+        gating: true,
+        passThresholdPercent: 50,
+        attemptsAllowed: 0,
+        attemptCount: 0,
+        bestScorePercent: 0,
+        passed: false,
+        questions: [
+          {
+            id: "q1",
+            prompt: "Pick one",
+            points: 1,
+            config: { type: "mcq", multiple: false, choices: [{ id: "a", label: "A" }, { id: "b", label: "B" }] },
+          },
+          {
+            id: "q2",
+            prompt: "Pick another",
+            points: 1,
+            config: { type: "mcq", multiple: false, choices: [{ id: "c", label: "C" }, { id: "d", label: "D" }] },
+          },
+        ],
+      }),
+      submitTest: async () => ({
+        submission: { id: "s1", scorePercent: 50, passed: true, durationMs: 1000 },
+        results: [
+          {
+            questionId: "q1",
+            correct: false,
+            points: 0,
+            correctAnswer: { type: "mcq", selectedIds: ["b"] },
+            explanation: "B is the only one that counts.",
+          },
+          { questionId: "q2", correct: true, points: 1 },
+        ],
+      }),
+    } as unknown as CourseDataSource;
+    const tick = () =>
+      React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    try {
+      await React.act(async () =>
+        root.render(<PanelCourse dataSource={source} initialCourse={course} itemId="t1" locale="en" />),
+      );
+      await tick();
+      const radio = container.querySelector<HTMLInputElement>('[data-question-id="q1"] input')!;
+      await React.act(async () => radio.click());
+      const form = container.querySelector("form")!;
+      await React.act(async () => void form.requestSubmit());
+      await tick();
+      const why = [...container.querySelectorAll("[data-test-why]")];
+      assert.equal(why.length, 1, "only a question with an explanation shows one");
+      assert.equal(why[0]!.textContent, "Why: B is the only one that counts.");
+      assert.ok(why[0]!.closest('[data-question-id="q1"]'));
+    } finally {
+      await React.act(async () => root.unmount());
     }
   });
 });

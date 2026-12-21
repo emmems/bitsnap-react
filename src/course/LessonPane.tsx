@@ -7,7 +7,14 @@ import {
   History,
   Paperclip,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { useCourseTrack } from "./analytics";
@@ -45,6 +52,7 @@ import {
   MUTED,
   ToggleSwitch,
   errorMessage,
+  useObservedHeight,
 } from "./ui";
 import { VideoPlayer, type PlaybackReport } from "./VideoPlayer";
 
@@ -128,7 +136,15 @@ export function LessonPane({
   const [check, setCheck] = useState<LessonCheck | undefined>(lesson.check);
   const [checkOpen, setCheckOpen] = useState(false);
   const [offerSkipped, setOfferSkipped] = useState(false);
-  const skipFocus = useRef(false);
+  // Completed by playback during this view (the video passed 80 %), with no
+  // navigation: only then does the bar offer the check. A revisit of a
+  // completed lesson or a text lesson starts from the card under the content.
+  const [completedHere, setCompletedHere] = useState(false);
+  const checkStartRef = useRef<HTMLButtonElement>(null);
+  const [focusRequest, setFocusRequest] = useState<
+    { target: "next" | "check"; id: number } | undefined
+  >();
+  const [barRef, barHeight] = useObservedHeight();
 
   useEffect(() => {
     mountedRef.current = true;
@@ -160,12 +176,13 @@ export function LessonPane({
     [lesson.contentHtml],
   );
 
+  /** Saves the progress; resolves whether this save completed the lesson. */
   async function save(
     positionSeconds: number,
     durationSeconds: number,
     markCompleted: boolean,
-  ) {
-    if (preview) return;
+  ): Promise<boolean> {
+    if (preview) return false;
     const saved = await dataSource.saveProgress({
       lessonId: lesson.id,
       completed: markCompleted,
@@ -178,8 +195,11 @@ export function LessonPane({
       setCompleted(true);
       setAnnounced(true);
       track("lesson_completed", { lesson_id: lesson.id, position });
+      onProgressSaved(lesson.id, saved);
+      return true;
     }
     onProgressSaved(lesson.id, saved);
+    return false;
   }
 
   function handleReport(report: PlaybackReport) {
@@ -198,7 +218,9 @@ export function LessonPane({
       report.positionSeconds,
       report.durationSeconds,
       reachedEnd && !completedRef.current,
-    ).catch((error: unknown) => {
+    ).then((justCompleted) => {
+      if (justCompleted && mountedRef.current) setCompletedHere(true);
+    }, (error: unknown) => {
       // Progress is saved again on the next tick; it must not interrupt the video.
       console.warn("Saving the progress of the lesson failed", error);
     });
@@ -237,15 +259,21 @@ export function LessonPane({
     check != null &&
     check.questionCount > 0 &&
     dataSource.getAnswerFeedback != null;
-  // After the lesson completes, the bar offers the check once; it never blocks.
+  // The bar offers the check once, above Prev / Next; it never blocks.
   const offerCheck =
-    hasCheck && completed && !offerSkipped && check.attemptCount === 0;
+    hasCheck && completedHere && !offerSkipped && check.attemptCount === 0;
 
+  // Focus after the offer or the check goes away: the next item when it can
+  // be opened, the card's start button otherwise (the last lesson).
   useEffect(() => {
-    if (!skipFocus.current) return;
-    skipFocus.current = false;
-    nextButtonRef.current?.focus();
-  }, [offerSkipped]);
+    if (focusRequest == null) return;
+    const nextButton = nextButtonRef.current;
+    const target =
+      focusRequest.target === "next" && nextButton != null && !nextButton.disabled
+        ? nextButton
+        : checkStartRef.current;
+    target?.focus();
+  }, [focusRequest]);
 
   function openCheck() {
     setCheckOpen(true);
@@ -254,7 +282,15 @@ export function LessonPane({
 
   function closeCheck() {
     setCheckOpen(false);
+    // The card lives on the content tab.
+    setActiveTab("content");
+    setFocusRequest((current) => ({ target: "check", id: (current?.id ?? 0) + 1 }));
     articleRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  function skipOffer() {
+    setOfferSkipped(true);
+    setFocusRequest((current) => ({ target: "next", id: (current?.id ?? 0) + 1 }));
   }
 
   const description = lesson.description.trim();
@@ -332,6 +368,9 @@ export function LessonPane({
           check={check}
           next={checkNext}
           onClose={closeCheck}
+          onQuestionCount={(questionCount) =>
+            setCheck((current) => current && { ...current, questionCount })
+          }
           onSubmitted={(result) =>
             setCheck((current) =>
               current && {
@@ -351,12 +390,13 @@ export function LessonPane({
     <article
       ref={articleRef}
       data-lesson-id={lesson.id}
-      className={cn(
-        "flex min-w-0 flex-col gap-6 lg:pb-0",
-        offerCheck
-          ? "pb-[calc(8rem+env(safe-area-inset-bottom)+var(--course-mobile-bottom,0px))]"
-          : "pb-[calc(5rem+env(safe-area-inset-bottom)+var(--course-mobile-bottom,0px))]",
-      )}
+      // The fixed bar covers the end of the lesson on phones: pad by its height.
+      className="flex min-w-0 flex-col gap-6 pb-[calc(var(--lesson-bar,calc(4rem+env(safe-area-inset-bottom)))+var(--course-mobile-bottom,0px)+1rem)] lg:pb-0"
+      style={
+        barHeight != null
+          ? ({ "--lesson-bar": `${barHeight}px` } as CSSProperties)
+          : undefined
+      }
       aria-labelledby={titleId}
     >
       {lesson.video ? (
@@ -517,7 +557,11 @@ export function LessonPane({
           )}
           {hasCheck && (
             <div className={cn(hasBody && "mt-4")}>
-              <LessonCheckCard check={check} onStart={openCheck} />
+              <LessonCheckCard
+                check={check}
+                onStart={openCheck}
+                startRef={checkStartRef}
+              />
             </div>
           )}
         </div>
@@ -651,6 +695,7 @@ export function LessonPane({
       )}
 
       <nav
+        ref={barRef}
         aria-label={texts.lessonNavigation ?? texts.contents}
         data-lesson-navigation="bar"
         className={cn(
@@ -659,39 +704,36 @@ export function LessonPane({
           HAIRLINE,
         )}
       >
-        {offerCheck ? (
+        {offerCheck && (
           <div
             data-course-check-offer
-            className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4"
+            className={cn(
+              "mb-2 flex items-center gap-2 border-b pb-2 lg:mb-3 lg:justify-end lg:pb-3",
+              HAIRLINE,
+            )}
           >
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 lg:text-sm dark:text-emerald-400">
-              <Check className="size-3.5 lg:size-4" aria-hidden />
-              {texts.markedComplete}
-            </span>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-              <Button
-                size="sm"
-                data-course-check-start
-                className={cn(ACCENT_BUTTON, "min-h-11 h-auto whitespace-normal tabular-nums")}
-                onClick={openCheck}
-              >
-                {courseText(texts, "checkOffer")} · {checkSummaryText(texts, check)}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                data-course-check-skip
-                className="min-h-11 px-4"
-                onClick={() => {
-                  skipFocus.current = true;
-                  setOfferSkipped(true);
-                }}
-              >
-                {courseText(texts, "checkSkip")}
-              </Button>
-            </div>
+            <Button
+              size="sm"
+              data-course-check-start
+              className={cn(
+                ACCENT_BUTTON,
+                "min-h-11 h-auto min-w-0 flex-1 whitespace-normal tabular-nums lg:flex-none",
+              )}
+              onClick={openCheck}
+            >
+              {courseText(texts, "checkOffer")} · {checkSummaryText(texts, check)}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              data-course-check-skip
+              className="min-h-11 shrink-0 px-4"
+              onClick={skipOffer}
+            >
+              {courseText(texts, "checkSkip")}
+            </Button>
           </div>
-        ) : (
+        )}
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"
@@ -747,7 +789,6 @@ export function LessonPane({
             )}
           </div>
         </div>
-        )}
       </nav>
     </article>
   );

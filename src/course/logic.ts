@@ -209,17 +209,18 @@ export function emptyAnswer(config: TestQuestionConfig): QuestionAnswer {
   }
 }
 
+/** The kinds a lesson check shows. A to-do list has no right answer to grade. */
 const KNOWN_KINDS: ReadonlySet<string> = new Set([
   "mcq",
-  "todolist",
   "fill_gap",
   "sort_order",
 ]);
 
 /**
- * Whether this version of the player can show the question. A kind added
- * later (a data source may pass one through) is skipped: no input and no
- * answer sent for it.
+ * Whether a lesson check of this version of the player shows the question.
+ * Any other kind (a to-do list, or a kind added later) is skipped: no screen
+ * and no answer sent for it. The server still counts every question, so the
+ * stored percent of an attempt counts a skipped question as 0.
  */
 export function isKnownQuestion(question: TestQuestion): boolean {
   return KNOWN_KINDS.has((question.config as { type?: string } | undefined)?.type ?? "");

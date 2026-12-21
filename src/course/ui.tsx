@@ -1,4 +1,5 @@
 import { AlertTriangle } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -179,4 +180,28 @@ export function ToggleSwitch({
       <span>{label}</span>
     </button>
   );
+}
+
+/**
+ * The height of an element, kept current with a `ResizeObserver`. The ref is
+ * a callback, so an element that is replaced (another footer mounts) is
+ * observed again; `undefined` until the first measure.
+ */
+export function useObservedHeight(): [
+  (node: HTMLElement | null) => void,
+  number | undefined,
+] {
+  const [height, setHeight] = useState<number>();
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((node: HTMLElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (node == null) return;
+    const measure = () => setHeight(node.getBoundingClientRect().height);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(node);
+  }, []);
+  return [ref, height];
 }

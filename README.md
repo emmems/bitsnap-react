@@ -80,9 +80,11 @@ defaults, overridable through `texts`).
 - **Lesson check in the course view.** A lesson with a published check
   (`Lesson.check`, from `PanelLesson.check` of `GetLesson`) shows a card under
   its content ("Sprawdzian po lekcji · 4 pytania · ok. 1 min", then the latest
-  attempt, "Ostatnia próba: 75%"). Once the lesson is complete, the sticky bar
-  offers "Sprawdź się · 4 pytania · ok. 1 min" with "Pomiń", which only hides
-  the offer. The check never blocks: completing a lesson works as before.
+  attempt, "Ostatnia próba: 75%"). When the video completes the lesson during
+  the view, the sticky bar also offers "Sprawdź się · 4 pytania · ok. 1 min"
+  with "Pomiń" above Prev / Next; a revisit or a text lesson starts from the
+  card. The check never blocks: "Ukończ i przejdź dalej" works as before.
+  The check's code loads on first open (a separate chunk).
 - One question per screen with a progress bar and "2 z 4". "Sprawdź" grades the
   answer on the server (`getAnswerFeedback`, `GetAnswerFeedback`; nothing is
   stored), a verdict sheet shows "Dobrze!" or "Nie tym razem", the correct
@@ -90,8 +92,13 @@ defaults, overridable through `texts`).
   alternative ("dobrze" / "źle"). The summary ("3 z 4 dobrze") stores the
   attempt with one `submitTest`, and offers the next item and "Powtórz
   sprawdzian" (unlimited attempts; the card shows the latest one).
-- A question kind this version does not know is skipped: no screen and no
-  answer sent for it.
+- A question kind the check does not show (a to-do list, or a kind added
+  later) is skipped: no screen and no answer sent for it. The card, the
+  progress and the summary count only the questions shown. The stored percent
+  ("Wynik: 33%" on the summary, "Ostatnia próba" on the card) is the server's
+  and counts a skipped question as 0, so "1 z 2 dobrze" can be 33%.
+- Full test results show the seller's "Dlaczego:" line under a question when
+  `QuestionResult.explanation` is set.
 - `CourseDataSource.getAnswerFeedback` is optional: a custom data source
   without it (an older creator preview) shows no checks. New types
   `LessonCheck` and `AnswerFeedback`; `QuestionResult.explanation`.

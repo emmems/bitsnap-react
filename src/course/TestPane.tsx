@@ -187,6 +187,7 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
             questionResult?.correctAnswer != null
               ? describeAnswer(question, questionResult.correctAnswer)
               : "";
+          const explanation = questionResult?.explanation?.trim() ?? "";
           return (
             <li
               key={question.id}
@@ -224,6 +225,15 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
                     {correctText !== "" && !questionResult.correct && (
                       <span className="block text-neutral-700 dark:text-neutral-300">
                         {texts.testCorrectAnswer}: {correctText}
+                      </span>
+                    )}
+                    {explanation !== "" && (
+                      <span
+                        data-test-why
+                        className="mt-1 block text-neutral-700 dark:text-neutral-300"
+                      >
+                        <span className="font-semibold">{courseText(texts, "checkWhy")}</span>{" "}
+                        {explanation}
                       </span>
                     )}
                   </span>
