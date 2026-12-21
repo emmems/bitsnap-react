@@ -133,6 +133,12 @@ export type CourseTexts = {
   inlineAnswered?: string;
   /** A failure the learner fixes by waiting a moment (too many answers at once). */
   errorRateLimited?: string;
+  // Security check of test answers (since 1.48.0)
+  /** The sheet that opens when Turnstile needs a click. */
+  captchaTitle?: string;
+  captchaBody?: string;
+  /** The check was refused or closed; the answers are kept. */
+  errorCaptcha?: string;
   // Lesson
   markComplete: string;
   markedComplete: string;
@@ -293,6 +299,11 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     inlineAnswered: "{answered} z {total} odpowiedzi",
     errorRateLimited:
       "Za dużo odpowiedzi w krótkim czasie. Odczekaj chwilę i spróbuj ponownie.",
+    captchaTitle: "Potwierdź, że to Ty",
+    captchaBody:
+      "Zaznacz pole poniżej i wróć do pytań. Twoje odpowiedzi są zachowane.",
+    errorCaptcha:
+      "Nie udało się potwierdzić, że to Ty. Twoje odpowiedzi są zachowane, spróbuj ponownie.",
     markComplete: "Oznacz jako ukończoną",
     markedComplete: "Lekcja ukończona",
     prevItem: "Poprzednia",
@@ -442,6 +453,11 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     inlineAnswered: "{answered} of {total} answered",
     errorRateLimited:
       "Too many answers in a short time. Wait a moment and try again.",
+    captchaTitle: "Confirm it is you",
+    captchaBody:
+      "Tick the box below to get back to the questions. Your answers are kept.",
+    errorCaptcha:
+      "We could not confirm it is you. Your answers are kept, try again.",
     markComplete: "Mark as completed",
     markedComplete: "Lesson completed",
     prevItem: "Previous",

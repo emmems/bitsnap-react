@@ -1,0 +1,208 @@
+/**
+ * The Turnstile gate of a test attempt (since 1.48.0). DOM-free: the web
+ * player and any other client (the Expo app) share it through
+ * `bitsnap-react/course-core`.
+ *
+ * When the server asks for it (`attemptTokenRequired` on the test or the
+ * lesson check), the first answer of an attempt waits for one `lms_test_start`
+ * challenge, solved by a `CaptchaSolver`, and `startTestAttempt` exchanges the
+ * Turnstile token for an attempt token. Every `getAnswerFeedback` and
+ * `submitTest` of the attempt then carries that token. The rules:
+ * - One challenge per attempt; concurrent calls share it.
+ * - The token is renewed with a new challenge shortly before it expires.
+ * - `captcha_required` (no, expired or foreign token) runs the challenge
+ *   again and retries the call once.
+ * - Not enforced (`captchaEnforced` false, the server's soft mode): when the
+ *   challenge or the start fails, the attempt goes on without a token.
+ * - Enforced: the failure is the call's failure; the next call runs a new
+ *   challenge. Nothing here touches the answers: the caller keeps them.
+ * - No token needed, or a data source without `startTestAttempt` (an older
+ *   preview): calls go out without a token, as before.
+ */
+import { CourseError, type CourseDataSource, type LessonCheck, type Test } from "./types";
+
+/** What one `lms_test_start` challenge is bound to. */
+export type CaptchaRequest = {
+  testId: string;
+  /** The Turnstile cData (`formContext` of `/challenge`): `captchaContext` of the test. */
+  captchaContext: string;
+  /** A new id per challenge, `[A-Za-z0-9_-]{1,64}` (`attempt` of `/challenge`). */
+  attempt: string;
+  /** Aborted when the attempt is no longer needed (the view closed). */
+  signal: AbortSignal;
+};
+
+/**
+ * Solves one challenge and resolves to its Turnstile token. Rejects when it
+ * fails (a `CourseError("captcha_invalid")` reads best) or when `signal`
+ * aborts. The web player frames `/challenge` (interaction-only); a React
+ * Native client shows the same page in a WebView.
+ */
+export type CaptchaSolver = (request: CaptchaRequest) => Promise<string>;
+
+/** Whether a test needs an attempt token, as the server tells it. */
+export type AttemptGate = {
+  required: boolean;
+  /** Only then does a failed start block the answer. */
+  enforced: boolean;
+  captchaContext: string;
+};
+
+/** The gate of a test; the lesson check's hints fill in what the test lacks. */
+export function attemptGate(
+  test: Pick<Test, "attemptTokenRequired" | "captchaEnforced" | "captchaContext"> | undefined,
+  check?: Pick<LessonCheck, "attemptTokenRequired" | "captchaEnforced" | "captchaContext">,
+): AttemptGate {
+  const required = test?.attemptTokenRequired ?? check?.attemptTokenRequired ?? false;
+  return {
+    required,
+    enforced: required && (test?.captchaEnforced ?? check?.captchaEnforced ?? false),
+    captchaContext: test?.captchaContext || check?.captchaContext || "",
+  };
+}
+
+/** A new token is fetched this long before the current one expires. */
+export const ATTEMPT_TOKEN_MARGIN_MS = 60_000;
+/** A solved Turnstile token is reused for a failed start this long (it lives about 5 minutes). */
+const TURNSTILE_REUSE_MS = 4 * 60_000;
+
+export interface TestAttempt {
+  /** Whether calls of this attempt need a token. */
+  readonly required: boolean;
+  /**
+   * Starts the challenge now, so it is done by the first answer. A failure
+   * here is not reported: the next `run` tries again.
+   */
+  prepare(): void;
+  /**
+   * Runs one call of the attempt with its token (`undefined`: send none).
+   * Rejects with the call's error, or with the challenge's in enforced mode.
+   */
+  run<T>(call: (attemptToken: string | undefined) => Promise<T>): Promise<T>;
+  /** Aborts a challenge in flight; later calls go out without a token. */
+  dispose(): void;
+}
+
+function randomId(): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const bytes = new Uint8Array(16);
+  const crypto = (globalThis as { crypto?: { getRandomValues?: (a: Uint8Array) => Uint8Array } }).crypto;
+  if (crypto?.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+}
+
+function codeOf(error: unknown): string | undefined {
+  return error instanceof CourseError ? error.code : undefined;
+}
+
+/** The token state of one attempt. */
+export function createTestAttempt(options: {
+  dataSource: Pick<CourseDataSource, "startTestAttempt">;
+  testId: string;
+  gate: AttemptGate;
+  /** No solver: no challenge can run, so the attempt goes without a token. */
+  solve?: CaptchaSolver;
+  now?: () => number;
+}): TestAttempt {
+  const { dataSource, testId, gate, solve, now = Date.now } = options;
+  const required =
+    gate.required && dataSource.startTestAttempt != null && solve != null;
+  const controller = new AbortController();
+  // `null`: go on without a token (not needed, or the soft fallback).
+  let token: { value: string; expiresAt?: number } | null | undefined = required ? undefined : null;
+  let pending: Promise<string | undefined> | undefined;
+  // A solved Turnstile token whose start failed on the way (network, outage):
+  // the same token and idempotency key go out again instead of a new challenge.
+  let solved: { token: string; key: string; at: number } | undefined;
+  let prepared = false;
+
+  const fresh = () =>
+    token === null ||
+    (token != null &&
+      (token.expiresAt == null || token.expiresAt - ATTEMPT_TOKEN_MARGIN_MS > now()));
+
+  async function start(): Promise<string | undefined> {
+    let challengeAgain = true;
+    for (;;) {
+      if (solved == null || now() - solved.at > TURNSTILE_REUSE_MS) {
+        const attempt = randomId();
+        const turnstile = await solve!({
+          testId,
+          captchaContext: gate.captchaContext,
+          attempt,
+          signal: controller.signal,
+        });
+        if (turnstile === "") throw new CourseError("captcha_invalid", "empty Turnstile token");
+        solved = { token: turnstile, key: attempt, at: now() };
+      }
+      const { token: turnstile, key } = solved;
+      try {
+        const started = await dataSource.startTestAttempt!(testId, turnstile, key);
+        solved = undefined;
+        // An empty token: the server needs none for this test.
+        return (token = started.attemptToken === ""
+          ? null
+          : { value: started.attemptToken, expiresAt: started.expiresAt?.getTime() })?.value;
+      } catch (error) {
+        const code = codeOf(error);
+        // A refused Turnstile token is spent. An outage, a network blip or a start
+        // budget (checked before Cloudflare) leaves it unused: the retry sends it again.
+        if (code != null && code !== "unavailable" && code !== "unknown" && code !== "rate_limited") {
+          solved = undefined;
+        }
+        if (code === "captcha_required" && challengeAgain) {
+          challengeAgain = false;
+          solved = undefined;
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+
+  function acquire(): Promise<string | undefined> {
+    if (fresh()) return Promise.resolve(token?.value);
+    if (controller.signal.aborted) return Promise.resolve(undefined);
+    token = undefined;
+    pending ??= start()
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return undefined;
+        // Soft mode: the server takes answers without a token.
+        if (!gate.enforced) {
+          token = null;
+          return undefined;
+        }
+        throw error;
+      })
+      .finally(() => {
+        pending = undefined;
+      });
+    return pending;
+  }
+
+  return {
+    required,
+    prepare() {
+      if (!required || prepared) return;
+      prepared = true;
+      acquire().catch(() => undefined);
+    },
+    async run(call) {
+      const first = await acquire();
+      try {
+        return await call(first);
+      } catch (error) {
+        if (!required || codeOf(error) !== "captcha_required") throw error;
+        // The token was not taken (expired, rotated, foreign): one new challenge, one retry.
+        // A soft fallback the server now refuses gets a challenge too.
+        if (token === null || token?.value === first) token = undefined;
+        return call(await acquire());
+      }
+    },
+    dispose() {
+      controller.abort();
+      token = null;
+    },
+  };
+}

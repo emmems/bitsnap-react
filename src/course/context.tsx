@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { Instrument } from "@/src/analytics/instrument";
 import type { AnswerStore } from "./answer-store";
+import type { CaptchaSolver } from "./attempt";
 import type { CourseTexts } from "./texts";
 import type { CourseDataSource } from "./types";
 
@@ -21,6 +22,8 @@ export type CourseViewContextValue = {
   answerStore?: AnswerStore;
   /** Scopes the stored answers to one learner (the access id of the course). */
   learnerId?: string;
+  /** Solves the `lms_test_start` challenge of a test that needs an attempt token. */
+  captchaSolver?: CaptchaSolver;
 };
 
 const CourseViewContext = createContext<CourseViewContextValue | undefined>(

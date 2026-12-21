@@ -35,6 +35,11 @@ service UserPanelCourseService {
   // The verdict on one answer of a lesson check. Stateless: nothing is stored; the attempt is
   // stored once by SubmitTest. Refused (INVALID_ARGUMENT) for any other test.
   rpc GetAnswerFeedback(UserPanelGetAnswerFeedbackRequest) returns (UserPanelGetAnswerFeedbackResponse);
+  // Turnstile gate of every test answer. The player solves the `lms_test_start` challenge
+  // (/challenge, interaction-only, cData = PanelTest.captcha_context) and exchanges its token for an
+  // attempt token, which GetAnswerFeedback and SubmitTest then carry. Needed when
+  // PanelTest.attempt_token_required (or PanelLessonCheck.attempt_token_required) is true.
+  rpc StartTestAttempt(UserPanelStartTestAttemptRequest) returns (UserPanelStartTestAttemptResponse);
   rpc ListLessonQuestions(UserPanelListLessonQuestionsRequest) returns (UserPanelListLessonQuestionsResponse);
   rpc AskLessonQuestion(UserPanelAskLessonQuestionRequest) returns (UserPanelAskLessonQuestionResponse);
   rpc RateLesson(UserPanelRateLessonRequest) returns (UserPanelRateLessonResponse);
@@ -57,6 +62,11 @@ enum PanelCourseFailure {
   PANEL_COURSE_FAILURE_RATE_LIMITED = 7;
   // LMS is not reachable. The client may retry.
   PANEL_COURSE_FAILURE_UNAVAILABLE = 8;
+  // No, expired, foreign or invalid attempt token (or no Turnstile token at StartTestAttempt):
+  // run the challenge again and retry the call once.
+  PANEL_COURSE_FAILURE_CAPTCHA_REQUIRED = 9;
+  // Cloudflare refused the Turnstile token of StartTestAttempt.
+  PANEL_COURSE_FAILURE_CAPTCHA_INVALID = 10;
 }
 
 // ---------------------------------------------------------------------------
@@ -187,6 +197,16 @@ message PanelLessonCheck {
   optional int32 latest_score_percent = 6;
   // Questions shown inside the lesson (in PanelLesson.body or video_question_ids); the others are in the end card.
   int32 inline_count = 7;
+  // True when answering this check needs an attempt token (StartTestAttempt). False: send none.
+  bool attempt_token_required = 8;
+  // The Turnstile cData of the challenge; set with attempt_token_required.
+  string captcha_context = 9;
+  // The stored version of the check; a client keys saved answers by it.
+  int64 version = 10;
+  // True only when the server refuses answers without a valid attempt token (mode enforce). When
+  // false and attempt_token_required is true (soft), a player whose StartTestAttempt fails goes on
+  // without a token.
+  bool captcha_enforced = 11;
 }
 
 // One piece of the lesson text. `html` is sanitized by the server (like content_html, no client
@@ -340,6 +360,14 @@ message PanelTest {
   bool passed = 10;
   // Questions in order, without the correct answers.
   repeated PanelTestQuestion questions = 11;
+  // True when SubmitTest needs an attempt token (StartTestAttempt). False: send none.
+  bool attempt_token_required = 12;
+  // The Turnstile cData of the challenge; set with attempt_token_required.
+  string captcha_context = 13;
+  // The stored version of the test; a client keys saved answers by it.
+  int64 version = 14;
+  // As PanelLessonCheck.captcha_enforced.
+  bool captcha_enforced = 15;
 }
 
 message UserPanelGetTestRequest {
@@ -410,6 +438,8 @@ message UserPanelSubmitTestRequest {
   repeated PanelAnswer answers = 4;
   // Time spent on the test.
   int64 duration_ms = 5;
+  // From StartTestAttempt; required when PanelTest.attempt_token_required.
+  string attempt_token = 6;
 }
 
 message UserPanelSubmitTestResponse {
@@ -432,6 +462,8 @@ message UserPanelGetAnswerFeedbackRequest {
   string test_id = 3;
   // The answer to grade; its question_id names the question of the check.
   PanelAnswer answer = 4;
+  // From StartTestAttempt; required when PanelLessonCheck.attempt_token_required.
+  string attempt_token = 5;
 }
 
 message UserPanelGetAnswerFeedbackResponse {
@@ -439,6 +471,31 @@ message UserPanelGetAnswerFeedbackResponse {
     bool correct = 1;
     string explanation = 2;
     PanelAnswer correct_answer = 3;
+  }
+
+  oneof result {
+    Result success = 1;
+    PanelCourseFailure failure = 2;
+  }
+}
+
+message UserPanelStartTestAttemptRequest {
+  string access_token = 1;
+  string access_id = 2;
+  string test_id = 3;
+  // The token of the `lms_test_start` Turnstile challenge. Single use.
+  string turnstile_token = 4;
+  // Optional, at most 36 characters of [A-Za-z0-9_-]: a retry of the same start with the same key
+  // does not burn the Turnstile token.
+  string idempotency_key = 5;
+}
+
+message UserPanelStartTestAttemptResponse {
+  message Result {
+    // Empty when the server does not require one for this test: send none then.
+    string attempt_token = 1;
+    // Unset with an empty attempt_token. Refresh before it, with a new challenge.
+    google.protobuf.Timestamp expires_at = 2;
   }
 
   oneof result {

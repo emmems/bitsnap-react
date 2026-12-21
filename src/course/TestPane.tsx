@@ -30,6 +30,8 @@ import {
   errorMessage,
 } from "./ui";
 import { useAsyncResource } from "./useAsyncResource";
+import { attemptGate } from "./attempt";
+import { useTestAttempt } from "./useTestAttempt";
 
 function Chip({ children, title }: { children: ReactNode; title?: string }) {
   return (
@@ -87,6 +89,8 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>();
   const startedAt = useRef(Date.now());
+  // One attempt per form: the security check starts with the first answer.
+  const attempt = useTestAttempt(test.id, attemptGate(test));
   // The questions as they were shown: a refreshed test would shuffle again.
   const questions = useRef(test.questions).current;
 
@@ -107,10 +111,11 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
         complete[question.id] = answerOf(question);
       }
       // Stays enabled in `preview` so creators can try the quiz; preview callers pass a non-writing `submitTest`.
-      const submitted = await dataSource.submitTest(
-        test.id,
-        complete,
-        Date.now() - startedAt.current,
+      const durationMs = Date.now() - startedAt.current;
+      const submitted = await attempt.run((attemptToken) =>
+        attemptToken == null
+          ? dataSource.submitTest(test.id, complete, durationMs)
+          : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
       );
       setResult(submitted);
       onSubmitted(submitted);
@@ -202,9 +207,10 @@ function TestForm({ test, onSubmitted, onTryAgain, onContinue }: TestFormProps) 
                 question={question}
                 answer={answerOf(question)}
                 disabled={result != null || submitting || outOfAttempts}
-                onChange={(answer) =>
-                  setAnswers((current) => ({ ...current, [question.id]: answer }))
-                }
+                onChange={(answer) => {
+                  attempt.prepare();
+                  setAnswers((current) => ({ ...current, [question.id]: answer }));
+                }}
               />
               {questionResult && (
                 <div

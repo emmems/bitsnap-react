@@ -35,6 +35,8 @@ import {
   useObservedHeight,
 } from "./ui";
 import { useAsyncResource } from "./useAsyncResource";
+import { attemptGate } from "./attempt";
+import { useTestAttempt, type AttemptRunner } from "./useTestAttempt";
 
 /** Bottom bar on phones (above the panel's tab bar), sticky on desktop. */
 const BOTTOM_BAR = cn(
@@ -56,6 +58,7 @@ export function LessonCheckRunner({
   test: loadedTest,
   questionIds,
   inline,
+  attempt: inlineAttempt,
 }: LessonCheckRunnerProps) {
   const { dataSource, texts } = useCourseView();
   const test = useAsyncResource<Test>(
@@ -95,6 +98,8 @@ export function LessonCheckRunner({
         <CheckAttempt
           key={attempt}
           test={test.data}
+          check={check}
+          shared={firstAttempt ? inlineAttempt : undefined}
           questionIds={firstAttempt ? questionIds : undefined}
           inline={firstAttempt ? inline : undefined}
           next={next}
@@ -127,6 +132,8 @@ type Verdict = AnswerFeedback & { questionId: string };
 
 function CheckAttempt({
   test,
+  check,
+  shared,
   questionIds,
   inline,
   next,
@@ -135,6 +142,9 @@ function CheckAttempt({
   onRetake,
 }: {
   test: Test;
+  check: LessonCheckRunnerProps["check"];
+  /** The attempt this one continues (the lesson's inline answers). */
+  shared?: AttemptRunner;
   questionIds?: string[];
   inline?: LessonCheckRunnerProps["inline"];
   next?: CheckNext;
@@ -144,6 +154,12 @@ function CheckAttempt({
 }) {
   const { dataSource, texts } = useCourseView();
   const track = useCourseTrack();
+  const own = useTestAttempt(test.id, attemptGate(test, check));
+  const attempt = shared ?? own;
+  // The security check runs while the learner reads the first question.
+  useEffect(() => {
+    attempt.prepare();
+  }, [attempt]);
   // Only the kinds this player knows: any other gets no screen and no answer.
   // Every count on screen (card, progress, summary) is this one.
   const questions = useRef(
@@ -197,10 +213,12 @@ function CheckAttempt({
     setGrading(true);
     setError(undefined);
     try {
-      const feedback = await dataSource.getAnswerFeedback(
-        test.id,
-        question.id,
-        answerOf(question),
+      const getFeedback = dataSource.getAnswerFeedback;
+      const answer = answerOf(question);
+      const feedback = await attempt.run((attemptToken) =>
+        attemptToken == null
+          ? getFeedback.call(dataSource, test.id, question.id, answer)
+          : getFeedback.call(dataSource, test.id, question.id, answer, { attemptToken }),
       );
       setVerdicts((current) => ({
         ...current,
@@ -222,10 +240,11 @@ function CheckAttempt({
       for (const q of questions) own[q.id] = answerOf(q);
       // One attempt, the full set: the lesson's inline answers and these.
       const complete = answerSet(test.questions, inline?.answers ?? {}, own);
-      const result = await dataSource.submitTest(
-        test.id,
-        complete,
-        Date.now() - startedAt.current,
+      const durationMs = Date.now() - startedAt.current;
+      const result = await attempt.run((attemptToken) =>
+        attemptToken == null
+          ? dataSource.submitTest(test.id, complete, durationMs)
+          : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
       );
       setStored(result);
       // `kind` tells a lesson check from a course test once the analytics

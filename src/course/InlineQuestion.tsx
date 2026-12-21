@@ -9,6 +9,7 @@ import { QuestionEditor, VerdictIcon } from "./QuestionEditors";
 import { courseText } from "./texts";
 import { CourseError, type QuestionAnswer, type TestQuestion } from "./types";
 import { ACCENT_BORDER, ACCENT_BUTTON, ACCENT_LINE_TEXT, MUTED, errorMessage } from "./ui";
+import type { AttemptRunner } from "./useTestAttempt";
 
 /**
  * Space the lesson's bottom bar takes (`--lesson-bar`, measured by the pane):
@@ -37,6 +38,7 @@ export function InlineQuestion({
   locked = false,
   onAnswered,
   onReadOn,
+  attempt,
 }: {
   testId: string;
   question: TestQuestion;
@@ -50,6 +52,8 @@ export function InlineQuestion({
   onAnswered: (questionId: string, value: InlineAnswer) => void;
   /** "Czytaj dalej": unset when nothing follows the card. */
   onReadOn?: () => void;
+  /** The attempt token of the lesson check; answers go without one when unset. */
+  attempt?: AttemptRunner;
 }) {
   const { dataSource, texts } = useCourseView();
   const [draft, setDraft] = useState<QuestionAnswer>(() => emptyAnswer(question.config));
@@ -88,7 +92,11 @@ export function InlineQuestion({
     setGrading(true);
     setError(undefined);
     try {
-      const result = await dataSource.getAnswerFeedback(testId, question.id, draft);
+      const send = (attemptToken?: string) =>
+        attemptToken == null
+          ? dataSource.getAnswerFeedback!(testId, question.id, draft)
+          : dataSource.getAnswerFeedback!(testId, question.id, draft, { attemptToken });
+      const result = attempt ? await attempt.run(send) : await send();
       if (!mounted.current) return;
       setJustAnswered(true);
       onAnswered(question.id, { answer: draft, feedback: result });
@@ -155,7 +163,11 @@ export function InlineQuestion({
         labelledBy={promptId}
         disabled={grading || answered != null || locked}
         correctAnswer={feedback?.correctAnswer}
-        onChange={setDraft}
+        onChange={(value) => {
+          // The first touch starts the security check, so it is done by "Sprawdź".
+          attempt?.prepare();
+          setDraft(value);
+        }}
       />
 
       {feedback ? (

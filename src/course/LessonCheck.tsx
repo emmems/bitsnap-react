@@ -7,6 +7,7 @@ import { fillTemplate } from "./logic";
 import { checkMinutes, courseText, questionCountText } from "./texts";
 import type { InlineAnswers } from "./inline";
 import type { LessonCheck, Test, TestQuestion, TestResult } from "./types";
+import type { AttemptRunner } from "./useTestAttempt";
 import {
   ACCENT_BUTTON,
   ACCENT_LINE_TEXT,
@@ -146,6 +147,11 @@ export type LessonCheckRunnerProps = {
    * and listed on its summary.
    */
   inline?: { questions: TestQuestion[]; answers: InlineAnswers };
+  /**
+   * The attempt token of the lesson's inline questions, which this attempt
+   * continues; a new attempt of its own otherwise (and on a retake).
+   */
+  attempt?: AttemptRunner;
 };
 
 // The runner is a separate chunk: most lesson views never open the check.

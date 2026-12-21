@@ -55,6 +55,8 @@ const FAILURE_CODES: Record<PanelCourseFailure, CourseErrorCode> = {
   [PanelCourseFailure.INVALID_ARGUMENT]: "invalid_argument",
   [PanelCourseFailure.RATE_LIMITED]: "rate_limited",
   [PanelCourseFailure.UNAVAILABLE]: "unavailable",
+  [PanelCourseFailure.CAPTCHA_REQUIRED]: "captcha_required",
+  [PanelCourseFailure.CAPTCHA_INVALID]: "captcha_invalid",
 };
 
 export function failureToCode(failure: PanelCourseFailure): CourseErrorCode {
@@ -156,6 +158,11 @@ function mapRef(ref: PanelItemRef | undefined): ItemRef | undefined {
       };
 }
 
+/** The server's version as a key; 0 (an older server) is none. */
+function versionOf(version: bigint): string | undefined {
+  return version > BigInt(0) ? version.toString() : undefined;
+}
+
 export function mapLessonCheck(
   check: PanelLessonCheck | undefined,
 ): LessonCheck | undefined {
@@ -168,6 +175,10 @@ export function mapLessonCheck(
     latestSubmissionId: check.latestSubmissionId || undefined,
     latestScorePercent: check.latestScorePercent,
     inlineCount: check.inlineCount,
+    attemptTokenRequired: check.attemptTokenRequired,
+    captchaEnforced: check.captchaEnforced,
+    captchaContext: check.captchaContext || undefined,
+    version: versionOf(check.version),
   };
 }
 
@@ -292,6 +303,10 @@ export function mapTest(test: PanelTest): Test {
     questions: test.questions
       .map(mapQuestion)
       .filter((q): q is TestQuestion => q != null),
+    attemptTokenRequired: test.attemptTokenRequired,
+    captchaEnforced: test.captchaEnforced,
+    captchaContext: test.captchaContext || undefined,
+    version: versionOf(test.version),
   };
 }
 
@@ -419,12 +434,13 @@ export function createCourseDataSource(
         mapTest(unwrap(await client.getTest({ ...credentials(), testId }))),
       ),
 
-    submitTest: (testId, answers: TestAnswers, durationMs) =>
+    submitTest: (testId, answers: TestAnswers, durationMs, options) =>
       call(async () => {
         const result = unwrap(
           await client.submitTest({
             ...credentials(),
             testId,
+            attemptToken: options?.attemptToken ?? "",
             durationMs: BigInt(Math.max(0, Math.round(durationMs))),
             answers: Object.entries(answers).map(([questionId, answer]) =>
               mapAnswerToProto(questionId, answer),
@@ -462,12 +478,13 @@ export function createCourseDataSource(
         };
       }),
 
-    getAnswerFeedback: (testId, questionId, answer) =>
+    getAnswerFeedback: (testId, questionId, answer, options) =>
       call(async () => {
         const feedback = unwrap(
           await client.getAnswerFeedback({
             ...credentials(),
             testId,
+            attemptToken: options?.attemptToken ?? "",
             answer: mapAnswerToProto(questionId, answer),
           }),
         );
@@ -477,6 +494,25 @@ export function createCourseDataSource(
           correctAnswer:
             feedback.correctAnswer != null
               ? mapAnswerFromProto(feedback.correctAnswer)
+              : undefined,
+        };
+      }),
+
+    startTestAttempt: (testId, turnstileToken, idempotencyKey) =>
+      call(async () => {
+        const started = unwrap(
+          await client.startTestAttempt({
+            ...credentials(),
+            testId,
+            turnstileToken,
+            idempotencyKey,
+          }),
+        );
+        return {
+          attemptToken: started.attemptToken,
+          expiresAt:
+            started.attemptToken !== "" && started.expiresAt != null
+              ? timestampDate(started.expiresAt)
               : undefined,
         };
       }),

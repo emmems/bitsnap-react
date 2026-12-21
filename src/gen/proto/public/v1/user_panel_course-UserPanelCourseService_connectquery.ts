@@ -52,6 +52,16 @@ export const listTestSubmissions = UserPanelCourseService.method.listTestSubmiss
 export const getAnswerFeedback = UserPanelCourseService.method.getAnswerFeedback;
 
 /**
+ * Turnstile gate of every test answer. The player solves the `lms_test_start` challenge
+ * (/challenge, interaction-only, cData = PanelTest.captcha_context) and exchanges its token for an
+ * attempt token, which GetAnswerFeedback and SubmitTest then carry. Needed when
+ * PanelTest.attempt_token_required (or PanelLessonCheck.attempt_token_required) is true.
+ *
+ * @generated from rpc public_api.v1.UserPanelCourseService.StartTestAttempt
+ */
+export const startTestAttempt = UserPanelCourseService.method.startTestAttempt;
+
+/**
  * @generated from rpc public_api.v1.UserPanelCourseService.ListLessonQuestions
  */
 export const listLessonQuestions = UserPanelCourseService.method.listLessonQuestions;

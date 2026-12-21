@@ -17,6 +17,8 @@ import {
 } from "./inline";
 import type { Lesson, LessonCheck, Test, TestResult } from "./types";
 import { useAsyncResource } from "./useAsyncResource";
+import { attemptGate } from "./attempt";
+import { useTestAttempt, type AttemptRunner } from "./useTestAttempt";
 
 export type InlineCheck = {
   /** The check, loaded when the lesson places questions. */
@@ -38,6 +40,11 @@ export type InlineCheck = {
   attemptStored: boolean;
   /** The end card stored the attempt: the kept inline answers are done with. */
   markStored: () => void;
+  /**
+   * The attempt token of this attempt: the inline cards, the inline-only
+   * submit and the end card of the first attempt share one challenge.
+   */
+  attempt: AttemptRunner;
 };
 
 /**
@@ -73,6 +80,7 @@ export function useInlineCheck({
     [dataSource, placed, testId],
   );
   const test = loaded.status === "success" ? (loaded.data ?? undefined) : undefined;
+  const attempt = useTestAttempt(test?.id, attemptGate(test, check));
 
   const layout = useMemo(() => {
     if (test == null) return undefined;
@@ -147,10 +155,12 @@ export function useInlineCheck({
     setSubmitting(true);
     setSubmitError(undefined);
     try {
-      const result = await dataSource.submitTest(
-        test.id,
-        answerSet(test.questions, set),
-        Date.now() - startedAt.current,
+      const complete = answerSet(test.questions, set);
+      const durationMs = Date.now() - startedAt.current;
+      const result = await attempt.run((attemptToken) =>
+        attemptToken == null
+          ? dataSource.submitTest(test.id, complete, durationMs)
+          : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
       );
       // Stored on the server: the kept answers are spent even when the
       // learner already left the lesson.
@@ -206,5 +216,6 @@ export function useInlineCheck({
     retrySubmit: () => void submit(answersRef.current),
     attemptStored,
     markStored,
+    attempt,
   };
 }

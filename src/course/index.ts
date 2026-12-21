@@ -19,6 +19,7 @@ export {
   type StoredInlineAnswers,
 } from "./answer-store";
 export type { InlineAnswer, InlineAnswers } from "./inline";
+export type { CaptchaRequest, CaptchaSolver } from "./attempt";
 export {
   COURSE_TEXT_TABLES,
   getCourseTexts,
@@ -26,6 +27,7 @@ export {
 } from "./texts";
 export {
   CourseError,
+  type AnswerCallOptions,
   type AnswerFeedback,
   type Course,
   type CourseDataSource,
@@ -55,4 +57,5 @@ export {
   type TestResult,
   type TestSubmission,
   type TestSubmissionList,
+  type TestAttemptToken,
 } from "./types";

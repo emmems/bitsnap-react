@@ -22,7 +22,7 @@ export function challengeOrigin(host = getPanelConfig().host): string {
 const TOKEN_LIFETIME_MS = 5 * 60 * 1000;
 
 /** Bitsnap-hosted Turnstile surface for merchants' own origins. */
-export function TurnstileChallenge({ action, locale = "pl", host, formContext, attempt, onToken, onFailure }: {
+export function TurnstileChallenge({ action, locale = "pl", host, formContext, attempt, theme, interactionOnly = false, onInteractive, onToken, onFailure }: {
   action: TurnstileAction;
   locale?: string;
   host?: string;
@@ -30,13 +30,25 @@ export function TurnstileChallenge({ action, locale = "pl", host, formContext, a
   formContext?: string;
   /** Required by the challenge page for `contact_submit`: `[A-Za-z0-9_-]{1,64}`, new per open form. */
   attempt?: string;
+  /** The widget's theme on bound actions; the visitor's system setting otherwise. */
+  theme?: "light" | "dark";
+  /**
+   * For the `interaction-only` actions (`lms_test_start`): the iframe takes no
+   * space and the links stay hidden until the page posts `interactive` (the
+   * visitor has to click). The challenge ends with its token, so refreshing
+   * it reports no failure.
+   */
+  interactionOnly?: boolean;
+  /** The visitor has to click (interaction-only actions). */
+  onInteractive?(): void;
   onToken(token: string): void;
   onFailure?(): void;
 }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const popup = useRef<Window | null>(null);
-  const callbacks = useRef({ onToken, onFailure });
-  callbacks.current = { onToken, onFailure };
+  const callbacks = useRef({ onToken, onFailure, onInteractive });
+  callbacks.current = { onToken, onFailure, onInteractive };
+  const [interactive, setInteractive] = useState(false);
   const expiry = useRef<number | undefined>(undefined);
   const clearExpiry = () => { window.clearTimeout(expiry.current); expiry.current = undefined; };
   const [refresh, setRefresh] = useState(0);
@@ -70,13 +82,14 @@ export function TurnstileChallenge({ action, locale = "pl", host, formContext, a
     return () => { live = false; };
   }, [waiting, apiOrigin, action]);
   const origin = panelOrigin || apiOrigin;
-  const src = useMemo(() => challengeUrl(origin, action, language, window.location.origin, { formContext, attempt }), [action, language, origin, formContext, attempt]);
+  const src = useMemo(() => challengeUrl(origin, action, language, window.location.origin, { formContext, attempt, theme }), [action, language, origin, formContext, attempt, theme]);
   useEffect(() => {
     // Nothing is framed until the origin is known, so no message can be for this page yet.
     if (waiting) return;
     const onMessage = (event: MessageEvent) => {
       if (!event.source || (event.source !== iframe.current?.contentWindow && event.source !== popup.current)) return;
       const result = parseTurnstileMessage(event.origin, event.data, action, origin, { formContext, attempt });
+      if (result?.kind === "interactive") { setInteractive(true); callbacks.current.onInteractive?.(); return; }
       if (result?.kind === "failure") { clearExpiry(); callbacks.current.onFailure?.(); return; }
       // Captcha switched off: the empty token never expires.
       if (result?.kind === "disabled") { clearExpiry(); callbacks.current.onToken(""); return; }
@@ -90,11 +103,16 @@ export function TurnstileChallenge({ action, locale = "pl", host, formContext, a
     window.addEventListener("message", onMessage);
     return () => { window.removeEventListener("message", onMessage); clearExpiry(); popup.current?.close(); popup.current = null; };
   }, [action, refresh, origin, formContext, attempt, waiting]);
-  if (waiting) return <section className="grid gap-2" aria-live="polite" aria-busy="true"><div className="min-h-24 w-full" /></section>;
-  return <section className="grid gap-2" aria-live="polite">
-    <iframe ref={iframe} key={refresh} title={language === "en" ? "Turnstile security check" : "Weryfikacja bezpieczeństwa Turnstile"} src={src} className="min-h-24 w-full rounded-md border bg-background text-foreground" />
-    <button type="button" className="text-sm underline" onClick={() => { popup.current = window.open(src, "bitsnap-turnstile", "popup,width=520,height=680"); }}>{language === "en" ? "Open in a new window" : "Otwórz w nowym oknie"}</button>
-    {expired && <p role="alert" className="text-sm text-destructive">{language === "en" ? "The security check expired. Try again." : "Weryfikacja wygasła. Spróbuj ponownie."}</p>}
-    <button type="button" className="text-sm underline" onClick={() => { popup.current?.close(); popup.current = null; setExpired(false); setRefresh((n) => n + 1); onFailure?.(); }}>{language === "en" ? "Refresh the security check" : "Odśwież weryfikację"}</button>
+  // Interaction-only: nothing shows until the visitor has to click.
+  const hidden = interactionOnly && !interactive;
+  if (waiting) return <section className="grid gap-2" aria-live="polite" aria-busy="true"><div className={hidden ? "h-0" : "min-h-24 w-full"} /></section>;
+  const links = <>
+      <button type="button" className="text-sm underline" onClick={() => { popup.current = window.open(src, "bitsnap-turnstile", "popup,width=520,height=680"); }}>{language === "en" ? "Open in a new window" : "Otwórz w nowym oknie"}</button>
+      {expired && <p role="alert" className="text-sm text-destructive">{language === "en" ? "The security check expired. Try again." : "Weryfikacja wygasła. Spróbuj ponownie."}</p>}
+      <button type="button" className="text-sm underline" onClick={() => { popup.current?.close(); popup.current = null; setExpired(false); setRefresh((n) => n + 1); if (!interactionOnly) onFailure?.(); }}>{language === "en" ? "Refresh the security check" : "Odśwież weryfikację"}</button>
+  </>;
+  return <section className={hidden ? "relative h-0 overflow-hidden" : "grid gap-2"} aria-live="polite" data-turnstile-interactive={interactionOnly ? String(interactive) : undefined}>
+    <iframe ref={iframe} key={refresh} title={language === "en" ? "Turnstile security check" : "Weryfikacja bezpieczeństwa Turnstile"} src={src} tabIndex={hidden ? -1 : undefined} aria-hidden={hidden || undefined} className={hidden ? "pointer-events-none absolute h-0 w-full border-0 opacity-0" : interactionOnly ? "h-20 w-full border-0 bg-transparent" : "min-h-24 w-full rounded-md border bg-background text-foreground"} />
+    {!hidden && (interactionOnly ? <div className="flex flex-wrap gap-x-4 gap-y-1 opacity-80">{links}</div> : links)}
   </section>;
 }

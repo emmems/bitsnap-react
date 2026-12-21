@@ -1,0 +1,214 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { attemptGate, createTestAttempt, type CaptchaRequest } from "./attempt.ts";
+import { CourseError } from "./types.ts";
+
+const ENFORCED = { required: true, enforced: true, captchaContext: "lms_abc" };
+const SOFT = { required: true, enforced: false, captchaContext: "lms_abc" };
+
+function harness(options: {
+  gate?: typeof ENFORCED;
+  /** What each start answers, in order; the last one repeats. */
+  starts?: Array<{ attemptToken: string; expiresAt?: Date } | CourseError>;
+  /** What each challenge resolves to; the last one repeats. */
+  tokens?: Array<string | CourseError>;
+  now?: () => number;
+}) {
+  const requests: CaptchaRequest[] = [];
+  const startCalls: Array<{ testId: string; turnstile: string; key: string }> = [];
+  const starts = options.starts ?? [{ attemptToken: "bat_1", expiresAt: new Date(2 * 3600_000) }];
+  const tokens = options.tokens ?? ["ts-1", "ts-2", "ts-3"];
+  const attempt = createTestAttempt({
+    testId: "t1",
+    gate: options.gate ?? ENFORCED,
+    now: options.now ?? (() => 0),
+    solve: async (request) => {
+      requests.push(request);
+      const next = tokens[Math.min(requests.length - 1, tokens.length - 1)]!;
+      if (next instanceof CourseError) throw next;
+      return next;
+    },
+    dataSource: {
+      startTestAttempt: async (testId, turnstile, key) => {
+        startCalls.push({ testId, turnstile, key });
+        const next = starts[Math.min(startCalls.length - 1, starts.length - 1)]!;
+        if (next instanceof CourseError) throw next;
+        return next;
+      },
+    },
+  });
+  return { attempt, requests, startCalls };
+}
+
+describe("test attempt token", () => {
+  it("reads the gate from the test, then from the lesson check", () => {
+    assert.deepEqual(attemptGate(undefined), { required: false, enforced: false, captchaContext: "" });
+    assert.deepEqual(
+      attemptGate({ attemptTokenRequired: true, captchaEnforced: true, captchaContext: "lms_x" }),
+      { required: true, enforced: true, captchaContext: "lms_x" },
+    );
+    assert.deepEqual(
+      attemptGate(undefined, { attemptTokenRequired: true, captchaEnforced: false, captchaContext: "lms_y" }),
+      { required: true, enforced: false, captchaContext: "lms_y" },
+    );
+    // Not required: never enforced.
+    assert.equal(attemptGate({ attemptTokenRequired: false, captchaEnforced: true }).enforced, false);
+  });
+
+  it("runs one challenge per attempt and sends its token on every call", async () => {
+    const h = harness({});
+    const sent: Array<string | undefined> = [];
+    await Promise.all([
+      h.attempt.run(async (token) => void sent.push(token)),
+      h.attempt.run(async (token) => void sent.push(token)),
+    ]);
+    await h.attempt.run(async (token) => void sent.push(token));
+    assert.deepEqual(sent, ["bat_1", "bat_1", "bat_1"]);
+    assert.equal(h.requests.length, 1, "concurrent calls share one challenge");
+    assert.equal(h.requests[0]!.captchaContext, "lms_abc");
+    assert.match(h.requests[0]!.attempt, /^[A-Za-z0-9]{16}$/);
+    assert.deepEqual(h.startCalls, [{ testId: "t1", turnstile: "ts-1", key: h.requests[0]!.attempt }]);
+  });
+
+  it("starts the challenge on prepare, once", async () => {
+    const h = harness({});
+    h.attempt.prepare();
+    h.attempt.prepare();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(h.requests.length, 1);
+    const sent: Array<string | undefined> = [];
+    await h.attempt.run(async (token) => void sent.push(token));
+    assert.deepEqual(sent, ["bat_1"]);
+    assert.equal(h.requests.length, 1, "the prepared token is used");
+  });
+
+  it("sends none when the server needs none, or there is no way to solve", async () => {
+    const off = createTestAttempt({
+      testId: "t1",
+      gate: { required: false, enforced: false, captchaContext: "" },
+      solve: async () => assert.fail("no challenge when not required"),
+      dataSource: { startTestAttempt: async () => assert.fail("no start") },
+    });
+    assert.equal(off.required, false);
+    assert.equal(await off.run(async (token) => token), undefined);
+    // An older data source without startTestAttempt.
+    const legacy = createTestAttempt({ testId: "t1", gate: ENFORCED, solve: async () => "x", dataSource: {} });
+    assert.equal(await legacy.run(async (token) => token), undefined);
+    // An empty attempt token from the server: send none.
+    const h = harness({ starts: [{ attemptToken: "" }] });
+    assert.equal(await h.attempt.run(async (token) => token), undefined);
+    assert.equal(await h.attempt.run(async (token) => token), undefined);
+    assert.equal(h.requests.length, 1);
+  });
+
+  it("renews the token with a new challenge shortly before it expires", async () => {
+    let now = 0;
+    const h = harness({
+      now: () => now,
+      starts: [
+        { attemptToken: "bat_1", expiresAt: new Date(10 * 60_000) },
+        { attemptToken: "bat_2", expiresAt: new Date(130 * 60_000) },
+      ],
+    });
+    assert.equal(await h.attempt.run(async (token) => token), "bat_1");
+    now = 8 * 60_000;
+    assert.equal(await h.attempt.run(async (token) => token), "bat_1", "still fresh");
+    now = 9.5 * 60_000;
+    assert.equal(await h.attempt.run(async (token) => token), "bat_2", "renewed a minute before");
+    assert.equal(h.requests.length, 2);
+  });
+
+  it("runs the challenge again and retries once after captcha_required", async () => {
+    const h = harness({
+      starts: [{ attemptToken: "bat_1" }, { attemptToken: "bat_2" }],
+    });
+    const sent: Array<string | undefined> = [];
+    const result = await h.attempt.run(async (token) => {
+      sent.push(token);
+      if (token === "bat_1") throw new CourseError("captcha_required");
+      return "graded";
+    });
+    assert.equal(result, "graded");
+    assert.deepEqual(sent, ["bat_1", "bat_2"]);
+    assert.equal(h.requests.length, 2);
+
+    // A second refusal is the call's failure: only one retry.
+    const again = harness({ starts: [{ attemptToken: "bat_1" }, { attemptToken: "bat_2" }] });
+    let calls = 0;
+    await assert.rejects(
+      again.attempt.run(async () => {
+        calls += 1;
+        throw new CourseError("captcha_required");
+      }),
+      (error: unknown) => error instanceof CourseError && error.code === "captcha_required",
+    );
+    assert.equal(calls, 2);
+  });
+
+  it("challenges again when StartTestAttempt says captcha_required", async () => {
+    const h = harness({ starts: [new CourseError("captcha_required"), { attemptToken: "bat_2" }] });
+    assert.equal(await h.attempt.run(async (token) => token), "bat_2");
+    assert.equal(h.requests.length, 2);
+  });
+
+  it("enforced: a failed challenge fails the call, and the next call challenges again", async () => {
+    const h = harness({ tokens: [new CourseError("captcha_invalid"), "ts-2"] });
+    let sent = 0;
+    await assert.rejects(
+      h.attempt.run(async () => {
+        sent += 1;
+      }),
+      (error: unknown) => error instanceof CourseError && error.code === "captcha_invalid",
+    );
+    assert.equal(sent, 0, "nothing is sent without a token");
+    assert.equal(await h.attempt.run(async (token) => token), "bat_1");
+    assert.equal(h.requests.length, 2);
+  });
+
+  it("enforced: an outage at the start keeps the solved token for the retry", async () => {
+    const h = harness({ starts: [new CourseError("unavailable"), { attemptToken: "bat_1" }] });
+    await assert.rejects(h.attempt.run(async (token) => token));
+    assert.equal(await h.attempt.run(async (token) => token), "bat_1");
+    assert.equal(h.requests.length, 1, "no second challenge");
+    assert.equal(h.startCalls[0]!.key, h.startCalls[1]!.key, "same idempotency key");
+    assert.equal(h.startCalls[1]!.turnstile, "ts-1");
+  });
+
+  it("soft: a failed challenge or start goes on without a token", async () => {
+    const failedChallenge = harness({ gate: SOFT, tokens: [new CourseError("captcha_invalid")] });
+    assert.equal(await failedChallenge.attempt.run(async (token) => token), undefined);
+    assert.equal(await failedChallenge.attempt.run(async (token) => token), undefined);
+    assert.equal(failedChallenge.requests.length, 1, "one try per attempt");
+
+    const failedStart = harness({ gate: SOFT, starts: [new CourseError("unavailable")] });
+    assert.equal(await failedStart.attempt.run(async (token) => token), undefined);
+
+    // The server switched to enforce meanwhile: one challenge, one retry.
+    const switched = harness({ gate: SOFT, tokens: [new CourseError("captcha_invalid"), "ts-2"] });
+    const sent: Array<string | undefined> = [];
+    await switched.attempt.run(async (token) => {
+      sent.push(token);
+      if (token == null) throw new CourseError("captcha_required");
+    });
+    assert.deepEqual(sent, [undefined, "bat_1"]);
+  });
+
+  it("aborts the challenge on dispose", async () => {
+    let signal: AbortSignal | undefined;
+    const attempt = createTestAttempt({
+      testId: "t1",
+      gate: ENFORCED,
+      solve: (request) =>
+        new Promise((_, reject) => {
+          signal = request.signal;
+          request.signal.addEventListener("abort", () => reject(new CourseError("captcha_invalid")));
+        }),
+      dataSource: { startTestAttempt: async () => ({ attemptToken: "bat" }) },
+    });
+    const running = attempt.run(async (token) => token);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    attempt.dispose();
+    assert.equal(signal?.aborted, true);
+    assert.equal(await running, undefined);
+  });
+});

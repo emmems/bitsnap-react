@@ -94,6 +94,17 @@ export type LessonCheck = {
    * when every question is at the end. Since 1.48.0.
    */
   inlineCount?: number;
+  /**
+   * Answering needs an attempt token (`CourseDataSource.startTestAttempt`,
+   * after a Turnstile challenge). Unset or false: send none. Since 1.48.0.
+   */
+  attemptTokenRequired?: boolean;
+  /** Only then does a failed start block the answers; otherwise the check goes on without a token. */
+  captchaEnforced?: boolean;
+  /** The Turnstile cData of the challenge. */
+  captchaContext?: string;
+  /** The stored version of the check: the key of the saved answers. */
+  version?: string;
 };
 
 /**
@@ -193,6 +204,28 @@ export type Test = {
   bestScorePercent: number;
   passed: boolean;
   questions: TestQuestion[];
+  /** As `LessonCheck.attemptTokenRequired` (since 1.48.0). */
+  attemptTokenRequired?: boolean;
+  /** As `LessonCheck.captchaEnforced`. */
+  captchaEnforced?: boolean;
+  /** As `LessonCheck.captchaContext`. */
+  captchaContext?: string;
+  /** The stored version of the test (a decimal string); unset from an older server. */
+  version?: string;
+};
+
+/** What `startTestAttempt` hands back (since 1.48.0). */
+export type TestAttemptToken = {
+  /** Empty when the server needs none for this test: send none then. */
+  attemptToken: string;
+  /** Renew before it, with a new challenge. */
+  expiresAt?: Date;
+};
+
+/** Extra fields of an answer call (since 1.48.0). */
+export type AnswerCallOptions = {
+  /** From `startTestAttempt`; omitted when the test needs none. */
+  attemptToken?: string;
 };
 
 export type TestSubmission = {
@@ -259,6 +292,10 @@ export type CourseErrorCode =
   | "invalid_argument"
   | "rate_limited"
   | "unavailable"
+  /** No, expired or foreign attempt token: run the challenge again and retry once. */
+  | "captcha_required"
+  /** The security check was refused. */
+  | "captcha_invalid"
   | "unknown";
 
 /** Failure reported by a data source. */
@@ -289,6 +326,7 @@ export interface CourseDataSource {
     testId: string,
     answers: TestAnswers,
     durationMs: number,
+    options?: AnswerCallOptions,
   ): Promise<TestResult>;
   listSubmissions(testId: string): Promise<TestSubmissionList>;
   /**
@@ -299,7 +337,19 @@ export interface CourseDataSource {
     testId: string,
     questionId: string,
     answer: QuestionAnswer,
+    options?: AnswerCallOptions,
   ): Promise<AnswerFeedback>;
+  /**
+   * Exchanges the token of a solved `lms_test_start` Turnstile challenge for
+   * an attempt token (since 1.48.0). `idempotencyKey` lets a retry of the
+   * same start reuse the Turnstile token. Optional: without it every answer
+   * goes without a token, as before.
+   */
+  startTestAttempt?(
+    testId: string,
+    turnstileToken: string,
+    idempotencyKey: string,
+  ): Promise<TestAttemptToken>;
   listQuestions(lessonId: string): Promise<LessonQuestion[]>;
   askQuestion(lessonId: string, content: string): Promise<LessonQuestion>;
   rate(

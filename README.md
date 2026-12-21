@@ -120,12 +120,31 @@ defaults, overridable through `texts`).
   `AnswerStore` contract (`answerStoreKey`, `safeAnswerStore`). No React, no
   DOM.
 - Stored answers are keyed by learner (the course access id), check and
-  check version; the version ignores the order of shuffled items. A full set
+  check version: the server's `version` (`v<n>`) when it sends one, a content
+  hash otherwise (it ignores the order of shuffled items). A full set
   that came back after a reload is never stored by itself: the lesson shows
   "Wynik nie został zapisany" with "Zapisz wynik".
+- **Turnstile on tests.** When the server marks a test or a lesson check
+  `attemptTokenRequired`, the first answer of an attempt waits for one
+  Cloudflare Turnstile check (`/challenge?action=lms_test_start`, framed
+  invisibly; a sheet "Potwierdź, że to Ty" opens only when the learner has to
+  click). The player then calls `StartTestAttempt` and sends the attempt
+  token with every `GetAnswerFeedback` and `SubmitTest` of the attempt; it
+  renews the token before it expires and, after `captcha_required`, runs the
+  check again and retries once. With `captchaEnforced: false` a failed check
+  goes on without a token. A failure never loses answers: they stay on screen
+  and in the `AnswerStore`, with a retry. An older server (no fields) works as
+  before. `PanelCourse` takes `captchaSolver` (`(request) => Promise<token>`)
+  to replace the web solver; `course-core` exports `createTestAttempt`,
+  `attemptGate` and the `CaptchaSolver` type for clients with their own view
+  (a WebView of the challenge page). `CourseDataSource` gains the optional
+  `startTestAttempt` and an `options.attemptToken` on `getAnswerFeedback` and
+  `submitTest`; new error codes `captcha_required`, `captcha_invalid`.
 - New types `LessonSegment`, `Lesson.body`, `Lesson.videoQuestionIds`,
-  `LessonCheck.inlineCount`; new optional texts `inline*` and
-  `errorRateLimited`.
+  `LessonCheck.inlineCount`, `attemptTokenRequired`, `captchaEnforced`,
+  `captchaContext` and `version` on `Test` and `LessonCheck`; new optional
+  texts `inline*`, `errorRateLimited`, `captchaTitle`, `captchaBody` and
+  `errorCaptcha`.
 
 ## 1.47.0
 

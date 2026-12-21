@@ -3,13 +3,16 @@ import {
   answerPromptText,
   answerSet,
   answerStoreKey,
+  attemptGate,
   createCourseClient,
+  createTestAttempt,
   createCourseDataSource,
   getCourseTexts,
   inlineAnswerEvent,
   safeAnswerStore,
   splitCheckQuestions,
   type AnswerStore,
+  type CaptchaSolver,
   type CourseDataSource,
   type CourseRpcClient,
   type InlineAnswers,
@@ -66,3 +69,22 @@ const ds: CourseDataSource = createCourseDataSource(client, {
   accessToken: () => "t",
 });
 void ds.getCourse();
+// The Turnstile gate: a WebView of /challenge solves it in the app.
+const webViewSolver: CaptchaSolver = async ({ captchaContext, attempt, signal }) => {
+  void captchaContext;
+  void attempt;
+  void signal;
+  return "turnstile-token";
+};
+const attempt = createTestAttempt({
+  dataSource: ds,
+  testId: test.id,
+  gate: attemptGate(test, lesson.check),
+  solve: webViewSolver,
+});
+attempt.prepare();
+void attempt.run((attemptToken) =>
+  ds.submitTest(test.id, {}, 0, { attemptToken }),
+);
+const version: string | undefined = test.version;
+void version;

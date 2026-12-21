@@ -196,15 +196,14 @@ function sortedItems(question: TestQuestion): [string, string][] {
 
 /**
  * The `version` of the answer-store key: an edited check never restores
- * answers to other questions. Built from what does not change between two
- * loads of the same check: question ids, kinds, prompts and the items sorted
- * by id (the server shuffles sort items and may shuffle choices on every
+ * answers to other questions. The server's `Test.version` (`v<n>`) when it
+ * sends one; otherwise a hash of what does not change between two loads of
+ * the same check: question ids, kinds, prompts and the items sorted by id
+ * (the server shuffles sort items and may shuffle choices on every
  * `getTest`, so their order is left out).
  */
-export function checkVersion(test: Pick<Test, "questions">): string {
-  // TODO(proto): once `Test` carries a server `version` of the check, use it.
-  const serverVersion = (test as { version?: unknown }).version;
-  if (typeof serverVersion === "string" && serverVersion !== "") return serverVersion;
+export function checkVersion(test: Pick<Test, "questions" | "version">): string {
+  if (test.version != null && test.version !== "") return `v${test.version}`;
   const source = JSON.stringify(
     test.questions
       .map((question) => [

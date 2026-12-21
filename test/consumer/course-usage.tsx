@@ -9,9 +9,12 @@ import {
   type CourseDataSource,
   type CourseTexts,
   type Lesson,
+  type CaptchaSolver,
   type PanelCourseProps,
   type TestAnswers,
 } from "bitsnap-react/course";
+
+const captchaSolver: CaptchaSolver = async ({ captchaContext }) => captchaContext;
 
 /** Consumer fixture for the course view of this package. */
 
@@ -65,6 +68,7 @@ const previewSource: CourseDataSource = {
 export const view = (
   <>
     <PanelCourse {...props} />
+    <PanelCourse {...props} captchaSolver={captchaSolver} />
     <PanelCourse dataSource={previewSource} preview />
     <PanelCourse dataSource={rpcSource} initialCourse={undefined} />
   </>

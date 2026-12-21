@@ -181,8 +181,14 @@ describe("inline questions of a lesson check", () => {
   });
 
   it("uses the server version of the check once the test carries one", () => {
-    const test = { questions: [mcq("q1")], version: "srv-7" } as Parameters<typeof checkVersion>[0];
-    assert.equal(checkVersion(test), "srv-7");
+    // The server's int64 version, prefixed so it never meets a content hash.
+    assert.equal(checkVersion({ questions: [mcq("q1")], version: "7" }), "v7");
+    assert.equal(checkVersion({ questions: [mcq("q1"), mcq("q2")], version: "7" }), "v7");
+    // An older server (no version): the content hash, as before.
+    assert.equal(
+      checkVersion({ questions: [mcq("q1")], version: undefined }),
+      checkVersion({ questions: [mcq("q1")] }),
+    );
   });
 
   it("shows a question placed twice only where it shows first", () => {

@@ -50,5 +50,9 @@ describe("course-core without a DOM", () => {
       assert.equal(name in core, false, `course-core exports ${name}`);
     }
     assert.equal(typeof core.createCourseClient, "function");
+    assert.equal(typeof core.createTestAttempt, "function");
+    assert.equal(typeof core.attemptGate, "function");
+    // The web solver (an iframe) stays in the DOM layer.
+    assert.equal("useWebCaptchaSolver" in core, false);
   });
 });

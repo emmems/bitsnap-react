@@ -64,6 +64,9 @@ export function errorMessage(error: unknown, texts: CourseTexts): string {
         return texts.errorUnavailable;
       case "rate_limited":
         return courseText(texts, "errorRateLimited");
+      case "captcha_required":
+      case "captcha_invalid":
+        return courseText(texts, "errorCaptcha");
     }
   }
   return texts.errorGeneric;

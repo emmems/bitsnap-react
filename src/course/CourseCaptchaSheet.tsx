@@ -1,0 +1,131 @@
+import { ShieldCheck, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { TurnstileChallenge } from "../captcha/TurnstileChallenge";
+import { cn } from "../lib/utils";
+import { Button } from "../ui/button";
+import type { ChallengeSheetProps } from "./CourseCaptcha";
+import { courseText } from "./texts";
+import { CourseError } from "./types";
+import { HAIRLINE, MUTED } from "./ui";
+
+/** The page never answered (blocked, offline) and nobody has to click: give up. */
+const SILENT_TIMEOUT_MS = 20_000;
+
+/**
+ * One `lms_test_start` challenge: no space while Turnstile decides on its
+ * own, a sheet with the widget when the learner has to click. A separate
+ * chunk: most course views never run a challenge.
+ */
+export default function ChallengeSheet({
+  pending,
+  texts,
+  locale,
+  onToken,
+  onError,
+}: ChallengeSheetProps) {
+  const [interactive, setInteractive] = useState(false);
+  const titleId = `course-captcha-${pending.request.attempt}`;
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<Element | null>(null);
+
+  // Nothing came back and nobody has to click: the page cannot run here.
+  useEffect(() => {
+    if (interactive) return;
+    const timer = window.setTimeout(
+      () => onError(new CourseError("unavailable", "challenge timed out")),
+      SILENT_TIMEOUT_MS,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interactive]);
+
+  useEffect(() => {
+    if (!interactive) return;
+    returnFocus.current = document.activeElement;
+    sheetRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus({ preventScroll: true });
+    };
+  }, [interactive]);
+
+  const cancel = () => onError(new CourseError("captcha_invalid", "dismissed"));
+
+  return (
+    <div
+      data-course-captcha={interactive ? "interactive" : "silent"}
+      className={interactive ? "fixed inset-0 z-50" : "pointer-events-none fixed bottom-0 left-0 h-0 w-full overflow-hidden"}
+      onKeyDown={(event) => {
+        if (interactive && event.key === "Escape") cancel();
+      }}
+    >
+      {interactive && (
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-neutral-950/50 animate-in fade-in-0 motion-reduce:animate-none"
+          onClick={cancel}
+        />
+      )}
+      <div
+        ref={sheetRef}
+        role={interactive ? "dialog" : undefined}
+        aria-modal={interactive || undefined}
+        aria-labelledby={interactive ? titleId : undefined}
+        tabIndex={interactive ? -1 : undefined}
+        className={
+          interactive
+            ? cn(
+                "absolute inset-x-0 bottom-0 flex flex-col gap-4 rounded-t-2xl border-t bg-white px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-neutral-900 outline-none dark:bg-neutral-900 dark:text-neutral-50",
+                "sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:w-[26rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:p-6",
+                "animate-in slide-in-from-bottom-6 duration-300 ease-out motion-reduce:animate-none sm:slide-in-from-bottom-0 sm:fade-in-0",
+                HAIRLINE,
+              )
+            : undefined
+        }
+      >
+        {interactive && (
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+            >
+              <ShieldCheck className="size-5" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <h2 id={titleId} className="text-base font-semibold tracking-tight">
+                {courseText(texts, "captchaTitle")}
+              </h2>
+              <p className={cn("text-sm leading-relaxed", MUTED)}>
+                {courseText(texts, "captchaBody")}
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-mt-1 -mr-2 size-11 shrink-0"
+              aria-label={courseText(texts, "close")}
+              data-course-captcha-close
+              onClick={cancel}
+            >
+              <X aria-hidden />
+            </Button>
+          </div>
+        )}
+        <TurnstileChallenge
+          action="lms_test_start"
+          interactionOnly
+          locale={locale}
+          theme={pending.theme}
+          formContext={pending.request.captchaContext}
+          attempt={pending.request.attempt}
+          onInteractive={() => setInteractive(true)}
+          onToken={(token) =>
+            token === ""
+              ? onError(new CourseError("captcha_invalid", "challenge disabled"))
+              : onToken(token)
+          }
+          onFailure={() => onError(new CourseError("captcha_invalid"))}
+        />
+      </div>
+    </div>
+  );
+}

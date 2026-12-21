@@ -396,6 +396,8 @@ assert.ok(
     "answerSet",
     "checkVersion",
     "answerStoreKey",
+    "createTestAttempt",
+    "attemptGate",
     "safeAnswerStore",
     "createMemoryAnswerStore",
     "questionCountText",

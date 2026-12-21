@@ -519,6 +519,7 @@ export function LessonPane({
         locked={inline.attemptStored}
         onAnswered={inline.answer}
         onReadOn={followed ? () => readOn(questionId) : undefined}
+        attempt={inline.attempt}
       />
     );
   }
@@ -566,6 +567,7 @@ export function LessonPane({
               ? { questions: layout.inline, answers: inline.answers }
               : undefined
           }
+          attempt={layout && checkMode === "end" ? inline.attempt : undefined}
           onQuestionCount={
             layout
               ? undefined

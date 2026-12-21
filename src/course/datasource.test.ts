@@ -15,6 +15,7 @@ import {
   UserPanelGetLessonResponseSchema,
   UserPanelGetTestResponseSchema,
   UserPanelRateLessonResponseSchema,
+  UserPanelStartTestAttemptResponseSchema,
   UserPanelSubmitTestResponseSchema,
 } from "../gen/proto/public/v1/user_panel_course_pb.ts";
 import {
@@ -354,6 +355,11 @@ describe("course data source", () => {
       latestSubmissionId: "s9",
       latestScorePercent: 75,
       inlineCount: 0,
+      // An older server: no security check, no version.
+      attemptTokenRequired: false,
+      captchaEnforced: false,
+      captchaContext: undefined,
+      version: undefined,
     });
     const fresh = (await ds.getLesson("fresh")).check;
     assert.equal(fresh?.latestSubmissionId, undefined);
@@ -566,5 +572,138 @@ describe("course data source", () => {
     assert.equal(failureToCode(PanelCourseFailure.RATE_LIMITED), "rate_limited");
     assert.equal(failureToCode(PanelCourseFailure.UNAVAILABLE), "unavailable");
     assert.equal(failureToCode(PanelCourseFailure.UNKNOWN), "unknown");
+    assert.equal(failureToCode(PanelCourseFailure.CAPTCHA_REQUIRED), "captcha_required");
+    assert.equal(failureToCode(PanelCourseFailure.CAPTCHA_INVALID), "captcha_invalid");
+  });
+
+  it("maps the security-check hints and the version of a test and a lesson check", async () => {
+    const ds = createCourseDataSource(
+      clientWith({
+        getTest: () =>
+          create(UserPanelGetTestResponseSchema, {
+            result: {
+              case: "success",
+              value: create(PanelTestSchema, {
+                id: "t1",
+                attemptTokenRequired: true,
+                captchaEnforced: true,
+                captchaContext: "lms_abc",
+                version: 7n,
+              }),
+            },
+          }),
+        getLesson: () =>
+          create(UserPanelGetLessonResponseSchema, {
+            result: {
+              case: "success",
+              value: create(PanelLessonSchema, {
+                id: "l1",
+                check: {
+                  testId: "c1",
+                  questionCount: 2,
+                  attemptTokenRequired: true,
+                  captchaEnforced: false,
+                  captchaContext: "lms_abc",
+                  version: 3n,
+                },
+              }),
+            },
+          }),
+      }),
+      AUTH,
+    );
+    const test = await ds.getTest("t1");
+    assert.equal(test.attemptTokenRequired, true);
+    assert.equal(test.captchaEnforced, true);
+    assert.equal(test.captchaContext, "lms_abc");
+    assert.equal(test.version, "7");
+    const check = (await ds.getLesson("l1")).check!;
+    assert.equal(check.attemptTokenRequired, true);
+    assert.equal(check.captchaEnforced, false);
+    assert.equal(check.version, "3");
+  });
+
+  it("starts an attempt and sends its token with feedback and submit", async () => {
+    const requests: Record<string, any> = {};
+    const ds = createCourseDataSource(
+      clientWith({
+        startTestAttempt: (req) => {
+          requests.start = req;
+          return create(UserPanelStartTestAttemptResponseSchema, {
+            result: {
+              case: "success",
+              value: {
+                attemptToken: "bat_x.y",
+                expiresAt: timestampFromDate(new Date("2026-12-21T12:00:00Z")),
+              },
+            },
+          });
+        },
+        getAnswerFeedback: (req) => {
+          requests.feedback = req;
+          return create(UserPanelGetAnswerFeedbackResponseSchema, {
+            result: { case: "success", value: { correct: true } },
+          });
+        },
+        submitTest: (req) => {
+          requests.submit = req;
+          return create(UserPanelSubmitTestResponseSchema, {
+            result: {
+              case: "success",
+              value: { submission: { id: "s1", scorePercent: 100, passed: true } },
+            },
+          });
+        },
+      }),
+      AUTH,
+    );
+    const started = await ds.startTestAttempt!("t1", "turnstile-1", "key-1");
+    assert.deepEqual(started, {
+      attemptToken: "bat_x.y",
+      expiresAt: new Date("2026-12-21T12:00:00Z"),
+    });
+    assert.equal(requests.start.accessId, "access-1");
+    assert.equal(requests.start.accessToken, "token-1");
+    assert.equal(requests.start.testId, "t1");
+    assert.equal(requests.start.turnstileToken, "turnstile-1");
+    assert.equal(requests.start.idempotencyKey, "key-1");
+
+    await ds.getAnswerFeedback!("t1", "q1", { type: "mcq", selectedIds: ["a"] }, { attemptToken: "bat_x.y" });
+    assert.equal(requests.feedback.attemptToken, "bat_x.y");
+    await ds.submitTest("t1", {}, 10, { attemptToken: "bat_x.y" });
+    assert.equal(requests.submit.attemptToken, "bat_x.y");
+    // Without a token the field stays empty (an older server ignores it).
+    await ds.submitTest("t1", {}, 10);
+    assert.equal(requests.submit.attemptToken, "");
+  });
+
+  it("refuses a start with the security-check codes, and no expiry without a token", async () => {
+    let answer: PanelCourseFailure | undefined = PanelCourseFailure.CAPTCHA_INVALID;
+    const ds = createCourseDataSource(
+      clientWith({
+        startTestAttempt: () =>
+          create(UserPanelStartTestAttemptResponseSchema, {
+            result:
+              answer != null
+                ? { case: "failure", value: answer }
+                : { case: "success", value: { attemptToken: "" } },
+          }),
+      }),
+      AUTH,
+    );
+    await assert.rejects(
+      ds.startTestAttempt!("t1", "x", "k"),
+      (error: unknown) => error instanceof CourseError && error.code === "captcha_invalid",
+    );
+    answer = PanelCourseFailure.CAPTCHA_REQUIRED;
+    await assert.rejects(
+      ds.startTestAttempt!("t1", "x", "k"),
+      (error: unknown) => error instanceof CourseError && error.code === "captcha_required",
+    );
+    answer = undefined;
+    assert.deepEqual(await ds.startTestAttempt!("t1", "x", "k"), {
+      attemptToken: "",
+      expiresAt: undefined,
+    });
   });
 });

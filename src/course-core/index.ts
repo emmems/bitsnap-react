@@ -4,7 +4,9 @@
  * No React, no DOM, no CSS: the domain types, the Connect client and data
  * source over `UserPanelCourseService`, the pure rules (progress, answers, the
  * questions inside a lesson and the soft completion), the texts with their
- * plural forms, and the `AnswerStore` contract with its key builder.
+ * plural forms, the `AnswerStore` contract with its key builder, and the
+ * Turnstile gate of a test attempt (`createTestAttempt` over a `CaptchaSolver`
+ * the client brings, e.g. a WebView of the challenge page).
  *
  * Named exports only: what is here is the public contract. Helpers of the web
  * player (formatting, the sort and gap editors) stay out.
@@ -16,6 +18,7 @@ import type { CourseRpcClient } from "../course/datasource";
 // Types
 export {
   CourseError,
+  type AnswerCallOptions,
   type AnswerFeedback,
   type Course,
   type CourseDataSource,
@@ -45,6 +48,7 @@ export {
   type TestResult,
   type TestSubmission,
   type TestSubmissionList,
+  type TestAttemptToken,
 } from "../course/types";
 
 // Data source
@@ -115,6 +119,17 @@ export {
   type CourseTexts,
   type PluralKeys,
 } from "../course/texts";
+
+// Security check of an attempt (Turnstile `lms_test_start`)
+export {
+  ATTEMPT_TOKEN_MARGIN_MS,
+  attemptGate,
+  createTestAttempt,
+  type AttemptGate,
+  type CaptchaRequest,
+  type CaptchaSolver,
+  type TestAttempt,
+} from "../course/attempt";
 
 // Answer store
 export {

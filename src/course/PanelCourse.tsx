@@ -33,6 +33,8 @@ import { Button } from "../ui/button";
 import { accentVars } from "./accent";
 import { useCourseTrack } from "./analytics";
 import { createSessionAnswerStore, type AnswerStore } from "./answer-store";
+import type { CaptchaSolver } from "./attempt";
+import { useWebCaptchaSolver } from "./CourseCaptcha";
 import { CourseViewProvider, useCourseView } from "./context";
 import { CourseHub } from "./CourseHub";
 import { CourseOutline } from "./CourseOutline";
@@ -117,6 +119,13 @@ export type PanelCourseProps = {
    * `sessionStorage` of the tab by default.
    */
   answerStore?: AnswerStore;
+  /**
+   * Solves the Cloudflare Turnstile check a test may need before its first
+   * answer (since 1.48.0): `(request) => Promise<turnstileToken>`. By default
+   * the player frames the Bitsnap challenge page, invisible unless the
+   * learner has to click. Pass your own where no iframe can run.
+   */
+  captchaSolver?: CaptchaSolver;
 };
 
 const sessionAnswerStore = createSessionAnswerStore();
@@ -741,6 +750,7 @@ export function PanelCourse({
   className,
   analytics,
   answerStore = sessionAnswerStore,
+  captchaSolver: customSolver,
 }: PanelCourseProps) {
   const panel = usePanelConfig();
   // The creator preview reports nothing, not even the page view of the page it sits on.
@@ -777,6 +787,10 @@ export function PanelCourse({
 
   const style = accentVars(theme?.colors ?? panel.theme?.colors);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const web = useWebCaptchaSolver({ texts, locale, rootRef });
+  const captchaSolver = customSolver ?? web.solver;
+
   const courseId = course.status === "success" ? course.data.id : undefined;
   const viewValue = useMemo(
     () => ({
@@ -786,14 +800,16 @@ export function PanelCourse({
       analytics: { courseId, instrument },
       answerStore,
       learnerId: accessId ?? "",
+      captchaSolver,
     }),
-    [dataSource, texts, preview, courseId, instrument, answerStore, accessId],
+    [dataSource, texts, preview, courseId, instrument, answerStore, accessId, captchaSolver],
   );
 
   return (
     <InstrumentProvider value={instrument}>
     <CourseViewProvider value={viewValue}>
       <div
+        ref={rootRef}
         data-bitsnap-course
         data-course-type={course.status === "success" ? course.data.type : undefined}
         style={style}
@@ -834,6 +850,7 @@ export function PanelCourse({
             onCourseRefresh={course.refresh}
           />
         )}
+        {customSolver == null && web.element}
       </div>
     </CourseViewProvider>
     </InstrumentProvider>
