@@ -15,6 +15,8 @@ import { CourseError } from "./types";
 export type Pending = {
   request: CaptchaRequest;
   theme: "light" | "dark";
+  /** The course root: the portalled sheet copies its accent variables. */
+  root?: HTMLElement;
   resolve: (token: string) => void;
   reject: (error: unknown) => void;
 };
@@ -64,7 +66,13 @@ export function useWebCaptchaSolver({
         const root = rootRef.current;
         // The same signal as the sheet's `dark:` classes (`.dark *`), never the OS setting.
         const dark = root?.closest(".dark") != null;
-        const entry: Pending = { request, theme: dark ? "dark" : "light", resolve, reject };
+        const entry: Pending = {
+          request,
+          theme: dark ? "dark" : "light",
+          root: root ?? undefined,
+          resolve,
+          reject,
+        };
         request.signal.addEventListener(
           "abort",
           () => settle(entry, { error: new CourseError("captcha_invalid", "aborted") }),
@@ -76,22 +84,32 @@ export function useWebCaptchaSolver({
     [advance, rootRef, settle],
   );
 
-  // Portalled to the body (a fixed overlay must not sit inside the course's
-  // layout), so the `.dark` ancestor the sheet's `dark:` classes need is given
-  // back on the wrapper. Nothing renders (and nothing touches `document`) until
-  // a challenge is pending, so the server render is empty.
+  // Portalled to the body, so no transformed or clipping ancestor of the course
+  // traps the fixed sheet. The library's CSS applies only under `.bitsnap-react`
+  // (Tailwind utilities, theme variables, the `dark:` variant), so the portal's
+  // own wrapper carries that scope: `.bitsnap-react`, and inside it the
+  // `.dark` ancestor (theme variables are `.bitsnap-react .dark`, a
+  // descendant); the sheet copies the course root's accent variables
+  // (`readAccent`, in its lazy chunk). The wrapper exists only while a
+  // challenge is pending and is removed with it; nothing touches `document`
+  // before that, so the server render is empty.
   const element =
     pending && typeof document !== "undefined"
       ? createPortal(
-          <div className={cn("font-inter", pending.theme === "dark" && "dark")}>
-            <ChallengeSlot
-              key={pending.request.attempt}
-              pending={pending}
-              texts={texts}
-              locale={locale}
-              onToken={(token) => settle(pending, { token })}
-              onError={(error) => settle(pending, { error })}
-            />
+          <div
+            data-bitsnap-course-layer=""
+            className={cn("bitsnap-react", pending.theme === "dark" && "dark")}
+          >
+            <div className={cn("font-inter", pending.theme === "dark" && "dark")}>
+              <ChallengeSlot
+                key={pending.request.attempt}
+                pending={pending}
+                texts={texts}
+                locale={locale}
+                onToken={(token) => settle(pending, { token })}
+                onError={(error) => settle(pending, { error })}
+              />
+            </div>
           </div>,
           document.body,
         )

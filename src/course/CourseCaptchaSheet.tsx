@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { TurnstileChallenge } from "../captcha/TurnstileChallenge";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
+import { readAccent } from "./accent-names";
 import type { ChallengeSheetProps } from "./CourseCaptcha";
 import { courseText } from "./texts";
 import { lockScroll } from "./scroll-lock";
@@ -38,6 +39,8 @@ export default function ChallengeSheet({
   const titleId = `course-captcha-${pending.request.attempt}`;
   const bodyId = `${titleId}-body`;
   const sheetRef = useRef<HTMLDivElement>(null);
+  // Portalled out of the course root: its brand colours come along.
+  const [accent] = useState(() => readAccent(pending.root));
   const returnFocus = useRef<Element | null>(null);
 
   useEffect(() => {
@@ -121,6 +124,7 @@ export default function ChallengeSheet({
   return (
     <div
       data-course-captcha={interactive ? "interactive" : "silent"}
+      style={accent}
       className={interactive ? "fixed inset-0 z-50" : "pointer-events-none fixed bottom-0 left-0 h-0 w-full overflow-hidden"}
     >
       {interactive && (

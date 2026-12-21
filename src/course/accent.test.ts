@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { accentVars } from "./accent.ts";
+import { ACCENT_VAR_NAMES } from "./accent-names.ts";
 
 describe("accentVars", () => {
   it("sets nothing without a brand color", () => {
@@ -44,5 +45,15 @@ describe("accentVars", () => {
     assert.equal(vars["--course-accent"], "hotpink");
     assert.equal("--course-accent-fg" in vars, false);
     assert.equal("--course-accent-line" in vars, false);
+  });
+});
+
+describe("ACCENT_VAR_NAMES", { timeout: 10_000 }, () => {
+  it("lists every variable accentVars sets, so the portalled Turnstile sheet copies them all", () => {
+    for (const colors of [{ brand: "#1e3a8a" }, { brand: "#ffffff", brandDark: "#0a0a0a" }, { brand: "hotpink" }]) {
+      for (const name of Object.keys(accentVars(colors))) {
+        assert.ok(ACCENT_VAR_NAMES.includes(name), `${name} is listed`);
+      }
+    }
   });
 });

@@ -75,6 +75,8 @@ async function mount(options: {
   inline?: boolean;
   version?: string;
   store?: import("./answer-store.ts").AnswerStore;
+  /** The course theme (brand colours). */
+  theme?: { colors?: { brand?: string; brandDark?: string } };
 }) {
   const container = dom.window.document.getElementById("root")!;
   const root = createRoot(container);
@@ -177,6 +179,7 @@ async function mount(options: {
           accessId="learner-1"
           answerStore={answerStore}
           captchaSolver={captchaSolver}
+          theme={options.theme as never}
         />,
       ),
     );
@@ -749,5 +752,76 @@ describe("Turnstile on tests", { timeout: 30_000 }, () => {
     assert.equal(view.calls.submits.length, 0);
     assert.equal(view.calls.starts.length, 0);
     assert.equal(dom.window.document.body.style.overflow, "", "scroll is restored on unmount");
+  });
+});
+
+describe("the portalled Turnstile sheet carries the player's CSS scope", { timeout: 30_000 }, () => {
+  /** Opens the sheet for a waiting submit; returns the portal's wrapper. */
+  const openSheet = async (view: Awaited<ReturnType<typeof mount>>) => {
+    await view.choose("Beta");
+    await view.waitForFrame();
+    await view.submitForm();
+    await view.post({ interactive: true });
+    const sheet = view.$doc("[data-course-captcha]");
+    assert.ok(sheet, "the sheet opens");
+    const layer = sheet.closest<HTMLElement>(".bitsnap-react");
+    assert.ok(layer, "the sheet sits inside a .bitsnap-react element");
+    assert.ok(layer.parentElement === dom.window.document.body, "the wrapper is a child of the body");
+    assert.ok(!view.container.contains(layer), "outside the course root, so no host transform traps it");
+    return { sheet, layer };
+  };
+
+  it("light: the wrapper is .bitsnap-react without .dark, the sheet has the brand accent; it is removed on close", async () => {
+    const view = await mount({ item: "test", gate: ENFORCE, solver: null, theme: { colors: { brand: "#1e3a8a" } } });
+    try {
+      const { sheet, layer } = await openSheet(view);
+      assert.equal(layer.classList.contains("dark"), false, "no dark class in light mode");
+      assert.ok(sheet.closest(".dark") == null, "no .dark ancestor in light mode");
+      assert.equal(sheet.style.getPropertyValue("--course-accent"), "#1e3a8a", "the brand accent is carried over");
+      assert.equal(sheet.style.getPropertyValue("--course-accent-dark"), "#1e3a8a", "and its dark counterpart");
+      assert.ok(sheet.style.getPropertyValue("--course-accent-fg") !== "", "and its foreground");
+      await view.click(view.$doc("[data-course-captcha-close]"));
+      assert.ok(view.$doc("[data-course-captcha]") == null, "the sheet closes");
+      assert.ok(layer.isConnected === false, "the wrapper is removed with it");
+      assert.equal(dom.window.document.body.querySelectorAll(":scope > .bitsnap-react").length, 0, "no wrapper is left");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("dark: a .dark ancestor of the course root gives the wrapper .dark, and a .dark under .bitsnap-react for the theme variables", async () => {
+    const container = dom.window.document.getElementById("root")!;
+    container.classList.add("dark");
+    const view = await mount({ item: "test", gate: ENFORCE, solver: null, theme: { colors: { brand: "#ffffff" } } });
+    try {
+      const { sheet, layer } = await openSheet(view);
+      assert.ok(layer.classList.contains("dark"), "the wrapper has .dark");
+      assert.ok(layer.querySelector(".dark")?.contains(sheet), "a .dark descendant of .bitsnap-react holds the sheet");
+      assert.equal(sheet.style.getPropertyValue("--course-accent-dark-line"), "#ffffff", "the dark line accent is carried over");
+      await view.press("Escape");
+      assert.ok(layer.isConnected === false, "the wrapper is removed after Escape");
+    } finally {
+      await view.unmount();
+      container.classList.remove("dark");
+    }
+  });
+
+  it("no brand colour: no accent variable is set on the sheet", async () => {
+    const view = await mount({ item: "test", gate: ENFORCE, solver: null });
+    try {
+      const { sheet, layer } = await openSheet(view);
+      assert.equal(sheet.getAttribute("style") ?? "", "", "no accent on the sheet");
+      await view.click(view.$doc("[data-course-captcha-close]"));
+      assert.ok(layer.isConnected === false, "the wrapper is removed");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("unmounting the course with the sheet open removes the wrapper", async () => {
+    const view = await mount({ item: "test", gate: ENFORCE, solver: null });
+    const { layer } = await openSheet(view);
+    await view.unmount();
+    assert.ok(layer.isConnected === false, "the wrapper is removed on unmount");
   });
 });

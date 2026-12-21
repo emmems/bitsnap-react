@@ -49,7 +49,10 @@ export function UnsubscribeDialog({
         onConfirm();
     };
 
+    // Portalled to the body: the library's CSS applies only under
+    // `.bitsnap-react` (descendants), so the portal carries that scope itself.
     return createPortal(
+        <div className="bitsnap-react">
         <div
             className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4"
             onClick={handleBackdropClick}
@@ -121,6 +124,7 @@ export function UnsubscribeDialog({
                     </div>
                 </div>
             </div>
+        </div>
         </div>,
         document.body
     );
