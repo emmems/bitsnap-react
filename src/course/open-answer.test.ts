@@ -18,6 +18,8 @@ import {
   openTaskScreen,
 } from "./open-answer.ts";
 import { mapOpenStatus, mapQuestionResult, mapTest } from "./datasource.ts";
+import { createTestAttempt } from "./attempt.ts";
+import { CourseError } from "./types.ts";
 import { OPEN_TASK_TEXT_TABLES, getOpenTaskTexts } from "./open-texts.ts";
 import type {
   OpenAnswerResult,
@@ -169,6 +171,38 @@ describe("open task rules", { timeout: 10_000 }, () => {
 });
 
 describe("open task session", { timeout: 10_000 }, () => {
+  it("enforced: a send through an attempt that cannot get a token is refused and sends nothing", async () => {
+    // An Expo or custom data source without startTestAttempt, wired as the docs say.
+    let submits = 0;
+    let challenges = 0;
+    const attempt = createTestAttempt({
+      testId: "c1",
+      gate: { required: true, enforced: true, captchaContext: "lms_abc" },
+      dataSource: {},
+      solve: async () => {
+        challenges += 1;
+        return "ts";
+      },
+    });
+    const session = createOpenTaskSession({
+      question: open,
+      submit: () =>
+        attempt.run(async () => {
+          submits += 1;
+          return stored("pending");
+        }),
+    });
+    session.setText("Odśwież tabelę");
+    await session.send({ q1: { type: "mcq", selectedIds: ["a"] } });
+    const after = session.getState();
+    assert.equal(submits, 0, "no SubmitTest without a token");
+    assert.equal(challenges, 0);
+    assert.equal(after.screen, "edit", "back to the field");
+    assert.equal(after.text, "Odśwież tabelę", "the text is kept");
+    assert.ok(after.error instanceof CourseError && after.error.code === "captcha_invalid", "explained as the security check");
+    session.dispose();
+  });
+
   it("sends the text with the closed answers, then polls at the server's pace until graded", async () => {
     const c = clock();
     const sent: TestAnswers[] = [];

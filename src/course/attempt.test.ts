@@ -91,8 +91,8 @@ describe("test attempt token", { timeout: 30_000 }, () => {
     });
     assert.equal(off.required, false);
     assert.equal(await off.run(async (token) => token), undefined);
-    // An older data source without startTestAttempt.
-    const legacy = createTestAttempt({ testId: "t1", gate: ENFORCED, solve: async () => "x", dataSource: {} });
+    // An older data source without startTestAttempt, not enforced (a legacy preview).
+    const legacy = createTestAttempt({ testId: "t1", gate: SOFT, solve: async () => assert.fail("no challenge"), dataSource: {} });
     assert.equal(await legacy.run(async (token) => token), undefined);
     // An empty attempt token from the server: send none.
     const h = harness({ starts: [{ attemptToken: "" }] });
@@ -262,11 +262,101 @@ describe("test attempt token", { timeout: 30_000 }, () => {
       (error: unknown) => error instanceof CourseError && error.code === "captcha_invalid",
     );
     assert.deepEqual(sent, []);
-    // Soft mode, and a data source without startTestAttempt (legacy preview), still send without a token.
+    // Soft mode still sends without a token.
     const soft = createTestAttempt({ testId: "t1", gate: SOFT, dataSource: { startTestAttempt: async () => ({ attemptToken: "bat" }) } });
     assert.equal(await soft.run(async (token) => token ?? "none"), "none");
+    // Enforced on a data source without startTestAttempt (Expo, a custom one): refused too.
     const legacy = createTestAttempt({ testId: "t1", gate: ENFORCED, dataSource: {}, solve: async () => "ts" });
-    assert.equal(await legacy.run(async (token) => token ?? "none"), "none");
+    await assert.rejects(
+      legacy.run(async (token) => sent.push(token)),
+      (error: unknown) => error instanceof CourseError && error.code === "captcha_invalid",
+    );
+    assert.deepEqual(sent, []);
+  });
+
+  it("enforced without startTestAttempt rejects with zero calls", async () => {
+    let solved = 0;
+    let calls = 0;
+    const attempt = createTestAttempt({
+      testId: "t1",
+      gate: ENFORCED,
+      dataSource: {},
+      solve: async () => {
+        solved += 1;
+        return "ts";
+      },
+    });
+    attempt.prepare();
+    for (const _ of [1, 2]) {
+      await assert.rejects(
+        attempt.run(async () => {
+          calls += 1;
+        }),
+        (error: unknown) => error instanceof CourseError && error.code === "captcha_invalid",
+      );
+    }
+    assert.equal(solved, 0, "no challenge");
+    assert.equal(calls, 0, "no answer call");
+  });
+
+  it("a prepared challenge is needed only once a call waits for it, and stays one challenge", async () => {
+    let finish!: (token: string) => void;
+    const requests: CaptchaRequest[] = [];
+    const starts: string[] = [];
+    const attempt = createTestAttempt({
+      testId: "t1",
+      gate: ENFORCED,
+      solve: (request) => {
+        requests.push(request);
+        return new Promise<string>((resolve) => (finish = resolve));
+      },
+      dataSource: {
+        startTestAttempt: async (_id, turnstile) => {
+          starts.push(turnstile);
+          return { attemptToken: "bat_1" };
+        },
+      },
+    });
+    attempt.prepare();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(requests.length, 1);
+    let needed = false;
+    void requests[0]!.needed.then(() => (needed = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(needed, false, "a prepare alone does not need the sheet");
+    const sent: Array<string | undefined> = [];
+    const run = attempt.run(async (token) => void sent.push(token));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(needed, true, "the waiting call needs it");
+    finish("ts-1");
+    await run;
+    assert.equal(requests.length, 1, "one challenge for focus and answer");
+    assert.deepEqual(starts, ["ts-1"]);
+    assert.deepEqual(sent, ["bat_1"]);
+  });
+
+  it("dispose while the challenge is open: no start goes out after it is solved", async () => {
+    let finish!: (token: string) => void;
+    let starts = 0;
+    const attempt = createTestAttempt({
+      testId: "t1",
+      gate: ENFORCED,
+      // A solver that ignores the abort signal and answers anyway.
+      solve: () => new Promise<string>((resolve) => (finish = resolve)),
+      dataSource: {
+        startTestAttempt: async () => {
+          starts += 1;
+          return { attemptToken: "bat" };
+        },
+      },
+    });
+    const run = attempt.run(async () => assert.fail("no answer after dispose"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    attempt.dispose();
+    finish("ts-late");
+    await assert.rejects(run, (error: unknown) => error instanceof CourseError && error.code === "captcha_invalid");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(starts, 0, "no StartTestAttempt after dispose");
   });
 
   it("uses a UUID as the challenge id and idempotency key", async () => {

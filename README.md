@@ -130,19 +130,23 @@ defaults, overridable through `texts`).
 - **Turnstile on tests.** When the server marks a test or a lesson check
   `attemptTokenRequired`, the first answer of an attempt waits for one
   Cloudflare Turnstile check (`/challenge?action=lms_test_start`, framed
-  invisibly; a sheet "Potwierdź, że to Ty" opens only when the learner has to
-  click). The player then calls `StartTestAttempt` and sends the attempt
+  invisibly, prepared when a question gets the focus; a sheet "Potwierdź, że
+  to Ty" opens only when the learner has to click and an answer is waiting,
+  so tabbing through a lesson never opens it). The player then calls `StartTestAttempt` and sends the attempt
   token with every `GetAnswerFeedback` and `SubmitTest` of the attempt; it
   renews the token before it expires and, after `captcha_required`, runs the
   check again and retries once. With `captchaEnforced: false` a failed check
-  goes on without a token. An enforced test with no solver fails with
-  `captcha_invalid` and sends nothing; a disposed attempt (the view closed)
+  goes on without a token. An enforced test with no solver or a data source
+  without `startTestAttempt` (an Expo or custom one included) fails with
+  `captcha_invalid` and sends nothing: no enforced answer leaves without a
+  token; a disposed attempt (the view closed)
   rejects and sends nothing. Pass a stable `captchaSolver`. A failure never loses answers: they stay on screen
   and in the `AnswerStore`, with a retry. An older server (no fields) works as
   before. `PanelCourse` takes `captchaSolver` (`(request) => Promise<token>`)
   to replace the web solver; `course-core` exports `createTestAttempt`,
   `attemptGate` and the `CaptchaSolver` type for clients with their own view
-  (a WebView of the challenge page). `CourseDataSource` gains the optional
+  (a WebView of the challenge page); `CaptchaRequest.needed` resolves once an
+  answer waits, so such a client shows its interactive step only then. `CourseDataSource` gains the optional
   `startTestAttempt` and an `options.attemptToken` on `getAnswerFeedback` and
   `submitTest`; new error codes `captcha_required`, `captcha_invalid`.
 - New types `LessonSegment`, `Lesson.body`, `Lesson.videoQuestionIds`,

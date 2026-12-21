@@ -52,8 +52,11 @@ export function InlineQuestion({
   onAnswered: (questionId: string, value: InlineAnswer) => void;
   /** "Czytaj dalej": unset when nothing follows the card. */
   onReadOn?: () => void;
-  /** The attempt token of the lesson check; answers go without one when unset. */
-  attempt?: AttemptRunner;
+  /**
+   * The attempt of the lesson check: every answer goes through its Turnstile
+   * gate (`run`), which decides whether a token is needed.
+   */
+  attempt: AttemptRunner;
 }) {
   const { dataSource, texts } = useCourseView();
   const [draft, setDraft] = useState<QuestionAnswer>(() => emptyAnswer(question.config));
@@ -96,7 +99,7 @@ export function InlineQuestion({
         attemptToken == null
           ? dataSource.getAnswerFeedback!(testId, question.id, draft)
           : dataSource.getAnswerFeedback!(testId, question.id, draft, { attemptToken });
-      const result = attempt ? await attempt.run(send) : await send();
+      const result = await attempt.run(send);
       if (!mounted.current) return;
       setJustAnswered(true);
       onAnswered(question.id, { answer: draft, feedback: result });
@@ -121,7 +124,7 @@ export function InlineQuestion({
       data-inline-state={tone ?? (locked ? "locked" : "open")}
       aria-labelledby={promptId}
       // Focusing the card starts the security check, so it is done by "Sprawdź".
-      onFocusCapture={() => attempt?.prepare()}
+      onFocusCapture={() => attempt.prepare()}
       className={cn(
         "my-8 flex max-w-[68ch] flex-col gap-3 rounded-2xl border-[1.5px] p-4 sm:p-5",
         "transition-colors duration-200 motion-reduce:transition-none",
@@ -167,7 +170,7 @@ export function InlineQuestion({
         correctAnswer={feedback?.correctAnswer}
         onChange={(value) => {
           // Fallback for a touch that did not focus (Safari does not focus radios on click).
-          attempt?.prepare();
+          attempt.prepare();
           setDraft(value);
         }}
       />

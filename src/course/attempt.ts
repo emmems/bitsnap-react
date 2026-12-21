@@ -16,10 +16,15 @@
  *   challenge or the start fails, the attempt goes on without a token.
  * - Enforced: the failure is the call's failure; the next call runs a new
  *   challenge. Nothing here touches the answers: the caller keeps them.
- * - No token needed, or a data source without `startTestAttempt` (an older
- *   preview): calls go out without a token, as before.
- * - Enforced but no solver: no challenge can run, so a call fails with
- *   `captcha_invalid` instead of going out without a token.
+ * - No token needed, or not enforced and no way to get one (a data source
+ *   without `startTestAttempt`, such as an older preview, or no solver):
+ *   calls go out without a token, as before.
+ * - Enforced but no `startTestAttempt` or no solver: no token can be had, so
+ *   a call fails with `captcha_invalid` and nothing is sent. Whatever the data
+ *   source, an enforced call never goes out without a token.
+ * - A challenge started ahead (`prepare`) may finish silently; its `needed`
+ *   resolves only once a call waits for it, so a client opens an interactive
+ *   step (a sheet) only when the learner has chosen to answer.
  * - After `dispose()` every call rejects with `captcha_invalid` ("disposed")
  *   and sends nothing: the caller is gone.
  */
@@ -34,6 +39,14 @@ export type CaptchaRequest = {
   attempt: string;
   /** Aborted when the attempt is no longer needed (the view closed). */
   signal: AbortSignal;
+  /**
+   * Resolves once a call of the attempt waits for this challenge. A challenge
+   * started by `prepare` (on focus) has not resolved it yet: Turnstile may
+   * decide silently, but an interactive step (a sheet or a modal) should wait
+   * for it, so nobody gets a dialog before choosing to answer. A solver that
+   * shows nothing can ignore it.
+   */
+  needed: Promise<void>;
 };
 
 /**
@@ -117,7 +130,10 @@ export function createTestAttempt(options: {
   dataSource: Pick<CourseDataSource, "startTestAttempt">;
   testId: string;
   gate: AttemptGate;
-  /** No solver: no challenge can run, so the attempt goes without a token. */
+  /**
+   * No solver: no challenge can run. Enforced, every call then fails with
+   * `captcha_invalid`; otherwise the attempt goes without a token.
+   */
   solve?: CaptchaSolver;
   now?: () => number;
 }): TestAttempt {
@@ -126,7 +142,7 @@ export function createTestAttempt(options: {
     gate.required && dataSource.startTestAttempt != null && solve != null;
   const controller = new AbortController();
   // Enforced and nothing can solve the challenge: sending without a token would only be refused.
-  const unsolvable = gate.enforced && dataSource.startTestAttempt != null && solve == null;
+  const unsolvable = gate.enforced && (dataSource.startTestAttempt == null || solve == null);
   const gone = () => new CourseError("captcha_invalid", "disposed");
   // `null`: go on without a token (not needed, or the soft fallback).
   let token: { value: string; expiresAt?: number } | null | undefined = required ? undefined : null;
@@ -135,13 +151,15 @@ export function createTestAttempt(options: {
   // the same token and idempotency key go out again instead of a new challenge.
   let solved: { token: string; key: string; at: number } | undefined;
   let prepared = false;
+  // The challenge cycle in flight: resolved once a `run` waits for it.
+  let demand: { promise: Promise<void>; resolve: () => void } | undefined;
 
   const fresh = () =>
     token === null ||
     (token != null &&
       (token.expiresAt == null || token.expiresAt - ATTEMPT_TOKEN_MARGIN_MS > now()));
 
-  async function start(): Promise<string | undefined> {
+  async function start(needed: Promise<void>): Promise<string | undefined> {
     let challengeAgain = true;
     for (;;) {
       if (solved == null || now() - solved.at > TURNSTILE_REUSE_MS) {
@@ -151,7 +169,10 @@ export function createTestAttempt(options: {
           captchaContext: gate.captchaContext,
           attempt,
           signal: controller.signal,
+          needed,
         });
+        // Disposed while the challenge was open: no start goes out after that.
+        if (controller.signal.aborted) throw gone();
         if (turnstile === "") throw new CourseError("captcha_invalid", "empty Turnstile token");
         solved = { token: turnstile, key: attempt, at: now() };
       }
@@ -180,23 +201,31 @@ export function createTestAttempt(options: {
     }
   }
 
-  function acquire(): Promise<string | undefined> {
+  /** `wanted`: a call waits for the token (not a `prepare`). */
+  function acquire(wanted: boolean): Promise<string | undefined> {
     if (fresh()) return Promise.resolve(token?.value);
     if (controller.signal.aborted) return Promise.resolve(undefined);
     token = undefined;
-    pending ??= start()
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return undefined;
-        // Soft mode: the server takes answers without a token.
-        if (!gate.enforced) {
-          token = null;
-          return undefined;
-        }
-        throw error;
-      })
-      .finally(() => {
-        pending = undefined;
-      });
+    if (pending == null) {
+      let resolve!: () => void;
+      const promise = new Promise<void>((done) => (resolve = done));
+      const cycle = (demand = { promise, resolve });
+      pending = start(promise)
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return undefined;
+          // Soft mode: the server takes answers without a token.
+          if (!gate.enforced) {
+            token = null;
+            return undefined;
+          }
+          throw error;
+        })
+        .finally(() => {
+          pending = undefined;
+          if (demand === cycle) demand = undefined;
+        });
+    }
+    if (wanted) demand?.resolve();
     return pending;
   }
 
@@ -205,12 +234,12 @@ export function createTestAttempt(options: {
     prepare() {
       if (!required || prepared) return;
       prepared = true;
-      acquire().catch(() => undefined);
+      acquire(false).catch(() => undefined);
     },
     async run(call) {
       if (controller.signal.aborted) throw gone();
-      if (unsolvable) throw new CourseError("captcha_invalid", "no captcha solver");
-      const first = await acquire();
+      if (unsolvable) throw new CourseError("captcha_invalid", "no way to get an attempt token");
+      const first = await acquire(true);
       // Disposed while the challenge was in flight: the caller is gone, send nothing.
       if (controller.signal.aborted) throw gone();
       try {
@@ -221,7 +250,7 @@ export function createTestAttempt(options: {
         // The token was not taken (expired, rotated, foreign): one new challenge, one retry.
         // A soft fallback the server now refuses gets a challenge too.
         if (token === null || token?.value === first) token = undefined;
-        const next = await acquire();
+        const next = await acquire(true);
         if (controller.signal.aborted) throw gone();
         return call(next);
       }

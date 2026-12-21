@@ -52,6 +52,7 @@ import {
 } from "./logic";
 import { courseText, getCourseTexts, type CourseTexts } from "./texts";
 import { TestPane } from "./TestPane";
+import { lockScroll } from "./scroll-lock";
 import {
   CourseError,
   type Course,
@@ -329,8 +330,7 @@ function OutlineDrawer({
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     closeRef.current?.focus();
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockScroll();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
@@ -360,7 +360,7 @@ function OutlineDrawer({
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
+      unlock();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

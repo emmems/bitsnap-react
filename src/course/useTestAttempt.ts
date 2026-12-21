@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { createTestAttempt, type AttemptGate, type TestAttempt } from "./attempt";
 import { useCourseView } from "./context";
+import { CourseError } from "./types";
 
 /** The token side of an attempt as a component uses it. */
 export type AttemptRunner = Pick<TestAttempt, "prepare" | "run">;
@@ -15,6 +16,14 @@ export type AttemptRunner = Pick<TestAttempt, "prepare" | "run">;
  * new identity of either never starts a new attempt (and never a new
  * challenge). Still, pass a stable solver (`useCallback`, or a module-level
  * function): the latest one is used for challenges started later.
+ *
+ * Whether a token can be had is read at call time too: with no test yet, no
+ * `startTestAttempt` or no solver, an enforced gate refuses the call with
+ * `captcha_invalid` before any challenge or request (no answer goes out
+ * without a token when the server asks for one, whatever the data source),
+ * while a soft gate sends it without a token and `prepare` does nothing. Both
+ * are wrapped all the same: one gone by the time the challenge needs it fails
+ * that challenge with `captcha_invalid`.
  */
 export function useTestAttempt(
   testId: string | undefined,
@@ -37,15 +46,21 @@ export function useTestAttempt(
         attempt: createTestAttempt({
           // Read at call time: the latest data source and solver, same attempt.
           dataSource: {
-            startTestAttempt: viewRef.current.dataSource.startTestAttempt
-              ? (...args) => viewRef.current.dataSource.startTestAttempt!(...args)
-              : undefined,
+            startTestAttempt: async (...args) => {
+              const { dataSource } = viewRef.current;
+              if (dataSource.startTestAttempt == null) {
+                throw new CourseError("captcha_invalid", "no startTestAttempt");
+              }
+              return dataSource.startTestAttempt(...args);
+            },
           },
           testId,
           gate: gateRef.current,
-          solve: viewRef.current.captchaSolver
-            ? (request) => viewRef.current.captchaSolver!(request)
-            : undefined,
+          solve: async (request) => {
+            const solver = viewRef.current.captchaSolver;
+            if (solver == null) throw new CourseError("captcha_invalid", "no captcha solver");
+            return solver(request);
+          },
         }),
       };
     }
@@ -60,14 +75,28 @@ export function useTestAttempt(
     [get],
   );
 
-  return useMemo(
-    () => ({
-      prepare: () => get()?.prepare(),
+  return useMemo(() => {
+    // Whether a token can be had now: a test, `startTestAttempt` and a solver.
+    const able = () =>
+      testId != null &&
+      viewRef.current.dataSource.startTestAttempt != null &&
+      viewRef.current.captchaSolver != null;
+    return {
+      prepare: () => {
+        if (able()) get()?.prepare();
+      },
       run: <T>(call: (attemptToken: string | undefined) => Promise<T>) => {
+        if (!able() && gateRef.current.required) {
+          // Enforced: refused before any challenge or call. Soft (or an older
+          // preview without `startTestAttempt`): goes without a token, as before.
+          if (gateRef.current.enforced) {
+            return Promise.reject(new CourseError("captcha_invalid", "no way to get an attempt token"));
+          }
+          return call(undefined);
+        }
         const attempt = get();
         return attempt ? attempt.run(call) : call(undefined);
       },
-    }),
-    [get],
-  );
+    };
+  }, [get, testId]);
 }

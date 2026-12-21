@@ -21,6 +21,8 @@ let sampleCourse: typeof import("./fixtures.ts").sampleCourse;
 let CourseError: typeof import("./types.ts").CourseError;
 let createMemoryAnswerStore: typeof import("./answer-store.ts").createMemoryAnswerStore;
 let setSheetLoader: typeof import("./CourseCaptcha.tsx").setSheetLoader;
+let CourseViewProvider: typeof import("./context.tsx").CourseViewProvider;
+let useTestAttempt: typeof import("./useTestAttempt.ts").useTestAttempt;
 
 before(async () => {
   setSheetLoader = (await import("./CourseCaptcha.tsx")).setSheetLoader;
@@ -30,6 +32,8 @@ before(async () => {
   sampleCourse = (await import("./fixtures.ts")).sampleCourse;
   CourseError = (await import("./types.ts")).CourseError;
   createMemoryAnswerStore = (await import("./answer-store.ts")).createMemoryAnswerStore;
+  CourseViewProvider = (await import("./context.tsx")).CourseViewProvider;
+  useTestAttempt = (await import("./useTestAttempt.ts")).useTestAttempt;
 });
 
 const never = new Proxy({}, { get: () => () => new Promise(() => {}) }) as CourseDataSource;
@@ -435,8 +439,12 @@ describe("Turnstile on tests", { timeout: 30_000 }, () => {
       await post({ attempt: "other", interactive: true });
       assert.ok(view.$doc("[role=dialog]") == null);
       await post({ interactive: true });
+      // Opening the check prepared the challenge; nobody answered yet: no dialog.
+      assert.ok(view.$doc("[role=dialog]") == null, "no sheet before an answer waits");
+      await view.choose("Alpha");
+      await view.click(view.$("[data-lesson-check-grade]"));
       const dialog = view.$doc("[role=dialog]")!;
-      assert.ok(dialog, "the sheet opens");
+      assert.ok(dialog, "the sheet opens once the answer waits");
       assert.match(dialog.textContent ?? "", /Confirm it is you/);
       assert.equal(frame()!.className.includes("h-0"), false);
       await post({ token: "ts-web" });
@@ -507,6 +515,7 @@ describe("Turnstile on tests", { timeout: 30_000 }, () => {
     try {
       await view.choose("Alpha");
       await view.waitForFrame();
+      await view.submitForm();
       await view.post({ interactive: true });
       const close = view.$doc<HTMLElement>("[data-course-captcha-close]")!;
       const dialog = view.$doc("[role=dialog]")!;
@@ -612,6 +621,120 @@ describe("Turnstile on tests", { timeout: 30_000 }, () => {
       assert.deepEqual(view.calls.submits.map((s) => s.token), ["bat_1"]);
     } finally {
       await view.unmount();
+    }
+  });
+
+  it("focus, then a click on Sprawdź: one challenge, and the sheet only once the answer waits", async () => {
+    const view = await mount({ item: "lesson", gate: ENFORCE, inline: true, solver: null });
+    try {
+      const card = () => view.$('[data-inline-question="q1"]')!;
+      // A keyboard user tabs onto the card: the challenge is prepared.
+      await React.act(async () => card().querySelector<HTMLInputElement>("input")!.focus());
+      const attempt = await view.waitForFrame();
+      await view.post({ interactive: true });
+      assert.ok(view.$doc("[role=dialog]") == null, "no modal while only tabbing through");
+      assert.equal(view.$doc("[data-course-captcha]")!.getAttribute("data-course-captcha"), "silent");
+      await view.choose("Alpha", card());
+      assert.ok(view.$doc("[role=dialog]") == null, "choosing is not answering yet");
+      await view.click(card().querySelector("[data-inline-grade]"));
+      assert.ok(view.$doc("[role=dialog]"), "the sheet opens for the waiting answer");
+      const frames = dom.window.document.querySelectorAll("[data-course-captcha] iframe");
+      assert.equal(frames.length, 1, "one frame");
+      assert.equal(new URL(view.frame()!.src).searchParams.get("attempt"), attempt, "the same challenge");
+      await view.post({ token: "ts-web" });
+      await view.tick();
+      assert.deepEqual(view.calls.starts.map((s) => [s.turnstile, s.key]), [["ts-web", attempt]], "exactly one challenge");
+      assert.deepEqual(view.calls.feedback.map((f) => f.token), ["bat_1"]);
+      assert.equal(card().getAttribute("data-inline-state"), "correct");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  for (const order of ["sheet first", "drawer first"] as const) {
+    it(`the sheet over the outline drawer: Escape closes only the sheet, scroll comes back (${order})`, async () => {
+      const view = await mount({ item: "test", gate: ENFORCE, solver: null });
+      try {
+        const body = dom.window.document.body;
+        await view.choose("Beta");
+        await view.waitForFrame();
+        await view.click(view.$("[data-course-drawer-toggle]"));
+        assert.ok(view.$("[data-course-drawer]"), "the drawer is open");
+        assert.equal(body.style.overflow, "hidden");
+        await view.submitForm();
+        await view.post({ interactive: true });
+        assert.ok(view.$doc("[data-course-captcha] [role=dialog]"), "the sheet is over the drawer");
+        if (order === "sheet first") {
+          await view.press("Escape");
+          assert.ok(view.$doc("[data-course-captcha]") == null, "Escape closed the sheet");
+          assert.ok(view.$("[data-course-drawer]"), "and not the drawer");
+          assert.equal(body.style.overflow, "hidden", "the drawer still holds the scroll");
+          await view.press("Escape");
+          assert.ok(view.$("[data-course-drawer]") == null, "the next Escape closes the drawer");
+        } else {
+          await view.click(view.$("[data-course-drawer-backdrop]"));
+          assert.ok(view.$("[data-course-drawer]") == null, "the drawer closed");
+          assert.ok(view.$doc("[data-course-captcha] [role=dialog]"), "the sheet stays");
+          assert.equal(body.style.overflow, "hidden", "the sheet still holds the scroll");
+          await view.click(view.$doc("[data-course-captcha-close]"));
+          assert.ok(view.$doc("[data-course-captcha]") == null, "the sheet closed");
+        }
+        assert.equal(body.style.overflow, "", "scroll is restored");
+        assert.equal(view.calls.submits.length, 0, "nothing was sent");
+      } finally {
+        await view.unmount();
+      }
+    });
+  }
+
+  it("useTestAttempt, enforced: no test yet or no startTestAttempt refuses the call with nothing sent", async () => {
+    const container = dom.window.document.getElementById("root")!;
+    const root = createRoot(container);
+    let solved = 0;
+    let calls = 0;
+    const runners: Array<ReturnType<typeof useTestAttempt>> = [];
+    function Probe({ testId, enforced }: { testId?: string; enforced: boolean }) {
+      runners.push(useTestAttempt(testId, { required: true, enforced, captchaContext: "lms_abc" }));
+      return null;
+    }
+    // A custom data source without startTestAttempt, with a solver.
+    const view = {
+      dataSource: { ...never } as CourseDataSource,
+      texts: {} as import("./texts.ts").CourseTexts,
+      preview: false,
+      captchaSolver: async () => {
+        solved += 1;
+        return "ts";
+      },
+    };
+    delete (view.dataSource as { startTestAttempt?: unknown }).startTestAttempt;
+    try {
+      await React.act(async () =>
+        root.render(
+          <CourseViewProvider value={view}>
+            <Probe enforced />
+            <Probe testId="c1" enforced />
+            <Probe enforced={false} />
+          </CourseViewProvider>,
+        ),
+      );
+      const [noTest, noStart, soft] = runners.slice(-3);
+      for (const runner of [noTest!, noStart!]) {
+        runner.prepare();
+        await assert.rejects(
+          runner.run(async () => {
+            calls += 1;
+          }),
+          (error: unknown) => error instanceof CourseError && error.code === "captcha_invalid",
+        );
+      }
+      assert.equal(calls, 0, "no answer call");
+      // Soft and no test: goes on without a token, as before.
+      assert.equal(await soft!.run(async (token) => token ?? "none"), "none");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(solved, 0, "no challenge without a way to start the attempt");
+    } finally {
+      await React.act(async () => root.unmount());
     }
   });
 
