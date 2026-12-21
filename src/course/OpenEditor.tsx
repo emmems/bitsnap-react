@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { cn } from "../lib/utils";
 import { fillTemplate } from "./logic";
+import { counterAnnouncement } from "./open-counter";
 import { clampOpenText, openMaxChars } from "./open-rules";
 import { useOpenTaskTexts } from "./useOpenTaskTexts";
 import type { AnswerEditorProps } from "./QuestionEditors";
@@ -94,8 +95,11 @@ export function OpenEditor({
             large ? "min-h-40 text-base" : "min-h-32 text-sm",
           )}
         />
-        <span id={counterId} className="sr-only" aria-live={near ? "polite" : "off"}>
+        <span id={counterId} className="sr-only">
           {fillTemplate(t.openCounterSr, { count, max })}
+        </span>
+        <span className="sr-only" aria-live="polite" data-open-counter-live>
+          {counterAnnouncement(count, max, t)}
         </span>
         <p id={noteId} className="text-xs text-neutral-500 dark:text-neutral-400">
           {t.openAiNote}

@@ -14,7 +14,8 @@
  *     └──skip──▶ sending ──▶ skipped (no answer: 0 points, nothing marked)
  *
  *   rejected | revision ──revise──▶ edit (previous text, closed answers kept)
- *   open(submissionId) ──▶ loading ──▶ any result screen (a later visit)
+ *   open(submissionId) ──▶ loading ──▶ any result screen (a later visit;
+ *   `resuming` starts the session on `loading`, so no field flashes first)
  *
  * Rules:
  * - Sending is one `submitTest` of the whole attempt, run by the caller
@@ -26,13 +27,29 @@
  *   "Czeka na sprawdzenie" (`waiting_later`).
  * - A status this build does not know reads as `pending`.
  * - "Popraw odpowiedź" is a new attempt: the closed answers of the previous
- *   one go again unchanged, with the edited text.
+ *   one go again unchanged, with the edited text. The caller gives it a new
+ *   attempt token too (a new `TestAttempt`): the server takes at most 3
+ *   submits per token.
+ * - An empty text never sends: `send` does nothing then ("Pomiń zadanie" is
+ *   `skip`, an explicit choice).
  * - "Pomiń zadanie" stores the attempt without the open answer. Checks never
  *   lock the course.
- * - After `dispose()` nothing is read, sent or reported.
+ * - After `dispose()` nothing is read or polled and no state changes. One
+ *   exception: an attempt already on its way when the view closed is stored
+ *   on the server, so `onStored` still reports it (the lesson card and the
+ *   soft completion must not lose it).
+ * - Overlapping reads (a retry, a second `open`) show only the newest.
+ *
+ * A client that keeps no screen alive in the background (the Expo app):
+ * `dispose()` the session when the app goes to the background (polling stops
+ * at once), and on return create a new one and call `open(submissionId)` with
+ * the stored attempt's id (the card's `latestSubmissionId`), with `resuming`
+ * set. Polling then counts the minute from `submitted_at` again, so a long
+ * pause shows "Czeka na sprawdzenie" at once instead of polling.
  */
 import { watchSubmission, type PollStop } from "./poll";
 import { OPEN_ANSWER_MAX_CHARS, clampOpenText, isOpenQuestion, openMaxChars } from "./open-rules";
+export { counterAnnouncement } from "./open-counter";
 import type {
   OpenAnswerResult,
   OpenAnswerStatus,
@@ -48,6 +65,7 @@ export {
   OPEN_ANSWER_MAX_CHARS,
   clampOpenText,
   isOpenQuestion,
+  latestPercentFinal,
   openCardAction,
   openMaxChars,
 } from "./open-rules";
@@ -81,7 +99,7 @@ export type OpenTaskScreen =
   | "graded"
   /** "Nie możemy ocenić tej odpowiedzi": neutral, no marks, no reason. */
   | "rejected"
-  /** "Prowadzący prosi o poprawkę" with the author's comment. */
+  /** "Autor kursu prosi o poprawkę" with the author's comment. */
   | "revision"
   /** The attempt was stored without the open answer. */
   | "skipped";
@@ -227,6 +245,11 @@ export type OpenTaskSessionOptions = {
   onStored?: (result: TestResult, answers: TestAnswers) => void;
   /** Every new state of the stored answer (the card's `openStatus`). */
   onStatus?: (status: OpenAnswerStatus) => void;
+  /**
+   * A stored attempt is about to be shown (`open` or `show`): start on
+   * `loading`, not on the field.
+   */
+  resuming?: boolean;
   now?: () => number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   limitMs?: number;
@@ -236,12 +259,14 @@ export interface OpenTaskSession {
   getState(): OpenTaskState;
   /** Called after every change; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
+  /** Whether `dispose()` ran (a binding that remounts creates a new session). */
+  isDisposed(): boolean;
   /** Types in the field (cut at the cap). Only on `edit`. */
   setText(text: string): void;
   /**
    * Stores the attempt with the text. `closed`: the other answers of the
    * attempt (ignored while revising: the previous ones go again). An empty
-   * text is a skip.
+   * text does nothing (a skip is `skip`).
    */
   send(closed?: TestAnswers): Promise<void>;
   /** "Pomiń zadanie" before sending: stores the attempt without the open answer. */
@@ -250,11 +275,11 @@ export interface OpenTaskSession {
   open(submissionId: string): Promise<void>;
   /** Shows an attempt the caller stored itself (a course test); polls while it is pending. */
   show(result: TestResult, answers: TestAnswers): Promise<void>;
-  /** "Popraw odpowiedź": back to the field with the previous text. */
+  /** "Popraw odpowiedź": back to the field with the previous text. Only from the rejected or revision screen. */
   revise(): void;
   /** Reads the stored attempt again after `load_error`. */
   retry(): Promise<void>;
-  /** Stops polling and any report; later calls do nothing. */
+  /** Stops polling and every state change; later calls do nothing. A send already on its way still reports `onStored`. */
   dispose(): void;
 }
 
@@ -264,7 +289,7 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
   const max = isOpenQuestion(question) ? openMaxChars(question.config) : OPEN_ANSWER_MAX_CHARS;
   const listeners = new Set<() => void>();
   let state: OpenTaskState = {
-    screen: "edit",
+    screen: options.resuming ? "loading" : "edit",
     text: clampOpenText(options.text ?? "", max),
     revising: false,
   };
@@ -272,6 +297,9 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
   // A newer send or read aborts the polling of the older one.
   let polling: AbortController | undefined;
   let lastRead: string | undefined;
+  // Each send, read or revise takes a new number: a slower, older one that
+  // finishes later shows nothing.
+  let generation = 0;
 
   function set(patch: Partial<OpenTaskState>) {
     if (disposed) return;
@@ -350,22 +378,27 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
   }
 
   async function store(answers: TestAnswers) {
+    if (disposed) return;
+    const mine = ++generation;
     stopPolling();
     set({ screen: "sending", error: undefined });
     let result: TestResult;
     try {
       result = await submit(answers);
     } catch (error) {
-      set({ screen: "edit", error });
+      if (mine === generation) set({ screen: "edit", error });
       return;
     }
-    if (disposed) return;
+    // Stored on the server: always reported, even when the view closed
+    // meanwhile (the card and the soft completion of the lesson need it).
     options.onStored?.(result, answers);
+    if (disposed || mine !== generation) return;
     await settle(result, answers);
   }
 
   async function load(submissionId: string) {
-    if (read == null) return;
+    if (read == null || disposed) return;
+    const mine = ++generation;
     lastRead = submissionId;
     stopPolling();
     set({ screen: "loading", error: undefined });
@@ -373,9 +406,10 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
     try {
       attempt = await read(submissionId);
     } catch (error) {
-      set({ screen: "load_error", error });
+      if (mine === generation) set({ screen: "load_error", error });
       return;
     }
+    if (mine !== generation) return;
     await settle(attempt, attempt.answers);
   }
 
@@ -383,6 +417,7 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
 
   return {
     getState: () => state,
+    isDisposed: () => disposed,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -397,8 +432,9 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
     async send(closed = {}) {
       if (!editable()) return;
       const text = state.text.trim();
+      if (text === "") return;
       const base = state.revising ? closedAnswers(state.answers ?? {}) : closedAnswers(closed);
-      await store(text === "" ? base : { ...base, [question.id]: { type: "open", text } });
+      await store({ ...base, [question.id]: { type: "open", text } });
     },
     async skip(closed = {}) {
       if (!editable()) return;
@@ -407,11 +443,15 @@ export function createOpenTaskSession(options: OpenTaskSessionOptions): OpenTask
     },
     open: load,
     async show(result, answers) {
+      if (disposed) return;
+      generation += 1;
       stopPolling();
       await settle(result, answers);
     },
     revise() {
+      if (state.screen !== "rejected" && state.screen !== "revision") return;
       if (state.result == null || !canReviseOpen(state.result.status)) return;
+      generation += 1;
       stopPolling();
       const previous = state.answers?.[question.id];
       set({

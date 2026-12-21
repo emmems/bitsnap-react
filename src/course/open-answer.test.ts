@@ -9,6 +9,8 @@ import {
   clampOpenText,
   closedAnswers,
   combineOpenStatuses,
+  counterAnnouncement,
+  latestPercentFinal,
   createOpenTaskSession,
   criteriaMet,
   openCardAction,
@@ -412,6 +414,186 @@ describe("open task session", { timeout: 10_000 }, () => {
     assert.equal(session.getState().screen, "load_error");
     await session.retry();
     assert.equal(session.getState().screen, "graded");
+  });
+});
+
+describe("open task session: lifecycle and races", { timeout: 10_000 }, () => {
+  /** A submit the test resolves by hand. */
+  function deferredSubmit() {
+    const calls: TestAnswers[] = [];
+    let resolve: ((r: TestResult) => void) | undefined;
+    return {
+      calls,
+      submit: (answers: TestAnswers) => {
+        calls.push(answers);
+        return new Promise<TestResult>((done) => (resolve = done));
+      },
+      resolve: (r: TestResult) => resolve!(r),
+    };
+  }
+
+  it("a double click sends once", async () => {
+    const d = deferredSubmit();
+    const session = createOpenTaskSession({ question: open, submit: d.submit });
+    session.setText("Odśwież");
+    const first = session.send();
+    const second = session.send();
+    assert.equal(session.getState().screen, "sending");
+    d.resolve(stored("graded"));
+    await Promise.all([first, second]);
+    assert.equal(d.calls.length, 1, "one SubmitTest");
+    session.dispose();
+  });
+
+  it("an empty text sends nothing (a skip is its own action)", async () => {
+    let submits = 0;
+    const session = createOpenTaskSession({
+      question: open,
+      submit: async () => {
+        submits += 1;
+        return stored("none");
+      },
+    });
+    session.setText("   ");
+    await session.send({ q1: { type: "mcq", selectedIds: ["a"] } });
+    assert.equal(submits, 0);
+    assert.equal(session.getState().screen, "edit");
+  });
+
+  it("closed during the send: the stored attempt is still reported, nothing is read", async () => {
+    const d = deferredSubmit();
+    const stores: string[] = [];
+    let reads = 0;
+    const session = createOpenTaskSession({
+      question: open,
+      submit: d.submit,
+      read: async () => {
+        reads += 1;
+        return read("graded");
+      },
+      onStored: (r) => stores.push(r.submission.id),
+      sleep: async () => {},
+    });
+    session.setText("Odśwież");
+    const sending = session.send();
+    session.dispose();
+    assert.equal(session.isDisposed(), true);
+    d.resolve(stored("pending"));
+    await sending;
+    assert.deepEqual(stores, ["s1"], "the card and the lesson completion get it");
+    assert.equal(reads, 0, "no polling after dispose");
+    assert.equal(session.getState().screen, "sending", "no state change after dispose");
+  });
+
+  it("a failed send changes no stored state (the caller keeps the draft)", async () => {
+    let stores = 0;
+    const session = createOpenTaskSession({
+      question: open,
+      submit: async () => {
+        throw new CourseError("unavailable", "down");
+      },
+      onStored: () => (stores += 1),
+    });
+    session.setText("Szkic");
+    await session.send();
+    assert.equal(stores, 0);
+    assert.equal(session.getState().text, "Szkic");
+  });
+
+  it("overlapping reads: only the newest is shown", async () => {
+    const pending: Array<(s: TestSubmissionState) => void> = [];
+    const session = createOpenTaskSession({
+      question: open,
+      submit: async () => assert.fail("no send"),
+      read: () => new Promise<TestSubmissionState>((done) => pending.push(done)),
+    });
+    const older = session.open("s-old");
+    const newer = session.open("s-new");
+    pending[1]!(read("graded"));
+    await newer;
+    assert.equal(session.getState().screen, "graded");
+    pending[0]!(read("rejected"));
+    await older;
+    assert.equal(session.getState().screen, "graded", "the older read came late and is dropped");
+  });
+
+  it("revise only from the rejected or revision screen", async () => {
+    let finish: ((s: TestSubmissionState) => void) | undefined;
+    let n = 0;
+    const session = createOpenTaskSession({
+      question: open,
+      submit: async () => assert.fail("no send"),
+      read: (): Promise<TestSubmissionState> => {
+        n += 1;
+        return n === 1 ? Promise.resolve(read("rejected")) : new Promise((done) => (finish = done));
+      },
+    });
+    await session.open("s1");
+    const loading = session.open("s1");
+    assert.equal(session.getState().screen, "loading");
+    session.revise();
+    assert.equal(session.getState().screen, "loading", "a stale rejected result does not revise");
+    finish!(read("rejected"));
+    await loading;
+    session.revise();
+    assert.equal(session.getState().screen, "edit");
+  });
+
+  it("resuming starts on loading, not on the field", () => {
+    const session = createOpenTaskSession({
+      question: open,
+      submit: async () => assert.fail("no send"),
+      read: () => new Promise(() => {}),
+      resuming: true,
+    });
+    assert.equal(session.getState().screen, "loading");
+    session.setText("x");
+    assert.equal(session.getState().text, "", "no typing while loading");
+  });
+
+  it("after dispose open and send do nothing", async () => {
+    let calls = 0;
+    const session = createOpenTaskSession({
+      question: open,
+      submit: async () => {
+        calls += 1;
+        return stored("graded");
+      },
+      read: async () => {
+        calls += 1;
+        return read("graded");
+      },
+    });
+    session.setText("x");
+    session.dispose();
+    await session.send();
+    await session.open("s1");
+    assert.equal(calls, 0);
+  });
+});
+
+describe("open task card and counter rules", { timeout: 10_000 }, () => {
+  it("shows the card's percent only once the open task is marked", () => {
+    assert.equal(latestPercentFinal(undefined), true, "no open task");
+    assert.equal(latestPercentFinal("none"), true, "skipped: final");
+    assert.equal(latestPercentFinal("graded"), true);
+    assert.equal(latestPercentFinal("reviewed"), true);
+    for (const status of ["pending", "needs_review", "rejected", "revision"] as const) {
+      assert.equal(latestPercentFinal(status), false, status);
+    }
+  });
+
+  it("announces the counter at 50 and 10 left and at the cap, not on every key", () => {
+    const t = { openCounterLeft: "{count} left", openCounterFull: "full {max}" };
+    assert.equal(counterAnnouncement(0, 600, t), "");
+    assert.equal(counterAnnouncement(549, 600, t), "");
+    assert.equal(counterAnnouncement(550, 600, t), "50 left");
+    assert.equal(counterAnnouncement(580, 600, t), "50 left", "same text: no new announcement");
+    assert.equal(counterAnnouncement(590, 600, t), "10 left");
+    assert.equal(counterAnnouncement(599, 600, t), "10 left");
+    assert.equal(counterAnnouncement(600, 600, t), "full 600");
+    assert.equal(counterAnnouncement(0, 40, t), "", "a step at or above the cap is skipped");
+    assert.equal(counterAnnouncement(30, 40, t), "10 left");
   });
 });
 

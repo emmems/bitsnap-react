@@ -158,13 +158,48 @@ function PlainCriteria({ question }: { question: TestQuestion }) {
   );
 }
 
+/** The heading of a screen, as plain text (the status line). */
+function screenTitle(
+  screen: OpenTaskState["screen"],
+  t: ReturnType<typeof useOpenTaskTexts>,
+  revision: string,
+  result: OpenTaskState["result"],
+): string {
+  switch (screen) {
+    case "sending":
+      return t.openSending;
+    case "loading":
+      return t.openLoading;
+    case "checking":
+      return t.openChecking;
+    case "waiting_author":
+    case "waiting_later":
+      return t.openWaiting;
+    case "graded": {
+      const { met, total } = criteriaMet(result ?? { criteria: [] });
+      const title = t[markedBy(result?.status ?? "graded") === "author" ? "openMarkedAuthor" : "openMarkedAi"];
+      return total > 0 ? `${title} · ${fillTemplate(t.openMet, { met, total })}` : title;
+    }
+    case "rejected":
+      return t.openRejected;
+    case "revision":
+      return revision;
+    case "skipped":
+      return t.openSkipped;
+    default:
+      return "";
+  }
+}
+
 export type OpenTaskResultProps = {
   state: OpenTaskState;
   question: TestQuestion;
-  /** "Popraw odpowiedź"; none: not offered (a course test retries as a whole). */
+  /**
+   * "Popraw odpowiedź", the one primary action of the rejected and revision
+   * screens; none: not offered (a course test retries as a whole). "Pomiń
+   * zadanie" after a rejection is the caller's way out of the check.
+   */
   onRevise?: () => void;
-  /** "Pomiń zadanie" on the rejected screen: leaves the task for now. */
-  onLeave?: () => void;
   /** Reads the stored attempt again after a failure. */
   onRetry?: () => void;
   /** "Możesz iść dalej, lekcja jest już ukończona." under the waiting states. */
@@ -178,7 +213,6 @@ export function OpenTaskResult({
   state,
   question,
   onRevise,
-  onLeave,
   onRetry,
   lessonDone,
   autoFocus,
@@ -208,7 +242,7 @@ export function OpenTaskResult({
               <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" />
             </StateMark>
           }
-          title={t[screen === "sending" ? "openSending" : "openChecking"]}
+          title={t[screen === "sending" ? "openSending" : "openLoading"]}
         />
       );
       break;
@@ -401,30 +435,27 @@ export function OpenTaskResult({
   }
 
   const revisable = (screen === "rejected" || screen === "revision") && onRevise != null;
+  // One announcement per screen: with `autoFocus` the focused heading is read
+  // out; without it (a course test) the status line says the new title.
   return (
     <section
       data-open-result={screen}
-      aria-live="polite"
       aria-busy={screen === "checking" || screen === "loading" || screen === "sending"}
       className="flex flex-col gap-4"
     >
+      <p role="status" className="sr-only" data-open-status>
+        {autoFocus ? "" : screenTitle(screen, t, courseText(texts, "openRevision"), result)}
+      </p>
       {body}
       {revisable && (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button
-            data-open-revise
-            className={cn(ACCENT_BUTTON, "min-h-12 text-base")}
-            onClick={onRevise}
-          >
-            <PenLine aria-hidden />
-            {courseText(texts, "openRevise")}
-          </Button>
-          {screen === "rejected" && onLeave && (
-            <Button data-open-leave variant="outline" className="min-h-12" onClick={onLeave}>
-              {t.openSkip}
-            </Button>
-          )}
-        </div>
+        <Button
+          data-open-revise
+          className={cn(ACCENT_BUTTON, "min-h-12 w-full sm:w-auto sm:self-start sm:px-6")}
+          onClick={onRevise}
+        >
+          <PenLine aria-hidden />
+          {courseText(texts, "openRevise")}
+        </Button>
       )}
     </section>
   );

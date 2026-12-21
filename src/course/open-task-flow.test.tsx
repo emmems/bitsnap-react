@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 import { JSDOM } from "jsdom";
 import type { CaptchaSolver } from "./attempt.ts";
+import { CourseError } from "./types.ts";
 import type {
   CourseDataSource,
   Lesson,
@@ -100,7 +101,11 @@ type Calls = {
   submits: Array<{ answers: TestAnswers; token?: string }>;
   reads: string[];
   progress: boolean[];
+  starts: number;
 };
+
+/** What the server allows per attempt token (`MAX_SUBMITS_PER_ATTEMPT`). */
+const SUBMITS_PER_TOKEN = 3;
 
 async function mount(options: {
   check?: Partial<LessonCheck>;
@@ -110,10 +115,16 @@ async function mount(options: {
   reads?: TestSubmissionState[];
   store?: import("./answer-store.ts").AnswerStore;
   lessonCompleted?: boolean;
+  /** Render inside `<StrictMode>` (mount, unmount, mount). */
+  strict?: boolean;
+  /** Each submit's failure, in order (`undefined`: stored); the server's per-token cap applies too. */
+  submitErrors?: Array<Error | undefined>;
 }) {
   const container = dom.window.document.getElementById("root")!;
   const root = createRoot(container);
-  const calls: Calls = { submits: [], reads: [], progress: [] };
+  const calls: Calls = { submits: [], reads: [], progress: [], starts: 0 };
+  const perToken = new Map<string, number>();
+  let submitCount = 0;
   const course = sampleCourse({ resumeItemId: "l2" });
   const lesson: Lesson = {
     id: "l2",
@@ -152,10 +163,20 @@ async function mount(options: {
       return { completed: input.completed, completedLessons: 2, progressPercent: 50 };
     },
     getTest: async () => TEST,
-    startTestAttempt: async () => ({ attemptToken: "bat_1", expiresAt: new Date(Date.now() + 3600_000) }),
+    startTestAttempt: async () => {
+      calls.starts += 1;
+      return { attemptToken: `bat_${calls.starts}`, expiresAt: new Date(Date.now() + 3600_000) };
+    },
     getAnswerFeedback: async () => ({ correct: true, explanation: "" }),
     submitTest: async (...args: unknown[]) => {
       const [, answers, , extra] = args as [string, TestAnswers, number, { attemptToken?: string }?];
+      const failure = options.submitErrors?.[submitCount];
+      submitCount += 1;
+      const token = extra?.attemptToken ?? "";
+      const used = (perToken.get(token) ?? 0) + 1;
+      perToken.set(token, used);
+      if (used > SUBMITS_PER_TOKEN) throw new CourseError("rate_limited", "submits per attempt");
+      if (failure) throw failure;
       calls.submits.push({ answers, token: extra?.attemptToken });
       const status = options.submitOpen ?? "pending";
       const sent = answers.o1 != null;
@@ -178,19 +199,20 @@ async function mount(options: {
   const solver: CaptchaSolver = async () => "ts-1";
   const answerStore = options.store ?? createMemoryAnswerStore();
   const tick = () => React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  const view = (
+    <PanelCourse
+      dataSource={source}
+      initialCourse={course}
+      itemId="l2"
+      onItemChange={() => {}}
+      locale="en"
+      accessId="learner-1"
+      answerStore={answerStore}
+      captchaSolver={solver}
+    />
+  );
   await React.act(async () =>
-    root.render(
-      <PanelCourse
-        dataSource={source}
-        initialCourse={course}
-        itemId="l2"
-        onItemChange={() => {}}
-        locale="en"
-        accessId="learner-1"
-        answerStore={answerStore}
-        captchaSolver={solver}
-      />,
-    ),
+    root.render(options.strict ? <React.StrictMode>{view}</React.StrictMode> : view),
   );
   await tick();
   await tick();
@@ -229,7 +251,7 @@ async function mount(options: {
     await waitFor("[data-open-step]");
   };
   const unmount = () => React.act(async () => root.unmount());
-  return { container, calls, $, click, waitFor, type, toOpenTask, unmount, tick, answerStore };
+  return { container, calls, $, click, waitFor, type, toOpenTask, unmount, tick, answerStore, lesson };
 }
 
 const state = (status: OpenAnswerStatus, open: OpenAnswerResult, answers: TestAnswers = {}): TestSubmissionState => ({
@@ -371,5 +393,179 @@ describe("open task in the lesson check", { timeout: 30_000 }, () => {
     await view.unmount();
     await new Promise((resolve) => setTimeout(resolve, 1500));
     assert.equal(view.calls.reads.length, 0, "no read after unmount");
+  });
+});
+
+/** The open draft kept for the check (the store's `open` map). */
+async function storedDraft(store: import("./answer-store.ts").AnswerStore): Promise<string | undefined> {
+  const { answerStoreKey, safeAnswerStore } = await import("./answer-store.ts");
+  const { checkVersion } = await import("./inline.ts");
+  const key = answerStoreKey({ learnerId: "learner-1", testId: "c1", version: checkVersion(TEST) });
+  return (await safeAnswerStore(store).get(key))?.open?.o1;
+}
+
+describe("open task: attempts, drafts and screens", { timeout: 30_000 }, () => {
+  it("works under StrictMode: the remount gets a live session", async () => {
+    const view = await mount({ strict: true, reads: [state("graded", GRADED)] });
+    try {
+      await view.toOpenTask();
+      await view.type("Refresh the table.");
+      assert.equal(view.$<HTMLTextAreaElement>("[data-open-text]")?.value, "Refresh the table.", "typing reaches the session");
+      await view.click(view.$("[data-open-send]"));
+      assert.equal(view.calls.submits.length, 1, "one SubmitTest");
+      await view.waitFor("[data-open-result='graded']");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("each Popraw odpowiedź is a new attempt: a new token, never past the server's 3 per token", async () => {
+    const view = await mount({
+      check: { attemptCount: 1, latestSubmissionId: "s0", openStatus: "rejected" },
+      reads: [state("rejected", openResult("rejected"), { q1: { type: "mcq", selectedIds: ["q1a"] }, o1: { type: "open", text: "spam" } })],
+      submitOpen: "rejected",
+    });
+    try {
+      await view.click(view.$("[data-lesson-check-open-action='revise']"));
+      for (let round = 1; round <= SUBMITS_PER_TOKEN + 1; round += 1) {
+        await view.waitFor("[data-open-step]");
+        await view.type(`Answer ${round}`);
+        await view.click(view.$("[data-open-send]"));
+        await view.waitFor("[data-open-result='rejected']");
+        assert.equal(view.calls.submits.length, round, `send ${round} stored`);
+        if (round <= SUBMITS_PER_TOKEN) await view.click(view.$("[data-open-revise]"));
+      }
+      const tokens = view.calls.submits.map((c) => c.token);
+      assert.deepEqual(tokens, ["bat_1", "bat_2", "bat_3", "bat_4"], "one token per attempt");
+      assert.ok(tokens.every((t) => t != null), "never without a token");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("rate_limited from the submit gets a fresh token once", async () => {
+    const view = await mount({
+      reads: [state("graded", GRADED)],
+      submitErrors: [new CourseError("rate_limited", "spent")],
+    });
+    try {
+      await view.toOpenTask();
+      await view.type("Refresh.");
+      await view.click(view.$("[data-open-send]"));
+      await view.waitFor("[data-open-result]");
+      assert.equal(view.calls.submits.length, 1);
+      assert.equal(view.calls.submits[0]!.token, "bat_2", "the retry carries the new token");
+      assert.equal(view.calls.starts, 2);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("the draft: kept after a failed send, cleared once stored", async () => {
+    const store = createMemoryAnswerStore();
+    const view = await mount({
+      store,
+      reads: [state("graded", GRADED)],
+      submitErrors: [new CourseError("unavailable", "down")],
+    });
+    try {
+      await view.toOpenTask();
+      await view.type("My answer");
+      await view.click(view.$("[data-open-send]"));
+      await view.waitFor("[data-open-step] [role='alert']");
+      assert.equal(view.$<HTMLTextAreaElement>("[data-open-text]")?.value, "My answer", "the field keeps it");
+      assert.equal(await storedDraft(store), "My answer", "the store keeps it");
+      await view.click(view.$("[data-open-send]"));
+      await view.waitFor("[data-open-result='graded']");
+      await view.tick();
+      assert.equal(await storedDraft(store), undefined, "spent by the stored attempt");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("Pomiń zadanie keeps the typed draft for the next attempt", async () => {
+    const store = createMemoryAnswerStore();
+    const view = await mount({ store });
+    try {
+      await view.toOpenTask();
+      await view.type("Half a thought");
+      await view.click(view.$("[data-open-skip]"));
+      await view.waitFor("[data-open-result='skipped']");
+      await view.tick();
+      assert.equal(await storedDraft(store), "Half a thought");
+      // "Powtórz sprawdzian": the next attempt starts from it.
+      await view.click(view.$("[data-lesson-check-retake]"));
+      await view.waitFor("[data-lesson-check-grade]");
+      const row = [...view.container.querySelectorAll("label")].find((l) => l.textContent?.includes("Alpha"));
+      await view.click(row?.querySelector("input"));
+      await view.click(view.$("[data-lesson-check-grade]"));
+      await view.click(view.$("[data-lesson-check-continue]"));
+      await view.waitFor("[data-open-step]");
+      for (let i = 0; i < 10 && view.$<HTMLTextAreaElement>("[data-open-text]")?.value === ""; i += 1) await view.tick();
+      assert.equal(view.$<HTMLTextAreaElement>("[data-open-text]")?.value, "Half a thought");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("rejected: one primary action, and leaving is Pomiń zadanie", async () => {
+    const view = await mount({ submitOpen: "rejected" });
+    try {
+      await view.toOpenTask();
+      await view.type("buy now");
+      await view.click(view.$("[data-open-send]"));
+      await view.waitFor("[data-open-result='rejected']");
+      assert.equal(view.container.querySelectorAll("[data-open-revise]").length, 1);
+      assert.equal(view.$("[data-open-revise]")?.getAttribute("data-variant"), "default", "the primary");
+      const leave = view.$("[data-lesson-check-done], [data-lesson-check-next]");
+      assert.ok(leave, "the way on");
+      assert.equal(leave.getAttribute("data-variant"), "outline", "not a second primary");
+      const done = view.$("[data-lesson-check-done]");
+      if (done) assert.equal(done.textContent?.trim(), "Skip this task");
+      const section = view.$("[data-open-result]")!;
+      assert.equal(section.getAttribute("aria-live"), null, "no live section: the focused heading is announced");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("Popraw odpowiedź lists the closed answers read-only and collapsed", async () => {
+    const view = await mount({
+      check: { attemptCount: 1, latestSubmissionId: "s0", openStatus: "revision" },
+      reads: [state("revision", openResult("revision"), { q1: { type: "mcq", selectedIds: ["q1b"] }, o1: { type: "open", text: "Old" } })],
+    });
+    try {
+      await view.click(view.$("[data-lesson-check-open-action='revise']"));
+      await view.waitFor("[data-open-closed-answers]");
+      const list = view.$<HTMLDetailsElement>("[data-open-closed-answers]")!;
+      assert.equal(list.open, false, "collapsed");
+      assert.ok(list.textContent?.includes("Question q1"));
+      assert.ok(list.textContent?.includes("Beta"), "the answer given");
+      assert.equal(list.querySelectorAll("input, textarea, select").length, 0, "read-only");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("the card shows no percent until the open task is marked", async () => {
+    const waiting = await mount({
+      check: { attemptCount: 1, latestSubmissionId: "s0", latestScorePercent: 33, openStatus: "needs_review" },
+    });
+    try {
+      await waiting.waitFor("[data-lesson-check-open]");
+      assert.equal(waiting.$("[data-lesson-check-latest]"), null, "no 33% while it waits");
+    } finally {
+      await waiting.unmount();
+    }
+    const graded = await mount({
+      check: { attemptCount: 1, latestSubmissionId: "s0", latestScorePercent: 67, openStatus: "graded" },
+    });
+    try {
+      await graded.waitFor("[data-lesson-check-latest]");
+      assert.ok(graded.$("[data-lesson-check-latest]")?.textContent?.includes("67"));
+    } finally {
+      await graded.unmount();
+    }
   });
 });

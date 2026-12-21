@@ -55,6 +55,8 @@ describe("course-core without a DOM", { timeout: 10_000 }, () => {
       "createOpenTaskSession",
       "openTaskScreen",
       "openCardAction",
+      "latestPercentFinal",
+      "counterAnnouncement",
       "pollSubmission",
       "watchSubmission",
       "saveOpenDraft",

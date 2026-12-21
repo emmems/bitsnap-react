@@ -4,7 +4,7 @@ import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { useCourseView } from "./context";
 import { fillTemplate } from "./logic";
-import { openCardAction } from "./open-rules";
+import { latestPercentFinal, openCardAction } from "./open-rules";
 import { checkMinutes, courseText, questionCountText, type CourseTexts } from "./texts";
 import type { InlineAnswers } from "./inline";
 import type { LessonCheck, OpenAnswerStatus, Test, TestQuestion, TestResult } from "./types";
@@ -110,7 +110,7 @@ export function LessonCheckCard({
               {fillTemplate(courseText(texts, "checkScore"), score)}
             </span>
           )}
-          {attempted && check.latestScorePercent != null ? (
+          {attempted && check.latestScorePercent != null && latestPercentFinal(check.openStatus) ? (
             <>
               <span data-lesson-check-latest className="font-medium text-neutral-800 dark:text-neutral-200">
                 {fillTemplate(courseText(texts, "checkLatest"), {
@@ -120,6 +120,9 @@ export function LessonCheckCard({
               {" · "}
               {questionCountText(texts, check.questionCount)}
             </>
+          ) : attempted && check.openStatus != null ? (
+            // An open task still being marked: the line below says its state.
+            questionCountText(texts, check.questionCount)
           ) : (
             checkSummaryText(texts, check)
           )}

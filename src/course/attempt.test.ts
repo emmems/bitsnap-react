@@ -118,6 +118,58 @@ describe("test attempt token", { timeout: 30_000 }, () => {
     assert.equal(h.requests.length, 2);
   });
 
+  it("a submit's rate_limited gets a fresh token once (per-token budget spent)", async () => {
+    const h = harness({
+      starts: [
+        { attemptToken: "bat_1", expiresAt: new Date(2 * 3600_000) },
+        { attemptToken: "bat_2", expiresAt: new Date(2 * 3600_000) },
+      ],
+    });
+    const sent: Array<string | undefined> = [];
+    const result = await h.attempt.run(async (token) => {
+      sent.push(token);
+      if (token === "bat_1") throw new CourseError("rate_limited", "3 submits");
+      return "stored";
+    }, { renewOnRateLimit: true });
+    assert.equal(result, "stored");
+    assert.deepEqual(sent, ["bat_1", "bat_2"]);
+    assert.equal(h.requests.length, 2, "a new challenge for the new token");
+  });
+
+  it("rate_limited: only once, and never without the option", async () => {
+    const h = harness({
+      starts: [
+        { attemptToken: "bat_1", expiresAt: new Date(2 * 3600_000) },
+        { attemptToken: "bat_2", expiresAt: new Date(2 * 3600_000) },
+      ],
+    });
+    const sent: Array<string | undefined> = [];
+    const limited = async (token: string | undefined) => {
+      sent.push(token);
+      throw new CourseError("rate_limited", "busy");
+    };
+    await assert.rejects(h.attempt.run(limited), (e: unknown) => e instanceof CourseError && e.code === "rate_limited");
+    assert.deepEqual(sent, ["bat_1"], "a feedback call is not renewed");
+    await assert.rejects(
+      h.attempt.run(limited, { renewOnRateLimit: true }),
+      (e: unknown) => e instanceof CourseError && e.code === "rate_limited",
+    );
+    assert.deepEqual(sent, ["bat_1", "bat_1", "bat_2"], "one renewal, then the error");
+  });
+
+  it("rate_limited on a call sent without a token is not renewed", async () => {
+    const h = harness({ gate: SOFT, tokens: [new CourseError("captcha_invalid", "no")] });
+    const sent: Array<string | undefined> = [];
+    await assert.rejects(
+      h.attempt.run(async (token) => {
+        sent.push(token);
+        throw new CourseError("rate_limited", "ip");
+      }, { renewOnRateLimit: true }),
+    );
+    assert.deepEqual(sent, [undefined]);
+    assert.equal(h.requests.length, 1);
+  });
+
   it("runs the challenge again and retries once after captcha_required", async () => {
     const h = harness({
       starts: [{ attemptToken: "bat_1" }, { attemptToken: "bat_2" }],

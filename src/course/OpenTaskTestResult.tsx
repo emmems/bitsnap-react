@@ -22,6 +22,7 @@ export default function OpenTaskTestResult({
   const { dataSource } = useCourseView();
   const [state, session] = useOpenTask({
     question,
+    resuming: true,
     // The form stored the attempt: this view never sends.
     submit: () => Promise.reject(new Error("a course test is sent by its form")),
     read: dataSource.getTestSubmission

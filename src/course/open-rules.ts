@@ -48,3 +48,12 @@ export function openCardAction(status: OpenAnswerStatus | undefined): "revise" |
   }
 }
 
+/**
+ * Whether the latest attempt's percent is final. With an open task it is
+ * not until the answer is marked: pending, waiting for the author, rejected
+ * or sent back count it as 0, so "33%" would read as a fail. A skipped task
+ * (`none`) is final (0 points by choice).
+ */
+export function latestPercentFinal(status: OpenAnswerStatus | undefined): boolean {
+  return status == null || status === "none" || status === "graded" || status === "reviewed";
+}

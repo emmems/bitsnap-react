@@ -7,37 +7,47 @@ import { useCourseView } from "./context";
 import { courseText, type CourseTexts } from "./texts";
 import { CourseError } from "./types";
 
-/** Accent (brand) colors of the course, set as CSS variables by `PanelCourse`. */
+/**
+ * Accent (brand) colors of the course, set as CSS variables by `PanelCourse`.
+ * Without a brand, light mode takes the library's `--primary`; dark mode takes
+ * the dark theme's values directly (light fill, dark text). The build scopes
+ * the library's `.dark` variables to a `.dark` element inside `.bitsnap-react`,
+ * so with the host's `.dark` on `<html>` `--primary` stays the light theme's
+ * near-black, which drew a near-black button on the near-black page.
+ */
 export const ACCENT_BG =
-  "bg-[var(--course-accent,var(--primary))] text-[var(--course-accent-fg,var(--primary-foreground))] dark:bg-[var(--course-accent-dark,var(--course-accent,var(--primary)))] dark:text-[var(--course-accent-dark-fg,var(--course-accent-fg,var(--primary-foreground)))]";
+  "bg-[var(--course-accent,var(--primary))] text-[var(--course-accent-fg,var(--primary-foreground))] dark:bg-[var(--course-accent-dark,var(--course-accent,#fafafa))] dark:text-[var(--course-accent-dark-fg,var(--course-accent-fg,#171717))]";
 
 export const ACCENT_BUTTON = cn(
   ACCENT_BG,
-  "hover:bg-[var(--course-accent,var(--primary))] hover:opacity-90 dark:hover:bg-[var(--course-accent-dark,var(--course-accent,var(--primary)))]",
+  // Dark mode: a brand too close to the dark surface keeps an edge, the
+  // brand-safe line colour (the brand itself when it has 3:1, then invisible).
+  "dark:ring-1 dark:ring-[var(--course-accent-dark-line,transparent)]",
+  "hover:bg-[var(--course-accent,var(--primary))] hover:opacity-90 dark:hover:bg-[var(--course-accent-dark,var(--course-accent,#fafafa))]",
 );
 
 /** Accent text (links, active tab underline). */
 export const ACCENT_TEXT =
-  "text-[var(--course-accent,var(--primary))] dark:text-[var(--course-accent-dark,var(--course-accent,var(--primary)))]";
+  "text-[var(--course-accent,var(--primary))] dark:text-[var(--course-accent-dark,var(--course-accent,#fafafa))]";
 
 /**
  * Accent border, e.g. a selected answer. Takes the brand-safe line colour
  * (`accentVars`), so a brand too close to the surface still shows.
  */
 export const ACCENT_BORDER =
-  "border-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:border-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,var(--primary))))]";
+  "border-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:border-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,#fafafa)))]";
 
 /** Brand-safe accent of small glyphs (icons) that must stay visible. */
 export const ACCENT_LINE_TEXT =
-  "text-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:text-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,var(--primary))))]";
+  "text-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:text-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,#fafafa)))]";
 
 /** Brand-safe accent fill of thin shapes (progress bars). */
 export const ACCENT_LINE_BG =
-  "bg-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:bg-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,var(--primary))))]";
+  "bg-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:bg-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,#fafafa)))]";
 
 /** A faint accent wash behind a selected element. */
 export const ACCENT_WASH =
-  "bg-[color-mix(in_oklab,var(--course-accent,var(--primary))_8%,transparent)] dark:bg-[color-mix(in_oklab,var(--course-accent-dark,var(--course-accent,var(--primary)))_16%,transparent)]";
+  "bg-[color-mix(in_oklab,var(--course-accent,var(--primary))_8%,transparent)] dark:bg-[color-mix(in_oklab,var(--course-accent-dark,var(--course-accent,#fafafa))_16%,transparent)]";
 
 /** Flat tonal surface with a 1px hairline; no shadows. */
 export const SURFACE =

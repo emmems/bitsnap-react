@@ -12,6 +12,10 @@
  * - The token is renewed with a new challenge shortly before it expires.
  * - `captcha_required` (no, expired or foreign token) runs the challenge
  *   again and retries the call once.
+ * - `rate_limited` on a call run with `renewOnRateLimit` (a `submitTest`:
+ *   the server takes at most 3 per token) does the same once: a new
+ *   challenge, a new token, one retry. Only when the call carried a token;
+ *   a refused retry is the call's error.
  * - Not enforced (`captchaEnforced` false, the server's soft mode): when the
  *   challenge or the start fails, the attempt goes on without a token.
  * - Enforced: the failure is the call's failure; the next call runs a new
@@ -99,10 +103,18 @@ export interface TestAttempt {
    * Runs one call of the attempt with its token (`undefined`: send none).
    * Rejects with the call's error, or with the challenge's in enforced mode.
    */
-  run<T>(call: (attemptToken: string | undefined) => Promise<T>): Promise<T>;
+  run<T>(call: (attemptToken: string | undefined) => Promise<T>, options?: RunOptions): Promise<T>;
   /** Aborts a challenge in flight; later calls reject with `captcha_invalid` and send nothing. */
   dispose(): void;
 }
+
+export type RunOptions = {
+  /**
+   * `rate_limited` from the call means the token's budget is spent (a
+   * `submitTest`): get a new token once and retry.
+   */
+  renewOnRateLimit?: boolean;
+};
 
 /** A new id per challenge and start: a UUID (36 characters, within `{1,36}` and `{1,64}`). */
 function randomId(): string {
@@ -236,7 +248,7 @@ export function createTestAttempt(options: {
       prepared = true;
       acquire(false).catch(() => undefined);
     },
-    async run(call) {
+    async run(call, options) {
       if (controller.signal.aborted) throw gone();
       if (unsolvable) throw new CourseError("captcha_invalid", "no way to get an attempt token");
       const first = await acquire(true);
@@ -245,7 +257,10 @@ export function createTestAttempt(options: {
       try {
         return await call(first);
       } catch (error) {
-        if (!required || codeOf(error) !== "captcha_required") throw error;
+        const code = codeOf(error);
+        // A spent per-token budget: a new token has a new one (only a call that carried a token).
+        const spent = code === "rate_limited" && options?.renewOnRateLimit === true && first != null;
+        if (!required || (code !== "captcha_required" && !spent)) throw error;
         if (controller.signal.aborted) throw gone();
         // The token was not taken (expired, rotated, foreign): one new challenge, one retry.
         // A soft fallback the server now refuses gets a challenge too.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { createTestAttempt, type AttemptGate, type TestAttempt } from "./attempt";
+import { createTestAttempt, type AttemptGate, type RunOptions, type TestAttempt } from "./attempt";
 import { useCourseView } from "./context";
 import { CourseError } from "./types";
 
@@ -11,7 +11,11 @@ export type AttemptRunner = Pick<TestAttempt, "prepare" | "run">;
  * a new mount (a retake, a new form) is a new attempt. The challenge in
  * flight is aborted on unmount.
  *
- * The attempt is keyed on the test and its gate only. The data source and the
+ * `round` starts a new attempt in the same component: a new token and a new
+ * challenge (the lesson check's "Popraw odpowiedź", which the spec calls a new
+ * attempt; the server takes at most 3 submits per token).
+ *
+ * The attempt is keyed on the test, its gate and `round` only. The data source and the
  * `captchaSolver` of the course view are read through refs on every call, so a
  * new identity of either never starts a new attempt (and never a new
  * challenge). Still, pass a stable solver (`useCallback`, or a module-level
@@ -28,11 +32,12 @@ export type AttemptRunner = Pick<TestAttempt, "prepare" | "run">;
 export function useTestAttempt(
   testId: string | undefined,
   gate: AttemptGate,
+  round = 0,
 ): AttemptRunner {
   const view = useCourseView();
   const viewRef = useRef(view);
   viewRef.current = view;
-  const key = `${testId ?? ""}|${gate.required}|${gate.enforced}|${gate.captchaContext}`;
+  const key = `${testId ?? ""}|${gate.required}|${gate.enforced}|${gate.captchaContext}|${round}`;
   const current = useRef<{ key: string; attempt: TestAttempt } | undefined>(undefined);
   const gateRef = useRef(gate);
   gateRef.current = gate;
@@ -85,7 +90,7 @@ export function useTestAttempt(
       prepare: () => {
         if (able()) get()?.prepare();
       },
-      run: <T>(call: (attemptToken: string | undefined) => Promise<T>) => {
+      run: <T>(call: (attemptToken: string | undefined) => Promise<T>, options?: RunOptions) => {
         if (!able() && gateRef.current.required) {
           // Enforced: refused before any challenge or call. Soft (or an older
           // preview without `startTestAttempt`): goes without a token, as before.
@@ -95,7 +100,7 @@ export function useTestAttempt(
           return call(undefined);
         }
         const attempt = get();
-        return attempt ? attempt.run(call) : call(undefined);
+        return attempt ? attempt.run(call, options) : call(undefined);
       },
     };
   }, [get, testId]);

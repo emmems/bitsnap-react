@@ -141,6 +141,7 @@ export {
   type AttemptGate,
   type CaptchaRequest,
   type CaptchaSolver,
+  type RunOptions,
   type TestAttempt,
 } from "../course/attempt";
 
@@ -170,6 +171,7 @@ export {
 export {
   OPEN_ANSWER_MAX_CHARS,
   canReviseOpen,
+  counterAnnouncement,
   clampOpenText,
   closedAnswers,
   combineOpenStatuses,
@@ -178,6 +180,7 @@ export {
   isOpenQuestion,
   markedBy,
   openAttemptCompletesLesson,
+  latestPercentFinal,
   openCardAction,
   openMaxChars,
   openResultOf,

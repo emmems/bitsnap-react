@@ -1,4 +1,4 @@
-import { ArrowRight, RotateCcw, X } from "lucide-react";
+import { ArrowRight, Plus, RotateCcw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { scoreBucket } from "@/src/analytics/instrument";
 import { cn } from "../lib/utils";
@@ -198,6 +198,56 @@ const NO_OPEN_TASK: TestQuestion = {
   config: { type: "open", criteria: [], maxChars: 0 },
 };
 
+/**
+ * "Popraw odpowiedź": the closed answers of the previous attempt, which go
+ * again unchanged. Read-only and collapsed, so the field stays the focus.
+ */
+function ClosedAnswers({
+  questions,
+  answers,
+  results,
+}: {
+  questions: TestQuestion[];
+  answers: TestAnswers;
+  results?: TestResult["results"];
+}) {
+  const t = useOpenTaskTexts();
+  if (questions.length === 0) return null;
+  return (
+    <details data-open-closed-answers className={cn("group rounded-xl border", HAIRLINE)}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        {fillTemplate(t.openClosedAnswers, { count: questions.length })}
+        <Plus
+          aria-hidden
+          className={cn(
+            "size-4 shrink-0 transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none",
+            MUTED,
+          )}
+        />
+      </summary>
+      <ul className={cn("mx-4 mb-3 flex flex-col border-t", HAIRLINE)}>
+        {questions.map((q) => {
+          const correct = results?.find((r) => r.questionId === q.id)?.correct;
+          const text = describeAnswer(q, answers[q.id]);
+          return (
+            <li
+              key={q.id}
+              data-question-id={q.id}
+              className={cn("flex items-start gap-3 border-t py-3 first:border-t-0", HAIRLINE)}
+            >
+              {correct != null && <VerdictIcon correct={correct} className="mt-0.5 size-5" />}
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
+                <span className="break-words text-neutral-900 dark:text-neutral-100">{q.prompt}</span>
+                <span className={cn("break-words", MUTED)}>{text || t.openClosedNone}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
 function CheckAttempt({
   test,
   check,
@@ -227,11 +277,17 @@ function CheckAttempt({
   const { dataSource, texts, answerStore, learnerId = "" } = useCourseView();
   const t = useOpenTaskTexts();
   const track = useCourseTrack();
-  const own = useTestAttempt(test.id, attemptGate(test, check));
-  const attempt = shared ?? own;
-  // The security check runs while the learner reads the first question.
+  // "Popraw odpowiedź" is a new attempt: a new token and a new challenge
+  // (the server takes at most 3 submits per token). Round 0 continues the
+  // lesson's inline attempt when there is one.
+  const [round, setRound] = useState(0);
+  const own = useTestAttempt(test.id, attemptGate(test, check), round);
+  const attempt = round === 0 && shared != null ? shared : own;
+  // The security check runs while the learner reads the first question (or
+  // the field of a revise). A stored attempt opened only to be seen needs none.
   useEffect(() => {
-    attempt.prepare();
+    if (resume == null || round > 0) attempt.prepare();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
   // Only the kinds this player knows: any other gets no screen and no answer.
   // Every count on screen (card, progress, summary) is this one.
@@ -284,12 +340,15 @@ function CheckAttempt({
     question: openQuestion ?? NO_OPEN_TASK,
     submit: (complete) => {
       const durationMs = Date.now() - startedAt.current;
-      return attempt.run((attemptToken) =>
-        attemptToken == null
-          ? dataSource.submitTest(test.id, complete, durationMs)
-          : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
+      return attempt.run(
+        (attemptToken) =>
+          attemptToken == null
+            ? dataSource.submitTest(test.id, complete, durationMs)
+            : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
+        { renewOnRateLimit: true },
       );
     },
+    resuming: resume != null && openQuestion != null,
     read: dataSource.getTestSubmission
       ? (id) => dataSource.getTestSubmission!(id)
       : undefined,
@@ -298,7 +357,12 @@ function CheckAttempt({
     },
     onStored: (result, sentAnswers) => {
       setStored(result);
-      if (openQuestion) void saveOpenDraft(store, draftKey, openQuestion.id, "", attemptCount.current + 1);
+      // A sent answer spends the draft; a skip keeps what was typed for the
+      // next attempt ("Powtórz sprawdzian" brings it back).
+      if (openQuestion) {
+        const kept = sentAnswers[openQuestion.id] == null ? openTask.getState().text : "";
+        void saveOpenDraft(store, draftKey, openQuestion.id, kept, attemptCount.current + 1);
+      }
       track("test_submitted", {
         lesson_id: test.id,
         score_bucket: scoreBucket(result.submission.scorePercent),
@@ -311,6 +375,12 @@ function CheckAttempt({
     },
     onStatus: (status) => onOpenStatus?.(status),
   });
+  /** "Popraw odpowiedź": the field again, as a new attempt with its own token. */
+  const revise = () => {
+    openTask.revise();
+    if (openTask.getState().revising) setRound((value) => value + 1);
+  };
+  // Both effects follow the session: a remount (StrictMode) gets a new one.
   // A draft typed before a reload comes back (not over a stored attempt).
   useEffect(() => {
     if (openQuestion == null || resume) return;
@@ -322,15 +392,19 @@ function CheckAttempt({
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [openTask]);
   // "Zobacz wynik" / "Popraw odpowiedź" from the card: read the stored attempt.
   useEffect(() => {
     if (resume == null || openQuestion == null) return;
+    let active = true;
     void openTask.open(resume.submissionId).then(() => {
-      if (resume.revise) openTask.revise();
+      if (active && resume.revise) revise();
     });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [openTask]);
 
   const total = questions.length;
   // With an open task the check ends on it: its field while it is edited,
@@ -382,10 +456,12 @@ function CheckAttempt({
       // One attempt, the full set: the lesson's inline answers and these.
       const complete = answerSet(test.questions, inline?.answers ?? {}, own);
       const durationMs = Date.now() - startedAt.current;
-      const result = await attempt.run((attemptToken) =>
-        attemptToken == null
-          ? dataSource.submitTest(test.id, complete, durationMs)
-          : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
+      const result = await attempt.run(
+        (attemptToken) =>
+          attemptToken == null
+            ? dataSource.submitTest(test.id, complete, durationMs)
+            : dataSource.submitTest(test.id, complete, durationMs, { attemptToken }),
+        { renewOnRateLimit: true },
       );
       setStored(result);
       // `kind` tells a lesson check from a course test once the analytics
@@ -430,6 +506,9 @@ function CheckAttempt({
     const correct = summaryQuestions.filter(isRight).length;
     const saved = stored != null || openState.submission != null;
     const busy = openState.screen === "sending" || openState.screen === "loading";
+    // "Popraw odpowiedź" is the one primary action there; the way on is quiet.
+    // After a rejection, leaving is "Pomiń zadanie" (the spec's name for it).
+    const revisable = openState.screen === "rejected" || openState.screen === "revision";
     return (
       <div data-lesson-check-summary data-open-check className="flex flex-col gap-6">
         <CloseRow onClose={onClose} />
@@ -438,8 +517,7 @@ function CheckAttempt({
           question={openQuestion}
           autoFocus
           lessonDone={saved}
-          onRevise={() => openTask.revise()}
-          onLeave={onClose}
+          onRevise={revise}
           onRetry={() => void openTask.retry()}
         />
         {summaryQuestions.length > 0 && !busy && openState.screen !== "load_error" && (
@@ -471,7 +549,8 @@ function CheckAttempt({
           {next ? (
             <Button
               data-lesson-check-next
-              className={cn(ACCENT_BUTTON, "min-h-12 h-auto whitespace-normal")}
+              variant={revisable ? "outline" : "default"}
+              className={cn(!revisable && ACCENT_BUTTON, "min-h-12 h-auto whitespace-normal")}
               disabled={!saved}
               onClick={next.onNext}
             >
@@ -481,11 +560,13 @@ function CheckAttempt({
           ) : (
             <Button
               data-lesson-check-done
-              className={cn(ACCENT_BUTTON, "min-h-12")}
+              data-open-leave={openState.screen === "rejected" || undefined}
+              variant={revisable ? "outline" : "default"}
+              className={cn(!revisable && ACCENT_BUTTON, "min-h-12")}
               disabled={!saved}
               onClick={onClose}
             >
-              {courseText(texts, "backToLesson")}
+              {openState.screen === "rejected" ? t.openSkip : courseText(texts, "backToLesson")}
             </Button>
           )}
           <Button
@@ -659,6 +740,15 @@ function CheckAttempt({
                 </span>
               ) : null}
             </p>
+          )}
+          {openState.revising && (
+            <ClosedAnswers
+              questions={test.questions.filter(
+                (q) => !isOpenQuestion(q) && isKnownQuestion(q) && openState.answers?.[q.id] != null,
+              )}
+              answers={openState.answers ?? {}}
+              results={openState.results}
+            />
           )}
           <OpenEditor
             question={openQuestion}
