@@ -81,6 +81,9 @@ type LessonPaneProps = {
 
 type TabId = "content" | "files" | "questions" | "rating";
 
+// The progress RPC accepts at most 96 start/end pairs per request.
+const MAX_PLAYED_RANGE_ENDPOINTS = 2 * 96;
+
 /**
  * The lesson: video stage, tabs (content, attachments, questions, rating) and
  * a sticky action bar that completes the lesson and moves on in one click.
@@ -106,6 +109,7 @@ export function LessonPane({
   const [completed, setCompleted] = useState(lesson.completed);
   const completedRef = useRef(lesson.completed);
   const lastSavedPosition = useRef<number | undefined>(undefined);
+  const lastSavedCoverage = useRef<PlaybackReport["coverage"]>(undefined);
   const lastKnownPosition = useRef(lesson.positionSeconds);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>();
@@ -150,14 +154,41 @@ export function LessonPane({
     positionSeconds: number,
     durationSeconds: number,
     markCompleted: boolean,
+    coverage?: PlaybackReport["coverage"],
   ) {
     if (preview) return;
-    const saved = await dataSource.saveProgress({
+    const input = {
       lessonId: lesson.id,
       completed: markCompleted,
       positionSeconds,
       durationSeconds,
+    };
+    let saved = await dataSource.saveProgress({
+      ...input,
+      ...(coverage && {
+        progressVideoRef: coverage.progressVideoRef,
+        playedRangesMs: coverage.playedRangesMs.slice(0, MAX_PLAYED_RANGE_ENDPOINTS),
+      }),
     });
+    if (coverage) {
+      let watchAccepted = saved.watchAccepted !== false;
+      const { progressVideoRef, playedRangesMs } = coverage;
+      for (
+        let start = MAX_PLAYED_RANGE_ENDPOINTS;
+        start < playedRangesMs.length;
+        start += MAX_PLAYED_RANGE_ENDPOINTS
+      ) {
+        saved = await dataSource.saveProgress({
+          ...input,
+          progressVideoRef,
+          playedRangesMs: playedRangesMs.slice(start, start + MAX_PLAYED_RANGE_ENDPOINTS),
+        });
+        watchAccepted = watchAccepted && saved.watchAccepted !== false;
+      }
+      // A later playback report includes the cumulative ranges and can resend
+      // rejected coverage alongside newly watched ranges. Each batch runs once.
+      if (watchAccepted) lastSavedCoverage.current = coverage;
+    }
     lastSavedPosition.current = positionSeconds;
     if (saved.completed && !completedRef.current) {
       completedRef.current = true;
@@ -171,9 +202,18 @@ export function LessonPane({
   function handleReport(report: PlaybackReport) {
     lastKnownPosition.current = report.positionSeconds;
     if (preview) return;
+    const previousCoverage = lastSavedCoverage.current;
+    const coverage = report.coverage;
+    const hasNewCoverage = coverage != null && (
+      previousCoverage == null ||
+      coverage.progressVideoRef !== previousCoverage.progressVideoRef ||
+      coverage.playedRangesMs.length !== previousCoverage.playedRangesMs.length ||
+      coverage.playedRangesMs.some((endpoint, i) => endpoint !== previousCoverage.playedRangesMs[i])
+    );
     if (
-      report.reason === "periodic" &&
-      report.positionSeconds === lastSavedPosition.current
+      (report.reason === "periodic" || (report.reason === "leave" && coverage != null)) &&
+      report.positionSeconds === lastSavedPosition.current &&
+      !hasNewCoverage
     ) {
       return;
     }
@@ -184,6 +224,7 @@ export function LessonPane({
       report.positionSeconds,
       report.durationSeconds,
       reachedEnd && !completedRef.current,
+      hasNewCoverage ? coverage : undefined,
     ).catch((error: unknown) => {
       // Progress is saved again on the next tick; it must not interrupt the video.
       console.warn("Saving the progress of the lesson failed", error);
@@ -275,7 +316,9 @@ export function LessonPane({
       {lesson.video ? (
         <div className="flex flex-col gap-4">
           <VideoPlayer
+            key={lesson.video.progressVideoRef}
             src={lesson.video.hlsUrl}
+            progressVideoRef={preview ? undefined : lesson.video.progressVideoRef}
             poster={lesson.video.posterUrl}
             lessonId={lesson.id}
             startAt={resumePosition(

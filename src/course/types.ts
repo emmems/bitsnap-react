@@ -66,6 +66,8 @@ export type LessonVideo = {
   hlsUrl: string;
   posterUrl?: string;
   durationSeconds: number;
+  /** Opaque video reference supplied by the progress service. */
+  progressVideoRef?: string;
 };
 
 export type LessonAttachment = {
@@ -90,6 +92,8 @@ export type Lesson = {
   completed: boolean;
   /** Where the customer stopped the video. */
   positionSeconds: number;
+  /** Watched coverage of the current video in basis points (0 to 10000). */
+  watchedPercentBps?: number;
   /** 0 when the customer has not rated the lesson. */
   myRating: number;
   averageRating: number;
@@ -103,12 +107,19 @@ export type SaveProgressInput = {
   completed: boolean;
   positionSeconds: number;
   durationSeconds: number;
+  progressVideoRef?: string;
+  /** Flat start/end pairs from HTMLMediaElement.played, in milliseconds. */
+  playedRangesMs?: number[];
 };
 
 export type ProgressSaved = {
   completed: boolean;
   completedLessons: number;
   progressPercent: number;
+  /** Watched coverage of the current video in basis points (0 to 10000). */
+  watchedPercentBps?: number;
+  /** False when the server could not store all coverage sent in this request. */
+  watchAccepted?: boolean;
 };
 
 // Tests

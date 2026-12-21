@@ -165,6 +165,9 @@ export function mapLesson(lesson: PanelLesson): Lesson {
             hlsUrl: lesson.video.hlsUrl,
             posterUrl: lesson.video.posterUrl || undefined,
             durationSeconds: lesson.video.durationSeconds,
+            ...(lesson.video.progressVideoRef && {
+              progressVideoRef: lesson.video.progressVideoRef,
+            }),
           }
         : undefined,
     attachments: lesson.attachments.map((a) => ({
@@ -177,6 +180,9 @@ export function mapLesson(lesson: PanelLesson): Lesson {
     next: mapRef(lesson.next),
     completed: lesson.completed,
     positionSeconds: lesson.positionSeconds,
+    ...(lesson.watchedPercentBps != null && {
+      watchedPercentBps: lesson.watchedPercentBps,
+    }),
     myRating: lesson.myRating,
     averageRating: lesson.averageRating,
     ratingCount: lesson.ratingCount,
@@ -367,6 +373,10 @@ export function createCourseDataSource(
           completed: saved.completed,
           completedLessons: saved.completedLessons,
           progressPercent: saved.progressPercent,
+          ...(saved.watchedPercentBps != null && {
+            watchedPercentBps: saved.watchedPercentBps,
+          }),
+          ...(saved.watchAccepted != null && { watchAccepted: saved.watchAccepted }),
         };
       }),
 
