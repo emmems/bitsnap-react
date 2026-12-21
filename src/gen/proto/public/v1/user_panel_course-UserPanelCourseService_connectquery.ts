@@ -44,6 +44,14 @@ export const submitTest = UserPanelCourseService.method.submitTest;
 export const listTestSubmissions = UserPanelCourseService.method.listTestSubmissions;
 
 /**
+ * The verdict on one answer of a lesson check. Stateless: nothing is stored; the attempt is
+ * stored once by SubmitTest. Refused (INVALID_ARGUMENT) for any other test.
+ *
+ * @generated from rpc public_api.v1.UserPanelCourseService.GetAnswerFeedback
+ */
+export const getAnswerFeedback = UserPanelCourseService.method.getAnswerFeedback;
+
+/**
  * @generated from rpc public_api.v1.UserPanelCourseService.ListLessonQuestions
  */
 export const listLessonQuestions = UserPanelCourseService.method.listLessonQuestions;

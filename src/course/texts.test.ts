@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { COURSE_TEXT_TABLES, courseText, getCourseTexts, type CourseTexts } from "./texts.ts";
+import {
+  COURSE_TEXT_TABLES,
+  checkMinutes,
+  courseText,
+  getCourseTexts,
+  pluralForm,
+  questionCountText,
+  type CourseTexts,
+} from "./texts.ts";
 
 function placeholders(text: string): string[] {
   return [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
@@ -71,4 +79,42 @@ describe("course texts", () => {
     assert.equal(courseText(old, "completeAndNext"), "Ukończ i przejdź dalej");
     assert.equal(courseText(old, "back"), "Back");
   });
+
+  it("uses the Polish plural forms of the question count", () => {
+    const pl = getCourseTexts(undefined, "pl");
+    const forms: Array<[number, string]> = [
+      [1, "1 pytanie"],
+      [2, "2 pytania"],
+      [3, "3 pytania"],
+      [4, "4 pytania"],
+      [5, "5 pytań"],
+      [11, "11 pytań"],
+      [12, "12 pytań"],
+      [14, "14 pytań"],
+      [21, "21 pytań"],
+      [22, "22 pytania"],
+      [25, "25 pytań"],
+      [0, "0 pytań"],
+    ];
+    for (const [count, text] of forms) {
+      assert.equal(questionCountText(pl, count), text, String(count));
+    }
+    assert.equal(pluralForm(104), "few");
+    assert.equal(pluralForm(112), "many");
+    const en = getCourseTexts(undefined, "en");
+    assert.equal(questionCountText(en, 1), "1 question");
+    assert.equal(questionCountText(en, 3), "3 questions");
+    assert.equal(questionCountText(en, 5), "5 questions");
+  });
+
+  it("estimates about a minute for a short check", () => {
+    assert.equal(checkMinutes(1), 1);
+    assert.equal(checkMinutes(4), 1);
+    assert.equal(checkMinutes(8), 2);
+    assert.equal(fillTemplateLike(getCourseTexts(undefined, "pl").checkDuration!, 1), "ok. 1 min");
+  });
 });
+
+function fillTemplateLike(template: string, minutes: number): string {
+  return template.replace("{minutes}", String(minutes));
+}

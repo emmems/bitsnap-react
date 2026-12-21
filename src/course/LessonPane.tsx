@@ -20,6 +20,12 @@ import {
   isPlaybackComplete,
   resumePosition,
 } from "./logic";
+import {
+  LessonCheckCard,
+  LessonCheckRunner,
+  checkSummaryText,
+  type CheckNext,
+} from "./LessonCheck";
 import { LessonQuestions, LessonRatingBox } from "./LessonSocial";
 import { sanitizeLessonHtml } from "./sanitize";
 import { courseText } from "./texts";
@@ -28,6 +34,7 @@ import type {
   CourseItem,
   ItemRef,
   Lesson,
+  LessonCheck,
   ProgressSaved,
 } from "./types";
 import {
@@ -115,6 +122,13 @@ export function LessonPane({
   const tabId = useId();
   const [activeTab, setActiveTab] = useState<TabId>("content");
   const mountedRef = useRef(true);
+  const articleRef = useRef<HTMLElement>(null);
+  const nextButtonRef = useRef<HTMLButtonElement>(null);
+  // The check of the lesson; the card shows the attempt just stored.
+  const [check, setCheck] = useState<LessonCheck | undefined>(lesson.check);
+  const [checkOpen, setCheckOpen] = useState(false);
+  const [offerSkipped, setOfferSkipped] = useState(false);
+  const skipFocus = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -218,6 +232,31 @@ export function LessonPane({
     if (canAdvance) onNavigate(next);
   }
 
+  // A data source without per-answer feedback (an older preview) shows no check.
+  const hasCheck =
+    check != null &&
+    check.questionCount > 0 &&
+    dataSource.getAnswerFeedback != null;
+  // After the lesson completes, the bar offers the check once; it never blocks.
+  const offerCheck =
+    hasCheck && completed && !offerSkipped && check.attemptCount === 0;
+
+  useEffect(() => {
+    if (!skipFocus.current) return;
+    skipFocus.current = false;
+    nextButtonRef.current?.focus();
+  }, [offerSkipped]);
+
+  function openCheck() {
+    setCheckOpen(true);
+    articleRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  function closeCheck() {
+    setCheckOpen(false);
+    articleRef.current?.scrollIntoView({ block: "start" });
+  }
+
   const description = lesson.description.trim();
   const hasBody = html !== "" || description !== "";
   const resumeAt = lesson.video
@@ -266,10 +305,58 @@ export function LessonPane({
       ? (texts.openNext ?? texts.nextItem)
       : courseText(texts, "nextLesson");
 
+  if (checkOpen && check) {
+    const checkNext: CheckNext | undefined =
+      canAdvance && next
+        ? {
+            label:
+              next.kind === "test" || nextItem == null
+                ? (texts.openNext ?? texts.nextItem)
+                : fillTemplate(texts.upNext ?? `${texts.nextItem}: {title}`, {
+                    title: nextItem.title,
+                  }),
+            onNext: () => onNavigate(next),
+          }
+        : undefined;
+    return (
+      <article
+        ref={articleRef}
+        data-lesson-id={lesson.id}
+        className="flex min-w-0 flex-col gap-6"
+        aria-labelledby={titleId}
+      >
+        <h2 id={titleId} className="sr-only">
+          {lesson.title}
+        </h2>
+        <LessonCheckRunner
+          check={check}
+          next={checkNext}
+          onClose={closeCheck}
+          onSubmitted={(result) =>
+            setCheck((current) =>
+              current && {
+                ...current,
+                attemptCount: current.attemptCount + 1,
+                latestSubmissionId: result.submission.id,
+                latestScorePercent: result.submission.scorePercent,
+              },
+            )
+          }
+        />
+      </article>
+    );
+  }
+
   return (
     <article
+      ref={articleRef}
       data-lesson-id={lesson.id}
-      className="flex min-w-0 flex-col gap-6 pb-[calc(5rem+env(safe-area-inset-bottom)+var(--course-mobile-bottom,0px))] lg:pb-0"
+      className={cn(
+        "flex min-w-0 flex-col gap-6 lg:pb-0",
+        offerCheck
+          ? "pb-[calc(8rem+env(safe-area-inset-bottom)+var(--course-mobile-bottom,0px))]"
+          : "pb-[calc(5rem+env(safe-area-inset-bottom)+var(--course-mobile-bottom,0px))]",
+      )}
       aria-labelledby={titleId}
     >
       {lesson.video ? (
@@ -425,8 +512,13 @@ export function LessonPane({
               dangerouslySetInnerHTML={{ __html: html }}
             />
           )}
-          {!hasBody && (
+          {!hasBody && !hasCheck && (
             <p className={cn("text-sm", MUTED)}>{texts.noContent}</p>
+          )}
+          {hasCheck && (
+            <div className={cn(hasBody && "mt-4")}>
+              <LessonCheckCard check={check} onStart={openCheck} />
+            </div>
           )}
         </div>
       </div>
@@ -567,6 +659,39 @@ export function LessonPane({
           HAIRLINE,
         )}
       >
+        {offerCheck ? (
+          <div
+            data-course-check-offer
+            className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4"
+          >
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 lg:text-sm dark:text-emerald-400">
+              <Check className="size-3.5 lg:size-4" aria-hidden />
+              {texts.markedComplete}
+            </span>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <Button
+                size="sm"
+                data-course-check-start
+                className={cn(ACCENT_BUTTON, "min-h-11 h-auto whitespace-normal tabular-nums")}
+                onClick={openCheck}
+              >
+                {courseText(texts, "checkOffer")} · {checkSummaryText(texts, check)}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                data-course-check-skip
+                className="min-h-11 px-4"
+                onClick={() => {
+                  skipFocus.current = true;
+                  setOfferSkipped(true);
+                }}
+              >
+                {courseText(texts, "checkSkip")}
+              </Button>
+            </div>
+          </div>
+        ) : (
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"
@@ -596,6 +721,7 @@ export function LessonPane({
             )}
             {completed || preview ? (
               <Button
+                ref={nextButtonRef}
                 size="sm"
                 data-course-next
                 className={cn(ACCENT_BUTTON, "min-h-11 h-auto whitespace-normal")}
@@ -621,6 +747,7 @@ export function LessonPane({
             )}
           </div>
         </div>
+        )}
       </nav>
     </article>
   );

@@ -19,9 +19,20 @@ export const ACCENT_BUTTON = cn(
 export const ACCENT_TEXT =
   "text-[var(--course-accent,var(--primary))] dark:text-[var(--course-accent-dark,var(--course-accent,var(--primary)))]";
 
-/** Accent border, e.g. a selected answer. */
+/**
+ * Accent border, e.g. a selected answer. Takes the brand-safe line colour
+ * (`accentVars`), so a brand too close to the surface still shows.
+ */
 export const ACCENT_BORDER =
-  "border-[var(--course-accent,var(--primary))] dark:border-[var(--course-accent-dark,var(--course-accent,var(--primary)))]";
+  "border-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:border-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,var(--primary))))]";
+
+/** Brand-safe accent of small glyphs (icons) that must stay visible. */
+export const ACCENT_LINE_TEXT =
+  "text-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:text-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,var(--primary))))]";
+
+/** Brand-safe accent fill of thin shapes (progress bars). */
+export const ACCENT_LINE_BG =
+  "bg-[var(--course-accent-line,var(--course-accent,var(--primary)))] dark:bg-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,var(--primary))))]";
 
 /** A faint accent wash behind a selected element. */
 export const ACCENT_WASH =

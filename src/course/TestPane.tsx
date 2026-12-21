@@ -1,8 +1,7 @@
-import { ArrowDown, ArrowRight, ArrowUp, Check, X } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import { scoreBucket } from "@/src/analytics/instrument";
 import { useCourseTrack } from "./analytics";
 import { useCourseView } from "./context";
@@ -11,9 +10,8 @@ import {
   describeAnswer,
   emptyAnswer,
   fillTemplate,
-  moveItem,
-  splitGapTemplate,
 } from "./logic";
+import { QuestionEditor } from "./QuestionEditors";
 import type {
   QuestionAnswer,
   Test,
@@ -24,9 +22,7 @@ import type {
 } from "./types";
 import { courseText } from "./texts";
 import {
-  ACCENT_BORDER,
   ACCENT_BUTTON,
-  ACCENT_WASH,
   ErrorBox,
   HAIRLINE,
   LoadingBlock,
@@ -34,17 +30,6 @@ import {
   errorMessage,
 } from "./ui";
 import { useAsyncResource } from "./useAsyncResource";
-
-/** A choice card: hairline border, accent border and wash once selected. */
-const CHOICE = cn(
-  "flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
-  "border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/60",
-  "has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50",
-  "has-[:disabled]:cursor-default has-[:disabled]:hover:bg-transparent",
-);
-const CHOICE_SELECTED = cn(ACCENT_BORDER, ACCENT_WASH);
-const CHOICE_INPUT =
-  "mt-0.5 size-4 shrink-0 accent-[var(--course-accent,var(--primary))] dark:accent-[var(--course-accent-dark,var(--course-accent,var(--primary)))]";
 
 function Chip({ children, title }: { children: ReactNode; title?: string }) {
   return (
@@ -58,229 +43,6 @@ function Chip({ children, title }: { children: ReactNode; title?: string }) {
       {children}
     </li>
   );
-}
-
-type AnswerEditorProps<A extends QuestionAnswer> = {
-  question: TestQuestion;
-  answer: A;
-  disabled: boolean;
-  onChange: (answer: A) => void;
-};
-
-function McqEditor({
-  question,
-  answer,
-  disabled,
-  onChange,
-}: AnswerEditorProps<Extract<QuestionAnswer, { type: "mcq" }>>) {
-  const { texts } = useCourseView();
-  if (question.config.type !== "mcq") return null;
-  const { choices, multiple } = question.config;
-  return (
-    <fieldset className="flex flex-col gap-2" disabled={disabled}>
-      <legend className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
-        {multiple ? texts.mcqMultiple : texts.mcqSingle}
-      </legend>
-      {choices.map((choice) => {
-        const checked = answer.selectedIds.includes(choice.id);
-        return (
-          <label
-            key={choice.id}
-            data-selected={checked || undefined}
-            className={cn(CHOICE, checked && CHOICE_SELECTED)}
-          >
-            <input
-              className={CHOICE_INPUT}
-              type={multiple ? "checkbox" : "radio"}
-              name={`q-${question.id}`}
-              checked={checked}
-              onChange={() =>
-                onChange({
-                  type: "mcq",
-                  selectedIds: multiple
-                    ? checked
-                      ? answer.selectedIds.filter((id) => id !== choice.id)
-                      : [...answer.selectedIds, choice.id]
-                    : [choice.id],
-                })
-              }
-            />
-            <span className="break-words">{choice.label}</span>
-          </label>
-        );
-      })}
-    </fieldset>
-  );
-}
-
-function TodolistEditor({
-  question,
-  answer,
-  disabled,
-  onChange,
-}: AnswerEditorProps<Extract<QuestionAnswer, { type: "todolist" }>>) {
-  const { texts } = useCourseView();
-  if (question.config.type !== "todolist") return null;
-  return (
-    <fieldset className="flex flex-col gap-2" disabled={disabled}>
-      <legend className="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
-        {texts.todoHint}
-      </legend>
-      {question.config.steps.map((step) => {
-        const checked = answer.checkedIds.includes(step.id);
-        return (
-          <label
-            key={step.id}
-            data-selected={checked || undefined}
-            className={cn(CHOICE, checked && CHOICE_SELECTED)}
-          >
-            <input
-              className={CHOICE_INPUT}
-              type="checkbox"
-              checked={checked}
-              onChange={() =>
-                onChange({
-                  type: "todolist",
-                  checkedIds: checked
-                    ? answer.checkedIds.filter((id) => id !== step.id)
-                    : [...answer.checkedIds, step.id],
-                })
-              }
-            />
-            <span className="break-words">
-              {step.label}
-              {step.required && (
-                <span className="ml-2 text-xs text-neutral-500 dark:text-neutral-400">
-                  ({texts.todoRequired})
-                </span>
-              )}
-            </span>
-          </label>
-        );
-      })}
-    </fieldset>
-  );
-}
-
-function FillGapEditor({
-  question,
-  answer,
-  disabled,
-  onChange,
-}: AnswerEditorProps<Extract<QuestionAnswer, { type: "fill_gap" }>>) {
-  const { texts } = useCourseView();
-  if (question.config.type !== "fill_gap") return null;
-  const segments = splitGapTemplate(
-    question.config.template,
-    question.config.blanks,
-  );
-  return (
-    <p className="text-sm leading-10 break-words">
-      {segments.map((segment, index) =>
-        segment.type === "text" ? (
-          <span key={index} className="whitespace-pre-wrap">
-            {segment.text}
-          </span>
-        ) : (
-          <Input
-            key={index}
-            className="mx-1 inline-block h-8 w-36 align-middle"
-            aria-label={`${texts.gapPlaceholder} ${segment.id}`}
-            placeholder={texts.gapPlaceholder}
-            disabled={disabled}
-            value={answer.values[segment.id] ?? ""}
-            onChange={(e) =>
-              onChange({
-                type: "fill_gap",
-                values: { ...answer.values, [segment.id]: e.target.value },
-              })
-            }
-          />
-        ),
-      )}
-    </p>
-  );
-}
-
-function SortEditor({
-  question,
-  answer,
-  disabled,
-  onChange,
-}: AnswerEditorProps<Extract<QuestionAnswer, { type: "sort_order" }>>) {
-  const { texts } = useCourseView();
-  if (question.config.type !== "sort_order") return null;
-  const labels = new Map(question.config.items.map((i) => [i.id, i.label]));
-  const move = (from: number, to: number) =>
-    onChange({
-      type: "sort_order",
-      orderedIds: moveItem(answer.orderedIds, from, to),
-    });
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        {texts.sortHint}
-      </p>
-      <ol className="flex flex-col gap-2">
-        {answer.orderedIds.map((id, index) => (
-          <li
-            key={id}
-            className={cn(
-              "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm",
-              HAIRLINE,
-            )}
-          >
-            <span className="w-5 text-xs text-neutral-500">{index + 1}.</span>
-            <span className="min-w-0 flex-1 break-words">{labels.get(id) ?? id}</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={texts.moveUp}
-              disabled={disabled || index === 0}
-              onClick={() => move(index, index - 1)}
-            >
-              <ArrowUp aria-hidden />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={texts.moveDown}
-              disabled={disabled || index === answer.orderedIds.length - 1}
-              onClick={() => move(index, index + 1)}
-            >
-              <ArrowDown aria-hidden />
-            </Button>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-function QuestionEditor({
-  question,
-  answer,
-  disabled,
-  onChange,
-}: {
-  question: TestQuestion;
-  answer: QuestionAnswer;
-  disabled: boolean;
-  onChange: (answer: QuestionAnswer) => void;
-}) {
-  const common = { question, disabled, onChange };
-  switch (answer.type) {
-    case "mcq":
-      return <McqEditor {...common} answer={answer} />;
-    case "todolist":
-      return <TodolistEditor {...common} answer={answer} />;
-    case "fill_gap":
-      return <FillGapEditor {...common} answer={answer} />;
-    case "sort_order":
-      return <SortEditor {...common} answer={answer} />;
-  }
 }
 
 function SubmissionHistory({ list }: { list: TestSubmissionList }) {

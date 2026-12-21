@@ -509,6 +509,11 @@ Rules:
 - Video: `hls.js`, native HLS on Safari. Position is saved every ~15 s while
   playing and on pause/end/leaving; a lesson completes at 80 %, as in the LMS (`logic.ts`).
 - Texts: `texts` prop over Polish/English tables (`src/course/texts.ts`).
+- Lesson check (since 1.47.0, `src/course/LessonCheck.tsx`): card under the
+  lesson content, bar offer after completion, one question per screen graded
+  by `getAnswerFeedback`, one `submitTest` per attempt. The question inputs live
+  in `QuestionEditors.tsx`, shared with `TestPane`. A data source without
+  `getAnswerFeedback` shows no check; unknown question kinds are skipped.
 - The contract is drafted in `proto-draft/` (see its README); generated code in
   `src/gen/proto/public/v1/user_panel_course_*` comes from
   `./proto-course-draft.sh`.

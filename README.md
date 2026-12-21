@@ -75,6 +75,32 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.47.0
+
+- **Lesson check in the course view.** A lesson with a published check
+  (`Lesson.check`, from `PanelLesson.check` of `GetLesson`) shows a card under
+  its content ("Sprawdzian po lekcji · 4 pytania · ok. 1 min", then the latest
+  attempt, "Ostatnia próba: 75%"). Once the lesson is complete, the sticky bar
+  offers "Sprawdź się · 4 pytania · ok. 1 min" with "Pomiń", which only hides
+  the offer. The check never blocks: completing a lesson works as before.
+- One question per screen with a progress bar and "2 z 4". "Sprawdź" grades the
+  answer on the server (`getAnswerFeedback`, `GetAnswerFeedback`; nothing is
+  stored), a verdict sheet shows "Dobrze!" or "Nie tym razem", the correct
+  answer and the seller's "Dlaczego:" line. Every verdict icon has a text
+  alternative ("dobrze" / "źle"). The summary ("3 z 4 dobrze") stores the
+  attempt with one `submitTest`, and offers the next item and "Powtórz
+  sprawdzian" (unlimited attempts; the card shows the latest one).
+- A question kind this version does not know is skipped: no screen and no
+  answer sent for it.
+- `CourseDataSource.getAnswerFeedback` is optional: a custom data source
+  without it (an older creator preview) shows no checks. New types
+  `LessonCheck` and `AnswerFeedback`; `QuestionResult.explanation`.
+- Thin accents (selected answers, the check's progress bar) use a brand-safe
+  line colour: a brand under 3:1 against the light or dark surface falls back
+  to the text colour there (`--course-accent-line`, `--course-accent-dark-line`).
+- Question counts use Polish plural forms (1 pytanie, 2-4 pytania, 5 pytań).
+  New optional texts `check*`, overridable through `texts`.
+
 ## 1.46.0
 
 - **A shop that takes no payments yet sends the buyer to its "payments soon"

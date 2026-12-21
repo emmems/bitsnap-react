@@ -32,6 +32,9 @@ service UserPanelCourseService {
   rpc GetTest(UserPanelGetTestRequest) returns (UserPanelGetTestResponse);
   rpc SubmitTest(UserPanelSubmitTestRequest) returns (UserPanelSubmitTestResponse);
   rpc ListTestSubmissions(UserPanelListTestSubmissionsRequest) returns (UserPanelListTestSubmissionsResponse);
+  // The verdict on one answer of a lesson check. Stateless: nothing is stored; the attempt is
+  // stored once by SubmitTest. Refused (INVALID_ARGUMENT) for any other test.
+  rpc GetAnswerFeedback(UserPanelGetAnswerFeedbackRequest) returns (UserPanelGetAnswerFeedbackResponse);
   rpc ListLessonQuestions(UserPanelListLessonQuestionsRequest) returns (UserPanelListLessonQuestionsResponse);
   rpc AskLessonQuestion(UserPanelAskLessonQuestionRequest) returns (UserPanelAskLessonQuestionResponse);
   rpc RateLesson(UserPanelRateLessonRequest) returns (UserPanelRateLessonResponse);
@@ -172,6 +175,18 @@ message PanelItemRef {
   PanelCourseItemKind kind = 2;
 }
 
+// The published check of a lesson (a short practice after the lesson). The questions are
+// fetched with GetTest(test_id).
+message PanelLessonCheck {
+  string test_id = 1;
+  string title = 2;
+  int32 question_count = 3;
+  int32 attempt_count = 4;
+  // The latest attempt, not the best. Unset before the first attempt.
+  optional string latest_submission_id = 5;
+  optional int32 latest_score_percent = 6;
+}
+
 message PanelLesson {
   string id = 1;
   string section_id = 2;
@@ -196,6 +211,8 @@ message PanelLesson {
   int32 rating_count = 14;
   // When the signed URLs (video, attachments) stop working; unset when unknown.
   optional google.protobuf.Timestamp urls_expire_at = 15;
+  // Unset when the lesson has no published check.
+  optional PanelLessonCheck check = 16;
 }
 
 message UserPanelGetLessonRequest {
@@ -364,6 +381,8 @@ message PanelQuestionResult {
   // The correct answer; only set when the "show answers" rule of the test
   // allows it (after submit / after pass / never).
   optional PanelAnswer correct_answer = 4;
+  // Why the answer is right. Set whenever the correct answer is revealed, empty otherwise.
+  string explanation = 5;
 }
 
 message UserPanelSubmitTestRequest {
@@ -382,6 +401,27 @@ message UserPanelSubmitTestResponse {
     repeated PanelQuestionResult results = 2;
     // Unset when the number of attempts is unlimited.
     optional int32 attempts_left = 3;
+  }
+
+  oneof result {
+    Result success = 1;
+    PanelCourseFailure failure = 2;
+  }
+}
+
+message UserPanelGetAnswerFeedbackRequest {
+  string access_token = 1;
+  string access_id = 2;
+  string test_id = 3;
+  // The answer to grade; its question_id names the question of the check.
+  PanelAnswer answer = 4;
+}
+
+message UserPanelGetAnswerFeedbackResponse {
+  message Result {
+    bool correct = 1;
+    string explanation = 2;
+    PanelAnswer correct_answer = 3;
   }
 
   oneof result {

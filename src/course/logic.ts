@@ -209,6 +209,22 @@ export function emptyAnswer(config: TestQuestionConfig): QuestionAnswer {
   }
 }
 
+const KNOWN_KINDS: ReadonlySet<string> = new Set([
+  "mcq",
+  "todolist",
+  "fill_gap",
+  "sort_order",
+]);
+
+/**
+ * Whether this version of the player can show the question. A kind added
+ * later (a data source may pass one through) is skipped: no input and no
+ * answer sent for it.
+ */
+export function isKnownQuestion(question: TestQuestion): boolean {
+  return KNOWN_KINDS.has((question.config as { type?: string } | undefined)?.type ?? "");
+}
+
 /** Whether the customer did anything with the question. */
 export function isAnswered(
   question: TestQuestion,

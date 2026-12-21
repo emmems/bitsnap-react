@@ -17,6 +17,7 @@ export {
 } from "./texts";
 export {
   CourseError,
+  type AnswerFeedback,
   type Course,
   type CourseDataSource,
   type CourseErrorCode,
@@ -27,6 +28,7 @@ export {
   type ItemRef,
   type Lesson,
   type LessonAttachment,
+  type LessonCheck,
   type LessonQuestion,
   type LessonRating,
   type LessonVideo,

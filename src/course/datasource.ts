@@ -9,6 +9,7 @@ import {
   type PanelCourseItem,
   type PanelItemRef,
   type PanelLesson,
+  type PanelLessonCheck,
   type PanelLessonQuestion,
   type PanelTest,
   type PanelTestQuestion,
@@ -23,6 +24,7 @@ import {
   type CourseItem,
   type ItemRef,
   type Lesson,
+  type LessonCheck,
   type LessonQuestion,
   type QuestionAnswer,
   type Test,
@@ -152,6 +154,20 @@ function mapRef(ref: PanelItemRef | undefined): ItemRef | undefined {
       };
 }
 
+export function mapLessonCheck(
+  check: PanelLessonCheck | undefined,
+): LessonCheck | undefined {
+  if (check == null || check.testId === "") return undefined;
+  return {
+    testId: check.testId,
+    title: check.title,
+    questionCount: check.questionCount,
+    attemptCount: check.attemptCount,
+    latestSubmissionId: check.latestSubmissionId || undefined,
+    latestScorePercent: check.latestScorePercent,
+  };
+}
+
 export function mapLesson(lesson: PanelLesson): Lesson {
   return {
     id: lesson.id,
@@ -182,6 +198,7 @@ export function mapLesson(lesson: PanelLesson): Lesson {
     ratingCount: lesson.ratingCount,
     urlsExpireAt:
       lesson.urlsExpireAt != null ? timestampDate(lesson.urlsExpireAt) : undefined,
+    check: mapLessonCheck(lesson.check),
   };
 }
 
@@ -400,6 +417,7 @@ export function createCourseDataSource(
               r.correctAnswer != null
                 ? mapAnswerFromProto(r.correctAnswer)
                 : undefined,
+            explanation: r.explanation || undefined,
           })),
           attemptsLeft: result.attemptsLeft,
         };
@@ -414,6 +432,25 @@ export function createCourseDataSource(
           submissions: list.submissions.map(mapSubmission),
           bestScorePercent: list.bestScorePercent,
           attemptCount: list.attemptCount,
+        };
+      }),
+
+    getAnswerFeedback: (testId, questionId, answer) =>
+      call(async () => {
+        const feedback = unwrap(
+          await client.getAnswerFeedback({
+            ...credentials(),
+            testId,
+            answer: mapAnswerToProto(questionId, answer),
+          }),
+        );
+        return {
+          correct: feedback.correct,
+          explanation: feedback.explanation,
+          correctAnswer:
+            feedback.correctAnswer != null
+              ? mapAnswerFromProto(feedback.correctAnswer)
+              : undefined,
         };
       }),
 

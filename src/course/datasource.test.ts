@@ -10,6 +10,7 @@ import {
   PanelCourseType,
   PanelLessonSchema,
   PanelTestSchema,
+  UserPanelGetAnswerFeedbackResponseSchema,
   UserPanelGetCourseResponseSchema,
   UserPanelGetLessonResponseSchema,
   UserPanelGetTestResponseSchema,
@@ -278,6 +279,7 @@ describe("course data source", () => {
                       questionId: "q1",
                       value: { case: "mcq", value: { selectedIds: ["a"] } },
                     },
+                    explanation: "Because a.",
                   },
                   { questionId: "q2", correct: true, points: 1 },
                 ],
@@ -311,7 +313,109 @@ describe("course data source", () => {
     assert.equal(result.submission.durationMs, 1200);
     assert.deepEqual(result.results[0]!.correctAnswer, { type: "mcq", selectedIds: ["a"] });
     assert.equal(result.results[1]!.correctAnswer, undefined);
+    assert.equal(result.results[0]!.explanation, "Because a.");
+    assert.equal(result.results[1]!.explanation, undefined);
     assert.equal(result.attemptsLeft, 1);
+  });
+
+  it("maps the check of a lesson, and no check when the server sends none", async () => {
+    const lessons: Record<string, unknown> = {
+      with: {
+        id: "l1",
+        check: {
+          testId: "c1",
+          title: "Sprawdzian",
+          questionCount: 4,
+          attemptCount: 2,
+          latestSubmissionId: "s9",
+          latestScorePercent: 75,
+        },
+      },
+      fresh: { id: "l2", check: { testId: "c2", title: "", questionCount: 3, attemptCount: 0 } },
+      without: { id: "l3" },
+    };
+    const ds = createCourseDataSource(
+      clientWith({
+        getLesson: (req) =>
+          create(UserPanelGetLessonResponseSchema, {
+            result: {
+              case: "success",
+              value: create(PanelLessonSchema, lessons[req.lessonId] as never),
+            },
+          }),
+      }),
+      AUTH,
+    );
+    assert.deepEqual((await ds.getLesson("with")).check, {
+      testId: "c1",
+      title: "Sprawdzian",
+      questionCount: 4,
+      attemptCount: 2,
+      latestSubmissionId: "s9",
+      latestScorePercent: 75,
+    });
+    const fresh = (await ds.getLesson("fresh")).check;
+    assert.equal(fresh?.latestSubmissionId, undefined);
+    assert.equal(fresh?.latestScorePercent, undefined);
+    assert.equal((await ds.getLesson("without")).check, undefined);
+  });
+
+  it("asks for the verdict on one answer of a check", async () => {
+    let request: any;
+    const ds = createCourseDataSource(
+      clientWith({
+        getAnswerFeedback: (req) => {
+          request = req;
+          return create(UserPanelGetAnswerFeedbackResponseSchema, {
+            result: {
+              case: "success",
+              value: {
+                correct: false,
+                explanation: "Sum, not count.",
+                correctAnswer: {
+                  questionId: "q1",
+                  value: { case: "mcq", value: { selectedIds: ["b"] } },
+                },
+              },
+            },
+          });
+        },
+      }),
+      AUTH,
+    );
+    const feedback = await ds.getAnswerFeedback!("c1", "q1", {
+      type: "mcq",
+      selectedIds: ["a"],
+    });
+    assert.equal(request.accessId, "access-1");
+    assert.equal(request.accessToken, "token-1");
+    assert.equal(request.testId, "c1");
+    assert.deepEqual(request.answer, {
+      questionId: "q1",
+      value: { case: "mcq", value: { selectedIds: ["a"] } },
+    });
+    assert.deepEqual(feedback, {
+      correct: false,
+      explanation: "Sum, not count.",
+      correctAnswer: { type: "mcq", selectedIds: ["b"] },
+    });
+  });
+
+  it("turns a refused verdict into a CourseError", async () => {
+    const ds = createCourseDataSource(
+      clientWith({
+        getAnswerFeedback: () =>
+          create(UserPanelGetAnswerFeedbackResponseSchema, {
+            result: { case: "failure", value: PanelCourseFailure.INVALID_ARGUMENT },
+          }),
+      }),
+      AUTH,
+    );
+    await assert.rejects(
+      ds.getAnswerFeedback!("t1", "q1", { type: "mcq", selectedIds: [] }),
+      (error: unknown) =>
+        error instanceof CourseError && error.code === "invalid_argument",
+    );
   });
 
   it("maps answers to the proto oneof", () => {

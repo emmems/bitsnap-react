@@ -76,6 +76,20 @@ export type LessonAttachment = {
   url: string;
 };
 
+/**
+ * The published check of a lesson: a short practice after it. The questions
+ * come from `getTest(testId)`.
+ */
+export type LessonCheck = {
+  testId: string;
+  title: string;
+  questionCount: number;
+  attemptCount: number;
+  /** The latest attempt, not the best; unset before the first one. */
+  latestSubmissionId?: string;
+  latestScorePercent?: number;
+};
+
 export type Lesson = {
   id: string;
   sectionId: string;
@@ -96,6 +110,8 @@ export type Lesson = {
   ratingCount: number;
   /** When the signed URLs stop working. */
   urlsExpireAt?: Date;
+  /** Unset when the lesson has no published check. */
+  check?: LessonCheck;
 };
 
 export type SaveProgressInput = {
@@ -170,6 +186,16 @@ export type QuestionResult = {
   points: number;
   /** Only when the show-answers rule of the test allows it. */
   correctAnswer?: QuestionAnswer;
+  /** Why the answer is right; set with `correctAnswer`. */
+  explanation?: string;
+};
+
+/** The verdict on one answer of a lesson check. Nothing is stored. */
+export type AnswerFeedback = {
+  correct: boolean;
+  /** Why the answer is right, written by the seller; may be empty. */
+  explanation: string;
+  correctAnswer?: QuestionAnswer;
 };
 
 export type TestResult = {
@@ -242,6 +268,15 @@ export interface CourseDataSource {
     durationMs: number,
   ): Promise<TestResult>;
   listSubmissions(testId: string): Promise<TestSubmissionList>;
+  /**
+   * Grades one answer of a lesson check without storing it. Optional: a data
+   * source without it shows no lesson checks.
+   */
+  getAnswerFeedback?(
+    testId: string,
+    questionId: string,
+    answer: QuestionAnswer,
+  ): Promise<AnswerFeedback>;
   listQuestions(lessonId: string): Promise<LessonQuestion[]>;
   askQuestion(lessonId: string, content: string): Promise<LessonQuestion>;
   rate(

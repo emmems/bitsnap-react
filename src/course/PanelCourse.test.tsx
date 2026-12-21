@@ -620,3 +620,278 @@ describe("course overview and preview", () => {
     }
   });
 });
+
+describe("lesson check", () => {
+  type Calls = {
+    feedback: Array<{ testId: string; questionId: string; answer: unknown }>;
+    submits: Array<{ testId: string; answers: Record<string, unknown> }>;
+    navigated: string[];
+  };
+
+  async function mountCheck(
+    options: { feedback?: boolean; attemptCount?: number; latest?: number } = {},
+  ) {
+    const container = dom.window.document.getElementById("root")!;
+    const root = createRoot(container);
+    const calls: Calls = { feedback: [], submits: [], navigated: [] };
+    const course = sampleCourse({ resumeItemId: "l2" });
+    course.sections[1].items[0].locked = false;
+    const lesson: Lesson = {
+      id: "l2",
+      sectionId: "m1",
+      title: "Pivot tables",
+      description: "Lesson description",
+      contentHtml: "",
+      attachments: [],
+      completed: true,
+      positionSeconds: 0,
+      myRating: 0,
+      averageRating: 0,
+      ratingCount: 0,
+      prev: { id: "l1", kind: "lesson" },
+      next: { id: "l3", kind: "lesson" },
+      check: {
+        testId: "c1",
+        title: "Lesson check",
+        questionCount: 3,
+        attemptCount: options.attemptCount ?? 0,
+        latestScorePercent: options.latest,
+      },
+    };
+    const test = {
+      id: "c1",
+      title: "Lesson check",
+      description: "",
+      gating: false,
+      passThresholdPercent: 0,
+      attemptsAllowed: 0,
+      attemptCount: 0,
+      bestScorePercent: 0,
+      passed: false,
+      questions: [
+        {
+          id: "q1",
+          prompt: "Count instead of sum: what do you change?",
+          points: 1,
+          config: {
+            type: "mcq",
+            multiple: false,
+            choices: [
+              { id: "a", label: "Refresh the table" },
+              { id: "b", label: "Value field settings → Sum" },
+            ],
+          },
+        },
+        // A kind added after this player: no screen, no answer.
+        { id: "q2", prompt: "Explain in your words", points: 1, config: { type: "open_answer" } },
+        {
+          id: "q3",
+          prompt: "Does the table change the source data?",
+          points: 1,
+          config: {
+            type: "mcq",
+            multiple: false,
+            choices: [
+              { id: "x", label: "Yes" },
+              { id: "y", label: "No" },
+            ],
+          },
+        },
+      ],
+    };
+    const source = {
+      ...dataSource,
+      getCourse: async () => course,
+      getLesson: async () => lesson,
+      listQuestions: async () => [],
+      listSubmissions: async () => ({ submissions: [], bestScorePercent: 0, attemptCount: 0 }),
+      saveProgress: async () => ({ completed: true, completedLessons: 2, progressPercent: 50 }),
+      getTest: async () => test,
+      submitTest: async (testId: string, answers: Record<string, unknown>) => {
+        calls.submits.push({ testId, answers });
+        return {
+          submission: { id: "sub-1", scorePercent: 50, passed: true, durationMs: 1000 },
+          results: [],
+        };
+      },
+      ...(options.feedback === false
+        ? { getAnswerFeedback: undefined }
+        : {
+            getAnswerFeedback: async (
+              testId: string,
+              questionId: string,
+              answer: unknown,
+            ) => {
+              calls.feedback.push({ testId, questionId, answer });
+              return questionId === "q1"
+                ? {
+                    correct: false,
+                    explanation: "Excel counts when a column holds text.",
+                    correctAnswer: { type: "mcq", selectedIds: ["b"] },
+                  }
+                : { correct: true, explanation: "" };
+            },
+          }),
+    } as unknown as CourseDataSource;
+    await React.act(async () =>
+      root.render(
+        <PanelCourse
+          dataSource={source}
+          initialCourse={course}
+          itemId="l2"
+          onItemChange={(id) => calls.navigated.push(id)}
+          locale="en"
+        />,
+      ),
+    );
+    await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    const $ = <T extends Element = HTMLElement>(selector: string) =>
+      container.querySelector<T & Element>(selector) as T | null;
+    const click = async (element: Element | null | undefined) => {
+      assert.ok(element);
+      await React.act(async () => (element as HTMLElement).click());
+      await React.act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    };
+    const choose = async (label: string) => {
+      const row = [...container.querySelectorAll("label")].find(
+        (entry) => entry.textContent?.includes(label),
+      );
+      await click(row?.querySelector("input"));
+    };
+    const unmount = async () => {
+      await React.act(async () => root.unmount());
+    };
+    return { container, calls, $, click, choose, unmount };
+  }
+
+  it("offers the check in the bar after the lesson and under the content", async () => {
+    const view = await mountCheck();
+    try {
+      const offer = view.$("[data-course-check-offer]");
+      assert.ok(offer, "the bar offers the check of a completed lesson");
+      assert.equal(
+        view.$("[data-course-check-start]")?.textContent,
+        "Check yourself · 3 questions · about 1 min",
+      );
+      assert.equal(view.$("[data-course-complete]"), null, "the lesson is already complete");
+      const card = view.$("[data-lesson-check-card]")!;
+      assert.match(card.textContent ?? "", /Lesson check/);
+      assert.match(card.textContent ?? "", /3 questions · about 1 min/);
+      assert.match(view.$("[data-lesson-check-start]")?.textContent ?? "", /Start/);
+
+      // "Pomiń" only dismisses the offer: the bar moves on as before.
+      await view.click(view.$("[data-course-check-skip]"));
+      assert.equal(view.$("[data-course-check-offer]"), null);
+      const next = view.$<HTMLButtonElement>("[data-course-next]")!;
+      assert.equal(dom.window.document.activeElement, next);
+      assert.deepEqual(view.calls.navigated, []);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("runs one question per screen, skips an unknown kind and stores one attempt", async () => {
+    const view = await mountCheck();
+    try {
+      await view.click(view.$("[data-course-check-start]"));
+      assert.ok(view.$("[data-lesson-check-runner]"));
+      assert.equal(view.$('[data-lesson-navigation="bar"]'), null);
+      assert.equal(view.$("[data-lesson-check-progress]")?.textContent, "1 of 2");
+      const grade = () => view.$<HTMLButtonElement>("[data-lesson-check-grade]")!;
+      assert.equal(grade().disabled, true, "Check waits for an answer");
+
+      await view.choose("Refresh the table");
+      assert.equal(grade().disabled, false);
+      await view.click(grade());
+      assert.deepEqual(view.calls.feedback, [
+        { testId: "c1", questionId: "q1", answer: { type: "mcq", selectedIds: ["a"] } },
+      ]);
+      const verdict = view.$("[data-lesson-check-verdict]")!;
+      assert.equal(verdict.getAttribute("data-lesson-check-verdict"), "wrong");
+      assert.match(verdict.textContent ?? "", /Not this time/);
+      assert.match(verdict.textContent ?? "", /Correct answer: Value field settings → Sum/);
+      assert.match(
+        view.$("[data-lesson-check-why]")?.textContent ?? "",
+        /^Why: Excel counts when a column holds text\.$/,
+      );
+      // Icon plus text, never colour alone: every mark has a text alternative.
+      const icon = verdict.querySelector('[role="img"]')!;
+      assert.equal(icon.getAttribute("aria-label"), "wrong");
+      const marks = [...view.container.querySelectorAll("label[data-mark]")].map((row) => [
+        row.getAttribute("data-mark"),
+        row.querySelector('[role="img"]')?.getAttribute("aria-label"),
+      ]);
+      assert.deepEqual(marks, [
+        ["wrong", "wrong"],
+        ["right", "correct"],
+      ]);
+      assert.match(view.$('[role="status"].sr-only')?.textContent ?? "", /Not this time/);
+      const continueButton = view.$("[data-lesson-check-continue]")!;
+      assert.equal(dom.window.document.activeElement, continueButton);
+
+      await view.click(continueButton);
+      assert.equal(view.$("[data-lesson-check-progress]")?.textContent, "2 of 2");
+      assert.match(view.$("[data-lesson-check-runner] [data-question-id] h2")?.textContent ?? "", /2 of 2\. Does the table change the source data\?/);
+      await view.choose("No");
+      await view.click(view.$("[data-lesson-check-grade]"));
+      const right = view.$("[data-lesson-check-verdict]")!;
+      assert.equal(right.getAttribute("data-lesson-check-verdict"), "correct");
+      assert.match(right.textContent ?? "", /Correct!/);
+      assert.equal(right.querySelector('[role="img"]')?.getAttribute("aria-label"), "correct");
+      assert.equal(view.$("[data-lesson-check-why]"), null, "no empty Why line");
+
+      await view.click(view.$("[data-lesson-check-continue]"));
+      const summary = view.$("[data-lesson-check-summary]")!;
+      assert.match(summary.querySelector("h2")?.textContent ?? "", /^1 of 2 correct$/);
+      assert.deepEqual(
+        [...summary.querySelectorAll("li [role=img]")].map((i) => i.getAttribute("aria-label")),
+        ["wrong", "correct"],
+      );
+      // One SubmitTest for the attempt, with no answer for the unknown kind.
+      assert.equal(view.calls.submits.length, 1);
+      assert.deepEqual(Object.keys(view.calls.submits[0]!.answers), ["q1", "q3"]);
+      assert.equal(view.calls.feedback.length, 2);
+      const next = view.$<HTMLButtonElement>("[data-lesson-check-next]")!;
+      assert.equal(next.disabled, false);
+      assert.match(next.textContent ?? "", /Next lesson: Lesson l3/);
+
+      // Back on the lesson, the card shows the latest attempt.
+      await view.click(view.$("[data-lesson-check-close]"));
+      assert.match(view.$("[data-lesson-check-latest]")?.textContent ?? "", /Latest attempt: 50%/);
+      assert.match(view.$("[data-lesson-check-start]")?.textContent ?? "", /Retake the check/);
+      assert.equal(view.$("[data-course-check-offer]"), null, "no offer after an attempt");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("starts a new attempt from the first question with Powtórz sprawdzian", async () => {
+    const view = await mountCheck({ attemptCount: 1, latest: 100 });
+    try {
+      assert.equal(view.$("[data-course-check-offer]"), null);
+      await view.click(view.$("[data-lesson-check-start]"));
+      for (const label of ["Value field", "No"]) {
+        await view.choose(label);
+        await view.click(view.$("[data-lesson-check-grade]"));
+        await view.click(view.$("[data-lesson-check-continue]"));
+      }
+      await view.click(view.$("[data-lesson-check-retake]"));
+      assert.equal(view.$("[data-lesson-check-progress]")?.textContent, "1 of 2");
+      assert.equal(view.$("label[data-selected]"), null, "answers start empty");
+      assert.equal(view.calls.submits.length, 1);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("shows no check when the data source cannot grade single answers", async () => {
+    const view = await mountCheck({ feedback: false });
+    try {
+      assert.equal(view.$("[data-lesson-check-card]"), null);
+      assert.equal(view.$("[data-course-check-offer]"), null);
+      assert.ok(view.$("[data-course-next]"));
+    } finally {
+      await view.unmount();
+    }
+  });
+});

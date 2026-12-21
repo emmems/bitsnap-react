@@ -79,6 +79,39 @@ export type CourseTexts = {
   testChipUnlimited?: string;
   testChipRequired?: string;
   testContinue?: string;
+  // Lesson check (since 1.47.0)
+  checkTitle?: string;
+  /** Placeholder `{count}`: 1 (pytanie). */
+  checkQuestionsOne?: string;
+  /** Placeholder `{count}`: 2-4, 22-24... (pytania). */
+  checkQuestionsFew?: string;
+  /** Placeholder `{count}`: 0, 5-21, 25... (pytań). */
+  checkQuestionsMany?: string;
+  /** Placeholder `{minutes}`. */
+  checkDuration?: string;
+  checkOffer?: string;
+  checkSkip?: string;
+  checkStart?: string;
+  checkRetake?: string;
+  /** Placeholder `{percent}`. */
+  checkLatest?: string;
+  checkClose?: string;
+  /** Placeholders `{current}` and `{total}`. */
+  checkProgress?: string;
+  checkSubmit?: string;
+  checkGrading?: string;
+  checkCorrect?: string;
+  checkWrong?: string;
+  /** Text alternative of the "right" icon. */
+  checkSrCorrect?: string;
+  /** Text alternative of the "wrong" icon. */
+  checkSrWrong?: string;
+  checkWhy?: string;
+  checkNext?: string;
+  /** Placeholders `{correct}` and `{total}`. */
+  checkScore?: string;
+  checkSummaryNote?: string;
+  checkSaving?: string;
   // Lesson
   markComplete: string;
   markedComplete: string;
@@ -202,6 +235,30 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     testChipUnlimited: "Próby: bez limitu",
     testChipRequired: "Wymagany",
     testContinue: "Przejdź dalej",
+    checkTitle: "Sprawdzian po lekcji",
+    checkQuestionsOne: "{count} pytanie",
+    checkQuestionsFew: "{count} pytania",
+    checkQuestionsMany: "{count} pytań",
+    checkDuration: "ok. {minutes} min",
+    checkOffer: "Sprawdź się",
+    checkSkip: "Pomiń",
+    checkStart: "Zacznij",
+    checkRetake: "Powtórz sprawdzian",
+    checkLatest: "Ostatnia próba: {percent}%",
+    checkClose: "Zamknij sprawdzian",
+    checkProgress: "{current} z {total}",
+    checkSubmit: "Sprawdź",
+    checkGrading: "Sprawdzanie...",
+    checkCorrect: "Dobrze!",
+    checkWrong: "Nie tym razem",
+    checkSrCorrect: "dobrze",
+    checkSrWrong: "źle",
+    checkWhy: "Dlaczego:",
+    checkNext: "Dalej",
+    checkScore: "{correct} z {total} dobrze",
+    checkSummaryNote:
+      "Możesz powtórzyć sprawdzian w każdej chwili. Karta lekcji pokaże ostatnią próbę.",
+    checkSaving: "Zapisywanie wyniku...",
     markComplete: "Oznacz jako ukończoną",
     markedComplete: "Lekcja ukończona",
     prevItem: "Poprzednia",
@@ -314,6 +371,30 @@ export const COURSE_TEXT_TABLES: LocaleTables<keyof CourseTexts> = {
     testChipUnlimited: "Attempts: unlimited",
     testChipRequired: "Required",
     testContinue: "Continue",
+    checkTitle: "Lesson check",
+    checkQuestionsOne: "{count} question",
+    checkQuestionsFew: "{count} questions",
+    checkQuestionsMany: "{count} questions",
+    checkDuration: "about {minutes} min",
+    checkOffer: "Check yourself",
+    checkSkip: "Skip",
+    checkStart: "Start",
+    checkRetake: "Retake the check",
+    checkLatest: "Latest attempt: {percent}%",
+    checkClose: "Close the check",
+    checkProgress: "{current} of {total}",
+    checkSubmit: "Check",
+    checkGrading: "Checking...",
+    checkCorrect: "Correct!",
+    checkWrong: "Not this time",
+    checkSrCorrect: "correct",
+    checkSrWrong: "wrong",
+    checkWhy: "Why:",
+    checkNext: "Next",
+    checkScore: "{correct} of {total} correct",
+    checkSummaryNote:
+      "You can retake the check at any time. The lesson shows your latest attempt.",
+    checkSaving: "Saving the result...",
     markComplete: "Mark as completed",
     markedComplete: "Lesson completed",
     prevItem: "Previous",
@@ -382,4 +463,39 @@ export function getCourseTexts(
  */
 export function courseText(texts: CourseTexts, key: keyof CourseTexts): string {
   return texts[key] ?? getCourseTexts()[key] ?? "";
+}
+
+/**
+ * Plural form of a count by the Polish rules (1 pytanie, 2-4 pytania,
+ * 5 pytań, 22 pytania, 12 pytań). English uses the same keys: its "few" and
+ * "many" strings are the same.
+ */
+export function pluralForm(count: number): "one" | "few" | "many" {
+  const n = Math.abs(Math.trunc(count));
+  if (n === 1) return "one";
+  const lastDigit = n % 10;
+  const lastTwo = n % 100;
+  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14)) {
+    return "few";
+  }
+  return "many";
+}
+
+const QUESTION_KEYS = {
+  one: "checkQuestionsOne",
+  few: "checkQuestionsFew",
+  many: "checkQuestionsMany",
+} as const;
+
+/** "4 pytania", "5 pytań": the question count of a lesson check. */
+export function questionCountText(texts: CourseTexts, count: number): string {
+  return courseText(texts, QUESTION_KEYS[pluralForm(count)]).replace(
+    "{count}",
+    String(count),
+  );
+}
+
+/** About 15 seconds per question, at least one minute. */
+export function checkMinutes(questionCount: number): number {
+  return Math.max(1, Math.round(questionCount / 4));
 }

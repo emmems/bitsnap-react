@@ -49,7 +49,7 @@
       "forbidStatic": [
         "node_modules/hls.js/"
       ],
-      "jsGzipKB": 121.0
+      "jsGzipKB": 125.5
     },
     "models": {
       "jsGzipKB": 16.9
@@ -63,7 +63,7 @@
   },
   "css": {
     "dist/cart.css": 4.52,
-    "dist/index.css": 28.2,
+    "dist/index.css": 28.5,
     "dist/testimonials.css": 1.9,
     "dist/google-reviews.css": 1.5
   },
