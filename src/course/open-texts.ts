@@ -52,6 +52,23 @@ export type OpenTaskTexts = {
   openSkippedNote: string;
   /** Placeholder `{date}`. */
   openSent: string;
+  /** "Popraw odpowiedź": the send button, and why it waits for a change. */
+  openSendRevised: string;
+  openChangeFirst: string;
+  /** Beside "Pomiń zadanie": what skipping costs. */
+  openSkipNote: string;
+  // The lesson check runner (lazy too): the verdict, the summary.
+  /** "Dalej" of the last question: the summary follows. */
+  checkSeeResult: string;
+  /** More than one right choice. */
+  checkCorrectAnswers: string;
+  checkYourOrder: string;
+  checkRightOrder: string;
+  checkResultTitle: string;
+  checkResultCorrect: string;
+  checkResultPoints: string;
+  /** Placeholders `{correct}` and `{total}`: the closed questions beside an open task. */
+  checkClosedScore: string;
 };
 
 export type OpenTaskTextKey = keyof OpenTaskTexts;
@@ -64,7 +81,7 @@ export const OPEN_TASK_TEXT_TABLES: LocaleTables<OpenTaskTextKey> = {
     openCounterSr: "Wpisano {count} z {max} znaków",
     openCounterLeft: "Zostało {count} znaków",
     openCounterFull: "Wpisano największą liczbę znaków: {max}",
-    openAiNote: "Odpowiedź sprawdza AI według kryteriów autora kursu.",
+    openAiNote: "Odpowiedź oceni autor kursu lub AI według podanych kryteriów.",
     openSend: "Wyślij odpowiedź",
     openSending: "Wysyłamy odpowiedź…",
     openLoading: "Wczytujemy wynik…",
@@ -73,14 +90,14 @@ export const OPEN_TASK_TEXT_TABLES: LocaleTables<OpenTaskTextKey> = {
     openClosedAnswers: "Twoje odpowiedzi na pytania zamknięte ({count})",
     openClosedNone: "bez odpowiedzi",
     openChecking: "Sprawdzamy odpowiedź…",
-    openCheckingNote: "Porównujemy ją z kryteriami autora kursu. To potrwa kilka sekund.",
+    openCheckingNote: "Porównujemy odpowiedź z kryteriami. Zwykle trwa to kilka sekund.",
     openWaiting: "Czeka na sprawdzenie",
     openWaitingAuthor: "Tę odpowiedź sprawdzi autor kursu. Wynik zobaczysz w tej lekcji.",
-    openWaitingLater: "Wynik zobaczysz w tej lekcji.",
+    openWaitingLater: "Sprawdzanie trwa dłużej niż zwykle. Wróć do tej lekcji, aby zobaczyć wynik.",
     openGoOn: "Możesz iść dalej, lekcja jest już ukończona.",
     openMarkedAi: "Ocena AI",
     openMarkedAuthor: "Ocena autora kursu",
-    openMet: "{met} z {total} spełnione",
+    openMet: "Spełnione kryteria — {met} z {total}",
     openCriterionMet: "spełnione",
     openCriterionMissed: "niespełnione",
     openAuthorHint: "Autor kursu:",
@@ -92,8 +109,19 @@ export const OPEN_TASK_TEXT_TABLES: LocaleTables<OpenTaskTextKey> = {
     openTask: "Zadanie",
     openRevisionComment: "Komentarz autora kursu",
     openSkipped: "Zadanie pominięte",
-    openSkippedNote: "Wrócisz do niego w każdej chwili: wybierz „Powtórz sprawdzian”.",
+    openSkippedNote: "Za pominięte zadanie otrzymujesz 0 pkt. Aby je wykonać, wybierz „Powtórz sprawdzian”.",
     openSent: "Wysłane {date}",
+    openSendRevised: "Wyślij poprawioną odpowiedź",
+    openChangeFirst: "Zmień odpowiedź przed ponownym wysłaniem.",
+    openSkipNote: "Pominięte zadanie daje 0 pkt. Możesz powtórzyć sprawdzian.",
+    checkSeeResult: "Zobacz wynik",
+    checkCorrectAnswers: "Poprawne odpowiedzi",
+    checkYourOrder: "Twoja kolejność",
+    checkRightOrder: "Poprawna kolejność",
+    checkResultTitle: "Wynik sprawdzianu",
+    checkResultCorrect: "Poprawne odpowiedzi",
+    checkResultPoints: "Wynik punktowy",
+    checkClosedScore: "Pytania zamknięte · poprawne odpowiedzi {correct} z {total}",
   },
   en: {
     openAnswerLabel: "Your answer",
@@ -102,7 +130,7 @@ export const OPEN_TASK_TEXT_TABLES: LocaleTables<OpenTaskTextKey> = {
     openCounterSr: "{count} of {max} characters typed",
     openCounterLeft: "{count} characters left",
     openCounterFull: "Character limit reached: {max}",
-    openAiNote: "AI checks your answer against the course author's criteria.",
+    openAiNote: "The course author or AI will assess your answer against these criteria.",
     openSend: "Send answer",
     openSending: "Sending your answer…",
     openLoading: "Loading the result…",
@@ -111,14 +139,14 @@ export const OPEN_TASK_TEXT_TABLES: LocaleTables<OpenTaskTextKey> = {
     openClosedAnswers: "Your answers to the other questions ({count})",
     openClosedNone: "no answer",
     openChecking: "Checking your answer…",
-    openCheckingNote: "We are comparing it with the course author's criteria. It takes a few seconds.",
+    openCheckingNote: "We are comparing your answer with the criteria. It usually takes a few seconds.",
     openWaiting: "Waiting to be checked",
     openWaitingAuthor: "The course author will check this answer. You will see the result in this lesson.",
-    openWaitingLater: "You will see the result in this lesson.",
+    openWaitingLater: "Checking takes longer than usual. Come back to this lesson to see the result.",
     openGoOn: "You can move on: the lesson is complete.",
     openMarkedAi: "AI assessment",
     openMarkedAuthor: "Course author's assessment",
-    openMet: "{met} of {total} met",
+    openMet: "Criteria met — {met} of {total}",
     openCriterionMet: "met",
     openCriterionMissed: "not met",
     openAuthorHint: "Course author:",
@@ -130,8 +158,19 @@ export const OPEN_TASK_TEXT_TABLES: LocaleTables<OpenTaskTextKey> = {
     openTask: "Task",
     openRevisionComment: "Course author's comment",
     openSkipped: "Task skipped",
-    openSkippedNote: "You can come back to it any time: choose “Retake the check”.",
+    openSkippedNote: "A skipped task scores 0 points. To do it, choose “Retake the check”.",
     openSent: "Sent {date}",
+    openSendRevised: "Send the corrected answer",
+    openChangeFirst: "Change your answer before you send it again.",
+    openSkipNote: "A skipped task scores 0 points. You can retake the check.",
+    checkSeeResult: "See the result",
+    checkCorrectAnswers: "Correct answers",
+    checkYourOrder: "Your order",
+    checkRightOrder: "Correct order",
+    checkResultTitle: "Your result",
+    checkResultCorrect: "Correct answers",
+    checkResultPoints: "Points score",
+    checkClosedScore: "Closed questions · {correct} of {total} correct",
   },
 };
 

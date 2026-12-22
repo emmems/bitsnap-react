@@ -107,12 +107,13 @@ export function TurnstileChallenge({ action, locale = "pl", host, formContext, a
   const hidden = interactionOnly && !interactive;
   if (waiting) return <section className="grid gap-2" aria-live="polite" aria-busy="true"><div className={hidden ? "h-0" : "min-h-24 w-full"} /></section>;
   const links = <>
-      <button type="button" className="text-sm underline" onClick={() => { popup.current = window.open(src, "bitsnap-turnstile", "popup,width=520,height=680"); }}>{language === "en" ? "Open in a new window" : "Otwórz w nowym oknie"}</button>
+      <button type="button" className={interactionOnly ? "min-h-11 text-left text-sm underline underline-offset-4" : "text-sm underline"} onClick={() => { popup.current = window.open(src, "bitsnap-turnstile", "popup,width=520,height=680"); }}>{language === "en" ? "Open in a new window" : "Otwórz w nowym oknie"}</button>
       {expired && <p role="alert" className="text-sm text-destructive">{language === "en" ? "The security check expired. Try again." : "Weryfikacja wygasła. Spróbuj ponownie."}</p>}
-      <button type="button" className="text-sm underline" onClick={() => { popup.current?.close(); popup.current = null; setExpired(false); setRefresh((n) => n + 1); if (!interactionOnly) onFailure?.(); }}>{language === "en" ? "Refresh the security check" : "Odśwież weryfikację"}</button>
+      <button type="button" className={interactionOnly ? "min-h-11 text-left text-sm underline underline-offset-4" : "text-sm underline"} onClick={() => { popup.current?.close(); popup.current = null; setExpired(false); setRefresh((n) => n + 1); if (!interactionOnly) onFailure?.(); }}>{language === "en" ? "Refresh the security check" : "Odśwież weryfikację"}</button>
   </>;
   return <section className={hidden ? "relative h-0 overflow-hidden" : "grid gap-2"} aria-live="polite" data-turnstile-interactive={interactionOnly ? String(interactive) : undefined}>
     <iframe ref={iframe} key={refresh} title={language === "en" ? "Turnstile security check" : "Weryfikacja bezpieczeństwa Turnstile"} src={src} tabIndex={hidden ? -1 : undefined} aria-hidden={hidden || undefined} className={hidden ? "pointer-events-none absolute h-0 w-full border-0 opacity-0" : interactionOnly ? "h-20 w-full border-0 bg-transparent" : "min-h-24 w-full rounded-md border bg-background text-foreground"} />
-    {!hidden && (interactionOnly ? <div className="flex flex-wrap gap-x-4 gap-y-1 opacity-80">{links}</div> : links)}
+    {/* In a sheet: two full-contrast 44px links that wrap onto their own lines when narrow. */}
+    {!hidden && (interactionOnly ? <div className="flex flex-wrap gap-x-4 gap-y-2">{links}</div> : links)}
   </section>;
 }

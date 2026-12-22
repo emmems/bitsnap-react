@@ -334,7 +334,22 @@ describe("open task in the lesson check", { timeout: 30_000 }, () => {
       assert.equal(view.$<HTMLTextAreaElement>("[data-open-text]")?.value, "Old answer");
       assert.equal(view.$("[data-open-revising]")?.textContent?.includes("Add the range."), true);
       assert.equal(view.$("[data-open-skip]"), null, "no skip while revising");
+      // The same text again would only repeat the attempt: send waits for a change.
+      const send = view.$<HTMLButtonElement>("[data-open-send]")!;
+      assert.equal(send.disabled, true, "unchanged answer: nothing to send");
+      assert.match(send.textContent ?? "", /Send the corrected answer/);
+      assert.ok(view.$("[data-open-unchanged]"), "says why");
+      await view.type("  Old answer  ");
+      assert.equal(view.$<HTMLButtonElement>("[data-open-send]")!.disabled, true, "whitespace is no change");
       await view.type("Old answer, plus the range.");
+      assert.equal(view.$<HTMLButtonElement>("[data-open-send]")!.disabled, false);
+      assert.equal(view.$("[data-open-unchanged]"), null);
+      // The author's comment comes before the field, the closed answers after it.
+      const comment = view.$("[data-open-comment]")!;
+      const field = view.$("[data-open-text]")!;
+      const closed = view.$("[data-open-closed-answers]")!;
+      assert.ok(comment.compareDocumentPosition(field) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+      assert.ok(field.compareDocumentPosition(closed) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
       await view.click(view.$("[data-open-send]"));
       assert.equal(view.calls.submits.length, 1);
       assert.equal(view.calls.submits[0]!.token, "bat_1");

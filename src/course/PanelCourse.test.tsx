@@ -820,8 +820,8 @@ describe("lesson check", () => {
     try {
       const card = view.$("[data-lesson-check-card]")!;
       assert.match(card.textContent ?? "", /Lesson check/);
-      assert.match(card.textContent ?? "", /3 questions · about 1 min/);
-      assert.match(view.$("[data-lesson-check-start]")?.textContent ?? "", /Start/);
+      assert.match(card.textContent ?? "", /Optional · 3 questions · about 1 min/);
+      assert.match(view.$("[data-lesson-check-start]")?.textContent ?? "", /Start the check/);
       assert.equal(view.$("[data-course-check-offer]"), null, "a revisit gets no offer");
       assert.ok(view.$("[data-course-next]"));
     } finally {
@@ -941,7 +941,9 @@ describe("lesson check", () => {
 
       await view.click(view.$("[data-lesson-check-continue]"));
       const summary = view.$("[data-lesson-check-summary]")!;
-      assert.match(summary.querySelector("h2")?.textContent ?? "", /^1 of 2 correct$/);
+      assert.equal(summary.querySelector("h2")?.textContent, "Your result");
+      // Two named numbers: the right answers and the stored points score.
+      assert.equal(summary.querySelector("[data-lesson-check-correct]")?.textContent, "1 of 2");
       assert.deepEqual(
         [...summary.querySelectorAll("li [role=img]")].map((i) => i.getAttribute("aria-label")),
         ["wrong", "correct"],
@@ -955,7 +957,7 @@ describe("lesson check", () => {
       });
       assert.equal(view.calls.feedback.length, 2);
       // The stored percent, the same number the card shows afterwards.
-      assert.equal(view.$("[data-lesson-check-percent]")?.textContent, "Score: 33%");
+      assert.equal(view.$("[data-lesson-check-percent]")?.textContent, "33%");
       const next = view.$<HTMLButtonElement>("[data-lesson-check-next]")!;
       assert.equal(next.disabled, false);
       assert.match(next.textContent ?? "", /Next lesson: Lesson l3/);
@@ -1305,6 +1307,14 @@ describe("questions inside the lesson", () => {
       assert.match(verdict.textContent ?? "", /Correct answer: After Refresh/);
       assert.match(card.querySelector("[data-inline-why]")?.textContent ?? "", /Changes show after a refresh\./);
       assert.equal(verdict.querySelector('[role="img"]')?.getAttribute("aria-label"), "wrong");
+      // The rows say whose answer is whose: the pick, and the right one.
+      const rows = [...card.querySelectorAll("label")];
+      assert.match(rows.find((r) => r.getAttribute("data-mark") === "wrong")?.textContent ?? "", /Your choice$/);
+      assert.match(rows.find((r) => r.getAttribute("data-mark") === "right")?.textContent ?? "", /Correct answer$/);
+      assert.match(card.querySelector("legend")?.className ?? "", /\bsr-only\b/, "the instruction is for screen readers once marked");
+      // The verdict carries the colour; the card stays a lesson surface.
+      assert.doesNotMatch(card.className, /bg-red-50/);
+      assert.match(verdict.className, /bg-red-50/);
       // No retry inside the lesson: the inputs are locked and "Check" is gone.
       assert.equal(card.querySelector("[data-inline-grade]"), null);
       assert.ok([...card.querySelectorAll("input")].every((input) => input.matches(":disabled")));
@@ -1373,7 +1383,7 @@ describe("questions inside the lesson", () => {
     }
   });
 
-  it("completes a lesson with video and text the same way, and the bar only mentions the questions", async () => {
+  it("completes a lesson with video and text the same way, and the bar offers the jump and the skip", async () => {
     dom.window.sessionStorage.clear();
     const view = await mountInline({ video: true, videoQuestion: true });
     try {
@@ -1384,7 +1394,9 @@ describe("questions inside the lesson", () => {
         videoCards.compareDocumentPosition(view.$('[role="tablist"]')!) &
           dom.window.Node.DOCUMENT_POSITION_FOLLOWING,
       );
-      assert.ok(view.$("[data-course-complete]"), "a video lesson keeps Complete and continue");
+      // While questions remain, moving on says what it skips (and completes the lesson the same way).
+      assert.equal(view.$("[data-course-complete]"), null);
+      assert.match(view.$("[data-course-skip-questions]")?.textContent ?? "", /Skip the questions and continue/);
       assert.equal(view.$("[data-course-answer-prompt]")?.textContent, "Answer 2 questions");
       await view.answer("q1", "Changes at once");
       await view.answer("q3", "Columns");
@@ -1409,7 +1421,8 @@ describe("questions inside the lesson", () => {
       });
       const summary = view.$("[data-lesson-check-card]")!;
       assert.match(view.$("[data-lesson-check-score]")?.textContent ?? "", /^1 of 2 correct$/);
-      assert.match(summary.textContent ?? "", /Latest attempt: 50% · 2 questions/);
+      assert.match(summary.querySelector("h3")?.textContent ?? "", /2 questions$/);
+      assert.match(view.$("[data-lesson-check-latest]")?.textContent ?? "", /^Latest attempt: 50%$/);
       assert.match(view.$("[data-lesson-check-start]")?.textContent ?? "", /Retake the check/);
       assert.equal(dom.window.sessionStorage.length, 0, "stored answers are cleared after the attempt");
     } finally {
@@ -1438,9 +1451,9 @@ describe("questions inside the lesson", () => {
         q2: { type: "mcq", selectedIds: ["q2a"] },
         q3: { type: "mcq", selectedIds: ["q3b"] },
       });
-      assert.match(
-        view.$("[data-lesson-check-summary] h2")?.textContent ?? "",
-        /^2 of 3 correct$/,
+      assert.equal(
+        view.$("[data-lesson-check-summary] [data-lesson-check-correct]")?.textContent,
+        "2 of 3",
         "the summary covers the inline answers too",
       );
     } finally {

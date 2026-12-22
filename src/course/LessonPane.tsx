@@ -1,11 +1,11 @@
 import {
-  ArrowDown,
   ArrowRight,
   Check,
   ChevronLeft,
   Clock,
   Download,
   History,
+  ListChecks,
   Paperclip,
 } from "lucide-react";
 import {
@@ -512,7 +512,7 @@ export function LessonPane({
     following?.scrollIntoView({ block: "start" });
   }
 
-  function inlineCard(questionId: string, followed: boolean) {
+  function inlineCard(questionId: string, followed: boolean, afterVideo = false) {
     // The check is loading: hold the card's place, so the text does not jump.
     if (layout == null && inline.loading) {
       return (
@@ -546,6 +546,7 @@ export function LessonPane({
         locked={inline.attemptStored}
         onAnswered={inline.answer}
         onReadOn={followed ? () => readOn(questionId) : undefined}
+        afterVideo={afterVideo}
         attempt={inline.attempt}
       />
     );
@@ -713,7 +714,7 @@ export function LessonPane({
 
       {videoCards.length > 0 && (
         <div data-lesson-video-questions className="flex flex-col gap-4 [&>section]:my-0">
-          {videoCards.map((id) => inlineCard(id, true))}
+          {videoCards.map((id) => inlineCard(id, true, true))}
         </div>
       )}
 
@@ -1046,47 +1047,20 @@ export function LessonPane({
             </Button>
           </div>
         )}
-        {inlinePending && lesson.video != null && (
-          <div
-            data-course-inline-mention
-            className={cn("mb-2 flex border-b pb-2 lg:mb-3 lg:justify-end lg:pb-3", HAIRLINE)}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              data-course-answer-prompt
-              className="min-h-11 tabular-nums"
-              onClick={goToUnanswered}
-            >
-              <ArrowDown aria-hidden />
-              {answerPromptText(texts, inline.unanswered.length)}
-            </Button>
-          </div>
-        )}
-        {inlinePending && lesson.video == null ? (
-          // A text lesson waits for its questions, softly: "Pomiń pytania"
-          // completes it as "Ukończ i przejdź dalej" does.
+        {inlinePending ? (
+          // Questions wait in the lesson, softly: the cards' "Sprawdź" is the
+          // filled action; the bar jumps to the first unanswered one, and
+          // "Pomiń pytania i przejdź dalej" completes the lesson as
+          // "Ukończ i przejdź dalej" would.
           <div
             data-course-inline-prompt
-            className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2"
+            className="flex flex-col gap-2 lg:flex-row lg:items-center"
           >
-            <Button
-              size="sm"
-              data-course-answer-prompt
-              className={cn(
-                ACCENT_BUTTON,
-                "min-h-11 h-auto w-full whitespace-normal tabular-nums sm:order-last sm:w-auto",
-              )}
-              onClick={goToUnanswered}
-            >
-              {answerPromptText(texts, inline.unanswered.length)}
-              <ArrowDown aria-hidden />
-            </Button>
-            <div className="flex items-center justify-between gap-2 sm:contents">
+            <div className="flex items-center justify-between gap-2 lg:contents">
               <Button
                 variant="ghost"
                 size="sm"
-                className="min-h-11 sm:mr-auto"
+                className="min-h-11 lg:mr-auto"
                 disabled={prev == null}
                 onClick={() => prev && onNavigate(prev)}
               >
@@ -1094,22 +1068,33 @@ export function LessonPane({
                 <span className="sm:hidden">{texts.mobilePrev ?? texts.prevItem}</span>
                 <span className="hidden sm:inline">{texts.prevItem}</span>
               </Button>
-              {saveError != null && (
-                <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-                  {errorMessage(saveError, texts)}
-                </p>
-              )}
               <Button
                 variant="ghost"
                 size="sm"
-                data-course-skip-questions
-                className="min-h-11 text-neutral-600 underline underline-offset-4 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-neutral-50"
-                disabled={saving}
-                onClick={completeAndContinue}
+                data-course-answer-prompt
+                className="min-h-11 tabular-nums"
+                onClick={goToUnanswered}
               >
-                {courseText(texts, "inlineSkip")}
+                <ListChecks aria-hidden />
+                {answerPromptText(texts, inline.unanswered.length)}
               </Button>
             </div>
+            {saveError != null && (
+              <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                {errorMessage(saveError, texts)}
+              </p>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              data-course-skip-questions
+              className="min-h-11 h-auto w-full whitespace-normal lg:w-auto"
+              disabled={saving}
+              onClick={completeAndContinue}
+            >
+              {courseText(texts, "inlineSkip")}
+              <ArrowRight aria-hidden />
+            </Button>
           </div>
         ) : (
         <div className="flex items-center justify-between gap-2">

@@ -1,4 +1,4 @@
-import { ArrowDown, ListChecks } from "lucide-react";
+import { ArrowDown, ListChecks, PlayCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
@@ -8,7 +8,7 @@ import { describeAnswer, emptyAnswer, fillTemplate, isAnswered } from "./logic";
 import { QuestionEditor, VerdictIcon } from "./QuestionEditors";
 import { courseText } from "./texts";
 import { CourseError, type QuestionAnswer, type TestQuestion } from "./types";
-import { ACCENT_BORDER, ACCENT_BUTTON, ACCENT_LINE_TEXT, MUTED, errorMessage } from "./ui";
+import { ACCENT_BORDER, ACCENT_BUTTON, ACCENT_LINE_TEXT, HAIRLINE, MUTED, errorMessage } from "./ui";
 import type { AttemptRunner } from "./useTestAttempt";
 
 /**
@@ -39,6 +39,7 @@ export function InlineQuestion({
   onAnswered,
   onReadOn,
   attempt,
+  afterVideo = false,
 }: {
   testId: string;
   question: TestQuestion;
@@ -57,6 +58,8 @@ export function InlineQuestion({
    * gate (`run`), which decides whether a token is needed.
    */
   attempt: AttemptRunner;
+  /** Placed under the video: "Pytanie do filmu", and reading on leads to the text. */
+  afterVideo?: boolean;
 }) {
   const { dataSource, texts } = useCourseView();
   const [draft, setDraft] = useState<QuestionAnswer>(() => emptyAnswer(question.config));
@@ -84,8 +87,8 @@ export function InlineQuestion({
   const answer = answered?.answer ?? draft;
   const canGrade =
     question.config.type === "sort_order" || isAnswered(question, draft);
-  const label = courseText(texts, "inlineLabel");
-  const progress = fillTemplate(courseText(texts, "checkProgress"), {
+  const label = courseText(texts, afterVideo ? "inlineVideoLabel" : "inlineLabel");
+  const progress = fillTemplate(courseText(texts, "inlinePosition"), {
     current: position,
     total,
   });
@@ -125,18 +128,15 @@ export function InlineQuestion({
       aria-labelledby={promptId}
       // Focusing the card starts the security check, so it is done by "Sprawdź".
       onFocusCapture={() => attempt.prepare()}
+      // The card stays a lesson surface; only the verdict carries the colour.
       className={cn(
-        "my-8 flex max-w-[68ch] flex-col gap-3 rounded-2xl border-[1.5px] p-4 sm:p-5",
+        "my-8 flex max-w-[68ch] flex-col gap-3 rounded-2xl border-[1.5px] bg-white p-4 sm:p-5 dark:bg-neutral-900",
         "transition-colors duration-200 motion-reduce:transition-none",
         ABOVE_LESSON_BAR,
-        tone == null && cn("bg-white dark:bg-neutral-900", ACCENT_BORDER),
-        tone === "correct" &&
-          "border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/60",
-        tone === "wrong" &&
-          "border-red-300 bg-red-50 dark:border-red-800 dark:bg-red-950/60",
+        tone == null ? ACCENT_BORDER : HAIRLINE,
       )}
     >
-      <p className="flex items-center justify-between gap-3 text-xs font-semibold">
+      <p className="flex items-center justify-between gap-3 text-[13px] leading-snug font-semibold">
         <span className="sr-only">
           {fillTemplate(courseText(texts, "inlineAria"), { current: position, total })}
         </span>
@@ -144,15 +144,17 @@ export function InlineQuestion({
           aria-hidden
           className={cn(
             "inline-flex items-center gap-1.5",
-            tone == null && ACCENT_LINE_TEXT,
-            tone === "correct" && "text-emerald-800 dark:text-emerald-300",
-            tone === "wrong" && "text-red-800 dark:text-red-300",
+            tone == null ? ACCENT_LINE_TEXT : "text-neutral-700 dark:text-neutral-300",
           )}
         >
-          <ListChecks className="size-4" aria-hidden />
+          {afterVideo ? (
+            <PlayCircle className="size-4" aria-hidden />
+          ) : (
+            <ListChecks className="size-4" aria-hidden />
+          )}
           {label}
         </span>
-        <span className={cn("tabular-nums", MUTED)} aria-hidden>
+        <span className={cn("font-medium tabular-nums", MUTED)} aria-hidden>
           {progress}
         </span>
       </p>
@@ -168,6 +170,7 @@ export function InlineQuestion({
         labelledBy={promptId}
         disabled={grading || answered != null || locked}
         correctAnswer={feedback?.correctAnswer}
+        graded={feedback?.correct}
         onChange={(value) => {
           // Fallback for a touch that did not focus (Safari does not focus radios on click).
           attempt.prepare();
@@ -181,7 +184,12 @@ export function InlineQuestion({
           tabIndex={-1}
           role="status"
           data-inline-verdict={tone}
-          className="flex items-start gap-2.5 rounded-lg text-sm leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className={cn(
+            "flex items-start gap-2.5 rounded-xl p-3 text-sm leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            feedback.correct
+              ? "bg-emerald-50 dark:bg-emerald-950/60"
+              : "bg-red-50 dark:bg-red-950/60",
+          )}
         >
           <VerdictIcon correct={feedback.correct} className="mt-0.5 size-6" />
           <div className="flex min-w-0 flex-col gap-1">
@@ -196,7 +204,13 @@ export function InlineQuestion({
               {courseText(texts, feedback.correct ? "checkCorrect" : "checkWrong")}
             </p>
             {correctText !== "" && (
-              <p className="break-words text-neutral-900 dark:text-neutral-100">
+              // A choice row already says which one is right: here only for screen readers.
+              <p
+                className={cn(
+                  "break-words text-neutral-900 dark:text-neutral-100",
+                  question.config.type === "mcq" && "sr-only",
+                )}
+              >
                 <span className="font-semibold">{texts.testCorrectAnswer}:</span>{" "}
                 {correctText}
               </p>
@@ -252,14 +266,11 @@ export function InlineQuestion({
         <button
           type="button"
           data-inline-read-on
-          className={cn(
-            "-mx-1 inline-flex min-h-11 items-center gap-1.5 self-start rounded-md px-1 text-sm font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
-            ACCENT_LINE_TEXT,
-          )}
+          className="-mx-1 -mt-1 inline-flex min-h-11 items-center gap-1.5 self-start rounded-md px-1 text-sm font-semibold text-neutral-900 underline underline-offset-4 outline-none hover:decoration-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:text-neutral-50"
           onClick={onReadOn}
         >
-          {courseText(texts, "inlineReadOn")}
-          <ArrowDown className="size-4" aria-hidden />
+          {courseText(texts, afterVideo ? "inlineReadOnVideo" : "inlineReadOn")}
+          <ArrowDown className={cn("size-4", ACCENT_LINE_TEXT)} aria-hidden />
         </button>
       )}
     </section>

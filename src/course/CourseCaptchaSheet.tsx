@@ -144,7 +144,7 @@ export default function ChallengeSheet({
         className={
           interactive
             ? cn(
-                "absolute inset-x-0 bottom-0 flex flex-col gap-4 rounded-t-2xl border-t bg-white px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-neutral-900 outline-none dark:bg-neutral-900 dark:text-neutral-50",
+                "absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-16px)] flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-2xl border-t bg-white px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-neutral-900 outline-none dark:bg-neutral-900 dark:text-neutral-50",
                 "sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:w-[26rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:p-6",
                 "animate-in slide-in-from-bottom-6 duration-300 ease-out motion-reduce:animate-none sm:slide-in-from-bottom-0 sm:fade-in-0",
                 HAIRLINE,

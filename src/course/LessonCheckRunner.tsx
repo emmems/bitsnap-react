@@ -1,4 +1,4 @@
-import { ArrowRight, Plus, RotateCcw, X } from "lucide-react";
+import { ArrowRight, ChevronDown, RotateCcw, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { scoreBucket } from "@/src/analytics/instrument";
 import { cn } from "../lib/utils";
@@ -22,7 +22,7 @@ import {
   openStatusOfAttempt,
 } from "./open-answer";
 import { OpenEditor } from "./OpenEditor";
-import { OpenTaskResult } from "./OpenTask";
+import { OpenComment, OpenTaskResult } from "./OpenTask";
 import { useOpenTaskTexts } from "./useOpenTaskTexts";
 import { useOpenTask } from "./useOpenTask";
 import { QuestionEditor, VerdictIcon } from "./QuestionEditors";
@@ -217,10 +217,10 @@ function ClosedAnswers({
     <details data-open-closed-answers className={cn("group rounded-xl border", HAIRLINE)}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
         {fillTemplate(t.openClosedAnswers, { count: questions.length })}
-        <Plus
+        <ChevronDown
           aria-hidden
           className={cn(
-            "size-4 shrink-0 transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none",
+            "size-4 shrink-0 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none",
             MUTED,
           )}
         />
@@ -245,6 +245,20 @@ function ClosedAnswers({
         })}
       </ul>
     </details>
+  );
+}
+
+/** A summary row's question; a gap question also shows its sentence, gaps blanked. */
+function SummaryPrompt({ question }: { question: TestQuestion }) {
+  const sentence =
+    question.config.type === "fill_gap"
+      ? question.config.template.replace(/\{\{[^}]*\}\}/g, "____")
+      : "";
+  return (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm break-words">
+      {question.prompt}
+      {sentence !== "" && <span className={MUTED}>{sentence}</span>}
+    </span>
   );
 }
 
@@ -310,10 +324,12 @@ function CheckAttempt({
   // The last item of the check, when it is an open task (the server puts it last).
   const openQuestion = questions.find(isOpenQuestion);
   const openIndex = openQuestion ? questions.indexOf(openQuestion) : -1;
+  // The stored attempt is the record: its marks win over the immediate
+  // feedback, so the rows, the count and the server's percent agree.
   const isRight = (q: TestQuestion) =>
+    (stored?.results ?? openState.results)?.find((r) => r.questionId === q.id)?.correct ??
     verdicts[q.id]?.correct ??
     inline?.answers[q.id]?.feedback.correct ??
-    (stored?.results ?? openState.results)?.find((r) => r.questionId === q.id)?.correct ??
     false;
   const startedAt = useRef(Date.now());
   // A stored attempt opened from the card starts on its result.
@@ -375,10 +391,16 @@ function CheckAttempt({
     },
     onStatus: (status) => onOpenStatus?.(status),
   });
+  // The text the revise started from: sending it unchanged would only repeat the attempt.
+  const [reviseBase, setReviseBase] = useState<string>();
   /** "Popraw odpowiedź": the field again, as a new attempt with its own token. */
   const revise = () => {
     openTask.revise();
-    if (openTask.getState().revising) setRound((value) => value + 1);
+    const state = openTask.getState();
+    if (state.revising) {
+      setReviseBase(state.text.trim());
+      setRound((value) => value + 1);
+    }
   };
   // Both effects follow the session: a remount (StrictMode) gets a new one.
   // A draft typed before a reload comes back (not over a stored attempt).
@@ -529,7 +551,7 @@ function CheckAttempt({
               id={`${test.id}-closed`}
               className="text-sm font-semibold tabular-nums text-neutral-700 dark:text-neutral-300"
             >
-              {fillTemplate(courseText(texts, "checkScore"), {
+              {fillTemplate(t.checkClosedScore, {
                 correct,
                 total: summaryQuestions.length,
               })}
@@ -542,7 +564,7 @@ function CheckAttempt({
                   className={cn("flex items-start gap-3 border-t py-3 first:border-t-0", HAIRLINE)}
                 >
                   <VerdictIcon correct={isRight(q)} className="mt-0.5 size-5" />
-                  <span className="min-w-0 flex-1 text-sm break-words">{q.prompt}</span>
+                  <SummaryPrompt question={q} />
                 </li>
               ))}
             </ul>
@@ -594,36 +616,52 @@ function CheckAttempt({
     return (
       <div data-lesson-check-summary className="flex flex-col gap-6">
         <CloseRow onClose={onClose} />
-        <div className="-mt-2 flex flex-col gap-1">
+        <div className="-mt-2 flex flex-col gap-4">
           <h2
             ref={headingRef}
             tabIndex={-1}
-            className="text-2xl font-semibold tracking-tight tabular-nums outline-none sm:text-3xl"
+            className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl"
           >
-            {fillTemplate(courseText(texts, "checkScore"), {
-              correct,
-              total: summaryTotal,
-            })}
+            {t.checkResultTitle}
           </h2>
           {/*
-            The stored percent is the server's: it counts every question of
-            the check, so a kind this player skips counts as 0. It is the same
-            number the card shows as the latest attempt.
+            Two numbers, each named: the count of right answers, and the
+            stored percent, which is the server's (weighted by points; a kind
+            this player skips counts as 0). The card shows that percent as the
+            latest attempt.
           */}
-          <p
-            role="status"
-            className={cn("text-sm tabular-nums", MUTED)}
-            data-lesson-check-saving={saving || undefined}
-            data-lesson-check-percent={stored?.submission.scorePercent}
-          >
-            {saving
-              ? courseText(texts, "checkSaving")
-              : stored
-                ? fillTemplate(texts.testScore, {
-                    percent: stored.submission.scorePercent,
-                  })
-                : ""}
-          </p>
+          <dl className="flex flex-wrap gap-x-10 gap-y-3">
+            <div className="flex flex-col gap-0.5">
+              <dt className={cn("text-sm", MUTED)}>{t.checkResultCorrect}</dt>
+              <dd
+                data-lesson-check-correct
+                className="text-2xl font-semibold tracking-tight tabular-nums"
+              >
+                {fillTemplate(courseText(texts, "checkProgress"), {
+                  current: correct,
+                  total: summaryTotal,
+                })}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <dt className={cn("text-sm", MUTED)}>{t.checkResultPoints}</dt>
+              <dd
+                role="status"
+                className={cn(
+                  "tabular-nums",
+                  stored ? "text-2xl font-semibold tracking-tight" : cn("pt-2 text-sm", MUTED),
+                )}
+                data-lesson-check-saving={saving || undefined}
+                data-lesson-check-percent={stored?.submission.scorePercent}
+              >
+                {saving
+                  ? courseText(texts, "checkSaving")
+                  : stored
+                    ? `${stored.submission.scorePercent}%`
+                    : "–"}
+              </dd>
+            </div>
+          </dl>
         </div>
         <ul className={cn("flex flex-col border-y", HAIRLINE)}>
           {summaryQuestions.map((q) => {
@@ -635,7 +673,7 @@ function CheckAttempt({
                 className={cn("flex items-start gap-3 border-t py-3 first:border-t-0", HAIRLINE)}
               >
                 <VerdictIcon correct={right} className="mt-0.5 size-5" />
-                <span className="min-w-0 flex-1 text-sm break-words">{q.prompt}</span>
+                <SummaryPrompt question={q} />
               </li>
             );
           })}
@@ -699,7 +737,9 @@ function CheckAttempt({
 
   if (openEditing && openQuestion != null) {
     const text = openState.text;
-    const sendable = text.trim() !== "";
+    // A revise sends only a changed answer: the same text would get the same mark.
+    const unchanged = openState.revising && reviseBase != null && text.trim() === reviseBase;
+    const sendable = text.trim() !== "" && !unchanged;
     const progressText = fillTemplate(courseText(texts, "checkProgress"), {
       current: openIndex + 1,
       total,
@@ -731,25 +771,13 @@ function CheckAttempt({
             {openQuestion.prompt}
           </h2>
           {openState.revising && (
-            <p
-              data-open-revising
-              className="rounded-xl bg-neutral-100 px-4 py-3 text-sm leading-relaxed text-neutral-800 dark:bg-neutral-800/70 dark:text-neutral-200"
-            >
-              {t.openReviseNote}
-              {openState.result?.sellerComment.trim() ? (
-                <span className="mt-2 block">
-                  <span className="font-semibold">{t.openRevisionComment}:</span>{" "}
-                  {openState.result.sellerComment}
-                </span>
-              ) : null}
-            </p>
-          )}
-          {openState.revising && (
-            <ClosedAnswers
-              questions={test.questions.filter((q) => !isOpenQuestion(q) && isKnownQuestion(q))}
-              answers={openState.answers ?? {}}
-              results={openState.results}
-            />
+            // The author's words first, then the field, then what stays as it was.
+            <div data-open-revising className="contents">
+              <OpenComment text={openState.result?.sellerComment ?? ""} />
+              {openState.result?.status === "rejected" && (
+                <p className="text-sm text-neutral-700 dark:text-neutral-300">{t.openRejectedNote}</p>
+              )}
+            </div>
           )}
           <OpenEditor
             question={openQuestion}
@@ -761,6 +789,16 @@ function CheckAttempt({
               if (value.type === "open") openTask.setText(value.text);
             }}
           />
+          {openState.revising && (
+            <div className="flex flex-col gap-2">
+              <p className={cn("text-sm", MUTED)}>{t.openReviseNote}</p>
+              <ClosedAnswers
+                questions={test.questions.filter((q) => !isOpenQuestion(q) && isKnownQuestion(q))}
+                answers={openState.answers ?? {}}
+                results={openState.results}
+              />
+            </div>
+          )}
         </div>
         <div
           ref={footerRef}
@@ -778,23 +816,34 @@ function CheckAttempt({
                 {errorMessage(openState.error, texts)}
               </p>
             )}
+            {unchanged && (
+              <p data-open-unchanged className={cn("text-[13px] leading-snug lg:order-last", MUTED)}>
+                {t.openChangeFirst}
+              </p>
+            )}
             <Button
               data-open-send
               className={cn(ACCENT_BUTTON, "min-h-12 w-full text-base lg:w-auto lg:px-6")}
               disabled={!sendable}
               onClick={() => void openTask.send(closedSet())}
             >
-              {t.openSend}
+              {openState.revising ? t.openSendRevised : t.openSend}
             </Button>
             {!openState.revising && (
-              <Button
-                data-open-skip
-                variant="ghost"
-                className="min-h-11 w-full text-neutral-700 lg:w-auto dark:text-neutral-300"
-                onClick={() => void openTask.skip(closedSet())}
-              >
-                {t.openSkip}
-              </Button>
+              // Skipping never locks the course; the note says what it costs.
+              <div className="flex items-center justify-between gap-3 lg:contents">
+                <p className={cn("text-[13px] leading-snug lg:order-last", MUTED)}>
+                  {t.openSkipNote}
+                </p>
+                <Button
+                  data-open-skip
+                  variant="ghost"
+                  className="min-h-11 shrink-0 text-neutral-700 underline underline-offset-4 dark:text-neutral-300"
+                  onClick={() => void openTask.skip(closedSet())}
+                >
+                  {t.openSkip}
+                </Button>
+              </div>
             )}
           </div>
         </div>
@@ -817,7 +866,22 @@ function CheckAttempt({
     verdict && !verdict.correct && verdict.correctAnswer
       ? describeAnswer(q, verdict.correctAnswer)
       : "";
+  // Choice rows carry their own marks and a sort shows its key in the
+  // content: the sheet shows the answer only for a gap (for screen readers
+  // always, with the plural name when more than one choice is right).
+  const answerShown = q.config.type === "fill_gap";
+  const answerLabel =
+    verdict?.correctAnswer?.type === "mcq" && verdict.correctAnswer.selectedIds.length > 1
+      ? t.checkCorrectAnswers
+      : texts.testCorrectAnswer;
+  const rightOrder =
+    verdict && !verdict.correct && verdict.correctAnswer?.type === "sort_order" && q.config.type === "sort_order"
+      ? verdict.correctAnswer.orderedIds.map(
+          (id) => (q.config.type === "sort_order" && q.config.items.find((i) => i.id === id)?.label) || id,
+        )
+      : [];
   const explanation = verdict?.explanation.trim() ?? "";
+  const lastStep = index === total - 1 && openQuestion == null;
 
   return (
     <div
@@ -875,17 +939,36 @@ function CheckAttempt({
           large
           disabled={grading || verdict != null}
           correctAnswer={verdict?.correctAnswer}
+          graded={verdict?.correct}
+          hint={verdict && q.config.type === "sort_order" ? t.checkYourOrder : undefined}
           onChange={(value) =>
             setAnswers((current) => ({ ...current, [q.id]: value }))
           }
         />
+        {rightOrder.length > 0 && (
+          <section data-lesson-check-right-order className="flex flex-col gap-2">
+            <h3 className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+              {t.checkRightOrder}
+            </h3>
+            <ol className="flex flex-col gap-1 rounded-xl bg-emerald-50 p-4 text-sm leading-relaxed dark:bg-emerald-950/60">
+              {rightOrder.map((label, i) => (
+                <li key={i} className="flex gap-2">
+                  <span className="w-5 shrink-0 tabular-nums text-neutral-600 dark:text-neutral-300">
+                    {i + 1}.
+                  </span>
+                  <span className="min-w-0 break-words text-neutral-900 dark:text-neutral-100">{label}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
       </div>
 
       <p role="status" className="sr-only">
         {verdict
           ? [
               courseText(texts, verdict.correct ? "checkCorrect" : "checkWrong"),
-              correctText && `${texts.testCorrectAnswer}: ${correctText}`,
+              correctText && `${answerLabel}: ${correctText}`,
               explanation && `${courseText(texts, "checkWhy")} ${explanation}`,
             ]
               .filter(Boolean)
@@ -921,9 +1004,13 @@ function CheckAttempt({
               {courseText(texts, verdict.correct ? "checkCorrect" : "checkWrong")}
             </p>
             {correctText !== "" && (
-              <p className="text-sm leading-relaxed text-neutral-900 dark:text-neutral-100">
-                <span className="font-semibold">{texts.testCorrectAnswer}:</span>{" "}
-                {correctText}
+              <p
+                className={cn(
+                  "text-sm leading-relaxed text-neutral-900 dark:text-neutral-100",
+                  !answerShown && "sr-only",
+                )}
+              >
+                <span className="font-semibold">{answerLabel}:</span> {correctText}
               </p>
             )}
             {explanation !== "" && (
@@ -935,18 +1022,15 @@ function CheckAttempt({
                 {explanation}
               </p>
             )}
+            {/* The way on looks the same after either verdict: the course's own button. */}
             <Button
               ref={nextRef}
               data-lesson-check-continue
-              className={cn(
-                "mt-1 min-h-12 w-full text-base text-white",
-                verdict.correct
-                  ? "bg-emerald-700 hover:bg-emerald-800"
-                  : "bg-red-700 hover:bg-red-800",
-              )}
+              className={cn(ACCENT_BUTTON, "mt-1 min-h-12 w-full text-base")}
               onClick={advance}
             >
-              {courseText(texts, "checkNext")}
+              {lastStep ? t.checkSeeResult : courseText(texts, "checkNext")}
+              {!lastStep && <ArrowRight aria-hidden />}
             </Button>
           </div>
         </div>

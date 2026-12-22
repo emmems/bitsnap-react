@@ -72,6 +72,10 @@ export function OpenEditor({
             {fillTemplate(t.openCounter, { count, max })}
           </span>
         </div>
+        {/* Who grades, before the field: it stays in view while typing. */}
+        <p id={noteId} className="mb-1 text-sm text-neutral-600 dark:text-neutral-300">
+          {t.openAiNote}
+        </p>
         <textarea
           id={`open-${question.id}`}
           data-open-text
@@ -90,7 +94,9 @@ export function OpenEditor({
             "dark:bg-neutral-950 dark:text-neutral-50",
             "border-neutral-300 dark:border-neutral-700",
             "placeholder:text-neutral-500 dark:placeholder:text-neutral-400",
-            "outline-none focus-visible:border-[var(--course-accent,var(--primary))] focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            // The focus edge takes the brand-safe line colour (3:1 on the surface).
+            "outline-none focus-visible:border-[var(--course-accent-line,var(--course-accent,var(--primary)))] focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            "dark:focus-visible:border-[var(--course-accent-dark-line,var(--course-accent-dark,var(--course-accent,#fafafa)))]",
             "disabled:cursor-default disabled:opacity-70",
             large ? "min-h-40 text-base" : "min-h-32 text-sm",
           )}
@@ -101,9 +107,6 @@ export function OpenEditor({
         <span className="sr-only" aria-live="polite" data-open-counter-live>
           {counterAnnouncement(count, max, t)}
         </span>
-        <p id={noteId} className="text-xs text-neutral-500 dark:text-neutral-400">
-          {t.openAiNote}
-        </p>
       </div>
     </div>
   );

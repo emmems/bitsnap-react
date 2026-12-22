@@ -4,7 +4,7 @@
  * file only draws it. Loaded with the lesson check runner, or lazily by a
  * course test, so the course entry does not grow.
  */
-import { Check, Clock, LoaderCircle, MessageSquareText, PenLine, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Clock, LoaderCircle, MessageSquareText, PenLine, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
@@ -105,9 +105,9 @@ function Reference({ text }: { text: string }) {
     <details data-open-reference className={cn("group rounded-xl border", HAIRLINE)}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
         {t.openReference}
-        <Plus
+        <ChevronDown
           aria-hidden
-          className={cn("size-4 shrink-0 transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none", MUTED)}
+          className={cn("size-4 shrink-0 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none", MUTED)}
         />
       </summary>
       <p className="px-4 pb-4 text-sm leading-relaxed break-words whitespace-pre-wrap text-neutral-700 dark:text-neutral-300">
@@ -117,7 +117,8 @@ function Reference({ text }: { text: string }) {
   );
 }
 
-function Comment({ text }: { text: string }) {
+/** The course author's comment: its own heading, the amber of the author. */
+export function OpenComment({ text }: { text: string }) {
   const t = useOpenTaskTexts();
   if (text.trim() === "") return null;
   return (
@@ -125,7 +126,7 @@ function Comment({ text }: { text: string }) {
       data-open-comment
       className="flex flex-col gap-1.5 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/70 dark:bg-amber-950/40"
     >
-      <p className="flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
+      <p className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
         <MessageSquareText className="size-4" aria-hidden />
         {t.openRevisionComment}
       </p>
@@ -148,7 +149,7 @@ function PlainCriteria({ question }: { question: TestQuestion }) {
           <li key={index} className="flex gap-2.5">
             <span
               aria-hidden
-              className="mt-[0.3em] size-3.5 shrink-0 rounded-full border-2 border-neutral-300 dark:border-neutral-600"
+              className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-neutral-400 dark:bg-neutral-500"
             />
             <span className="min-w-0 break-words">{criterion.text}</span>
           </li>
@@ -262,6 +263,7 @@ export function OpenTaskResult({
             title={t.openChecking}
           >
             <p className={cn("text-sm", MUTED)}>{t.openCheckingNote}</p>
+            {goOn}
           </StateHead>
           <PlainCriteria question={question} />
           {sent}
@@ -297,19 +299,25 @@ export function OpenTaskResult({
       const by = markedBy(result?.status ?? "graded");
       body = (
         <>
-          <h3
-            ref={headingRef}
-            tabIndex={-1}
-            data-open-graded={by}
-            className="flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tracking-tight outline-none"
-          >
-            {t[by === "author" ? "openMarkedAuthor" : "openMarkedAi"]}
+          {/* Who marked it, then what was met: one grade, never a second number. */}
+          <div className="flex flex-col gap-1">
+            <h3
+              ref={headingRef}
+              tabIndex={-1}
+              data-open-graded={by}
+              className="text-lg font-semibold tracking-tight outline-none"
+            >
+              {t[by === "author" ? "openMarkedAuthor" : "openMarkedAi"]}
+            </h3>
             {total > 0 && (
-              <span className={cn("text-base font-medium tabular-nums", MUTED)}>
-                · {fillTemplate(t.openMet, { met, total })}
-              </span>
+              <p
+                data-open-met
+                className="text-base leading-snug font-medium tabular-nums text-neutral-800 dark:text-neutral-200"
+              >
+                {fillTemplate(t.openMet, { met, total })}
+              </p>
             )}
-          </h3>
+          </div>
           {total > 0 && (
             <ul className={cn("flex flex-col border-y", HAIRLINE)} data-open-marks>
               {result!.criteria.map((criterion, index) => (
@@ -354,7 +362,7 @@ export function OpenTaskResult({
               data-open-feedback={feedback.source}
               className="flex flex-col gap-1.5 rounded-xl bg-neutral-100 p-4 dark:bg-neutral-800/70"
             >
-              <h4 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+              <h4 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                 {t[feedback.source === "author" ? "openFeedbackAuthor" : "openFeedbackAi"]}
               </h4>
               <p className="max-w-[60ch] text-sm leading-relaxed break-words whitespace-pre-wrap text-neutral-800 dark:text-neutral-200">
@@ -362,9 +370,9 @@ export function OpenTaskResult({
               </p>
             </section>
           )}
-          <Comment text={result?.sellerComment ?? ""} />
-          <Reference text={result?.referenceAnswer ?? ""} />
+          <OpenComment text={result?.sellerComment ?? ""} />
           {sent}
+          <Reference text={result?.referenceAnswer ?? ""} />
         </>
       );
       break;
@@ -408,7 +416,7 @@ export function OpenTaskResult({
               {t.openReviseNote}
             </p>
           </StateHead>
-          <Comment text={result?.sellerComment ?? ""} />
+          <OpenComment text={result?.sellerComment ?? ""} />
           <PlainCriteria question={question} />
           {sent}
         </>

@@ -1,5 +1,13 @@
-import { ArrowRight, ListChecks, PenLine, RotateCcw } from "lucide-react";
-import { lazy, Suspense, type Ref } from "react";
+import {
+  ArrowRight,
+  Clock,
+  ListChecks,
+  LoaderCircle,
+  MessageSquareText,
+  PenLine,
+  RotateCcw,
+} from "lucide-react";
+import { lazy, Suspense, type ReactNode, type Ref } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { useCourseView } from "./context";
@@ -29,24 +37,30 @@ export function checkSummaryText(
   )}`;
 }
 
-/** The card's line about the open task of the latest attempt. */
-function openCardText(texts: CourseTexts, status: OpenAnswerStatus | undefined): string {
+/** The card's line about the open task of the latest attempt, with its icon. */
+function openCardLine(
+  texts: CourseTexts,
+  status: OpenAnswerStatus | undefined,
+): { text: string; icon?: ReactNode } {
   switch (status) {
     case undefined:
     case "none":
-      return "";
+      return { text: "" };
     case "needs_review":
-      return courseText(texts, "openCardWaiting");
+      return { text: courseText(texts, "openCardWaiting"), icon: <Clock /> };
     case "graded":
     case "reviewed":
-      return courseText(texts, "openCardGraded");
+      return { text: courseText(texts, "openCardGraded") };
     case "revision":
-      return courseText(texts, "openRevision");
+      return { text: courseText(texts, "openRevision"), icon: <MessageSquareText /> };
     case "rejected":
-      return courseText(texts, "openCardRejected");
+      return { text: courseText(texts, "openCardRejected"), icon: <PenLine /> };
     case "pending":
     default:
-      return courseText(texts, "openCardPending");
+      return {
+        text: courseText(texts, "openCardPending"),
+        icon: <LoaderCircle className="animate-spin motion-reduce:animate-none" />,
+      };
   }
 }
 
@@ -76,21 +90,51 @@ export function LessonCheckCard({
   const { texts } = useCourseView();
   const attempted = retake ?? check.attemptCount > 0;
   const headingId = `lesson-check-${check.testId}`;
-  const openLine = openCardText(texts, check.openStatus);
+  const openLine = openCardLine(texts, check.openStatus);
   const openAction =
     onOpenTask != null && check.latestSubmissionId != null
       ? openCardAction(check.openStatus)
       : undefined;
+  const marked = latestPercentFinal(check.openStatus);
+  const latest = attempted && check.latestScorePercent != null && marked;
+  // Checks never gate the lesson: before the first attempt the card says so.
+  const meta = attempted
+    ? questionCountText(texts, check.questionCount)
+    : `${courseText(texts, "checkOptional")} · ${checkSummaryText(texts, check)}`;
+  const start = (
+    <Button
+      ref={startRef}
+      data-lesson-check-start
+      variant={attempted ? (openAction != null ? "ghost" : "outline") : "default"}
+      className={cn("min-h-11 w-full sm:w-auto", !attempted && ACCENT_BUTTON)}
+      onClick={onStart}
+    >
+      {attempted ? (
+        <>
+          <RotateCcw aria-hidden />
+          {courseText(texts, "checkRetake")}
+        </>
+      ) : (
+        <>
+          {courseText(texts, "checkStart")}
+          <ArrowRight aria-hidden />
+        </>
+      )}
+    </Button>
+  );
   return (
     <section
       data-lesson-check-card
       aria-labelledby={headingId}
-      className={cn(SURFACE, "flex max-w-[68ch] flex-wrap items-center gap-x-4 gap-y-3 p-4")}
+      className={cn(
+        SURFACE,
+        "flex max-w-[68ch] flex-wrap items-center gap-x-4 gap-y-3 p-4",
+      )}
     >
       <span
         aria-hidden
         className={cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-lg",
+          "flex size-10 shrink-0 items-center justify-center self-start rounded-lg",
           ACCENT_WASH,
           ACCENT_LINE_TEXT,
         )}
@@ -100,81 +144,66 @@ export function LessonCheckCard({
       <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
         <h3 id={headingId} className="font-semibold break-words">
           {check.title.trim() || courseText(texts, "checkTitle")}
-        </h3>
-        <p className={cn("text-sm tabular-nums", MUTED)}>
-          {score != null && (
-            <span
-              data-lesson-check-score
-              className="block text-base font-semibold text-neutral-900 dark:text-neutral-50"
-            >
-              {fillTemplate(courseText(texts, "checkScore"), score)}
+          {attempted && (
+            <span className={cn("ml-2 text-sm font-normal tabular-nums whitespace-nowrap", MUTED)}>
+              {meta}
             </span>
           )}
-          {attempted && check.latestScorePercent != null && latestPercentFinal(check.openStatus) ? (
-            <>
-              <span data-lesson-check-latest className="font-medium text-neutral-800 dark:text-neutral-200">
-                {fillTemplate(courseText(texts, "checkLatest"), {
-                  percent: check.latestScorePercent,
-                })}
-              </span>
-              {" · "}
-              {questionCountText(texts, check.questionCount)}
-            </>
-          ) : attempted && check.openStatus != null ? (
-            // An open task still being marked: the line below says its state.
-            questionCountText(texts, check.questionCount)
-          ) : (
-            checkSummaryText(texts, check)
-          )}
-        </p>
-        {openLine !== "" && (
+        </h3>
+        {score != null && (
+          <p
+            data-lesson-check-score
+            className="text-base font-semibold tabular-nums text-neutral-900 dark:text-neutral-50"
+          >
+            {fillTemplate(courseText(texts, "checkScore"), score)}
+          </p>
+        )}
+        {latest ? (
+          <p
+            data-lesson-check-latest
+            className="text-sm font-medium tabular-nums text-neutral-800 dark:text-neutral-200"
+          >
+            {fillTemplate(courseText(texts, "checkLatest"), {
+              percent: check.latestScorePercent!,
+            })}
+          </p>
+        ) : (
+          !attempted && <p className={cn("text-sm tabular-nums", MUTED)}>{meta}</p>
+        )}
+        {openLine.text !== "" && (
           <p
             data-lesson-check-open={check.openStatus}
-            className="text-sm font-medium text-neutral-800 dark:text-neutral-200"
+            className="flex items-start gap-1.5 text-sm font-medium text-neutral-800 dark:text-neutral-200 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0"
           >
-            {openLine}
+            {openLine.icon != null && <span aria-hidden className="contents">{openLine.icon}</span>}
+            {openLine.text}
           </p>
         )}
       </div>
-      {openAction != null && (
-        <Button
-          data-lesson-check-open-action={openAction}
-          variant={openAction === "revise" ? "default" : "outline"}
-          className={cn("min-h-11 w-full sm:w-auto", openAction === "revise" && ACCENT_BUTTON)}
-          onClick={() => onOpenTask!(openAction === "revise")}
-        >
-          {openAction === "revise" ? (
-            <>
-              <PenLine aria-hidden />
-              {courseText(texts, "openRevise")}
-            </>
-          ) : (
-            courseText(texts, "openCardView")
-          )}
-        </Button>
+      {openAction != null ? (
+        // An open task: its action first, the retake quiet beside it, both
+        // under the text (stacked on phones).
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:pl-14">
+          <Button
+            data-lesson-check-open-action={openAction}
+            variant={openAction === "revise" ? "default" : "outline"}
+            className={cn("min-h-11 w-full sm:w-auto", openAction === "revise" && ACCENT_BUTTON)}
+            onClick={() => onOpenTask!(openAction === "revise")}
+          >
+            {openAction === "revise" ? (
+              <>
+                <PenLine aria-hidden />
+                {courseText(texts, "openRevise")}
+              </>
+            ) : (
+              courseText(texts, marked ? "openCardView" : "openCardViewAnswer")
+            )}
+          </Button>
+          {start}
+        </div>
+      ) : (
+        start
       )}
-      <Button
-        ref={startRef}
-        data-lesson-check-start
-        variant={attempted ? "outline" : "default"}
-        className={cn(
-          "min-h-11 w-full sm:w-auto",
-          !attempted && ACCENT_BUTTON,
-        )}
-        onClick={onStart}
-      >
-        {attempted ? (
-          <>
-            <RotateCcw aria-hidden />
-            {courseText(texts, "checkRetake")}
-          </>
-        ) : (
-          <>
-            {courseText(texts, "checkStart")}
-            <ArrowRight aria-hidden />
-          </>
-        )}
-      </Button>
     </section>
   );
 }

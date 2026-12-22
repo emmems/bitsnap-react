@@ -93,6 +93,8 @@ export type CourseTexts = {
   checkOffer?: string;
   checkSkip?: string;
   checkStart?: string;
+  /** Before the time estimate of a check that does not gate the lesson. */
+  checkOptional?: string;
   checkRetake?: string;
   /** Placeholder `{percent}`. */
   checkLatest?: string;
@@ -124,10 +126,18 @@ export type CourseTexts = {
   openCardGraded?: string;
   openCardRejected?: string;
   openCardView?: string;
+  /** The card's action while the open answer is not marked yet. */
+  openCardViewAnswer?: string;
   /** An inline card left unanswered after the attempt was stored. */
   inlineLocked?: string;
   // Questions inside the lesson (since 1.48.0)
   inlineLabel?: string;
+  /** The card's label when it follows the video. */
+  inlineVideoLabel?: string;
+  /** Placeholders `{current}` and `{total}`: the card's position. */
+  inlinePosition?: string;
+  /** "Czytaj dalej" of a card under the video: the lesson text follows. */
+  inlineReadOnVideo?: string;
   /** Placeholders `{current}` and `{total}`: the card's name for screen readers. */
   inlineAria?: string;
   /** Placeholder `{count}`: 1. */
@@ -140,6 +150,11 @@ export type CourseTexts = {
   inlineReadOn?: string;
   /** Placeholders `{answered}` and `{total}`. */
   inlineAnswered?: string;
+  /** Graded choice rows: the learner's pick, a missed right one (multi). */
+  checkYourChoice?: string;
+  checkMissed?: string;
+  /** Placeholders `{item}`, `{position}`, `{total}`: read out after a move. */
+  sortMoved?: string;
   /** A failure the learner fixes by waiting a moment (too many answers at once). */
   errorRateLimited?: string;
   // Security check of test answers (since 1.48.0)
@@ -188,7 +203,9 @@ export type CourseTexts = {
   todoRequired: string;
   gapPlaceholder: string;
   sortHint: string;
+  /** Placeholder `{item}`: the label of the moved item. */
   moveUp: string;
+  /** Placeholder `{item}`. */
   moveDown: string;
   // Questions and ratings
   questionsTitle: string;
@@ -281,7 +298,8 @@ export const COURSE_TEXT_TABLES: LocaleTables<CourseTableKey> = {
     checkDuration: "ok. {minutes} min",
     checkOffer: "Sprawdź się",
     checkSkip: "Pomiń",
-    checkStart: "Zacznij",
+    checkStart: "Zacznij sprawdzian",
+    checkOptional: "Dla chętnych",
     checkRetake: "Powtórz sprawdzian",
     checkLatest: "Ostatnia próba: {percent}%",
     checkClose: "Zamknij sprawdzian",
@@ -303,24 +321,31 @@ export const COURSE_TEXT_TABLES: LocaleTables<CourseTableKey> = {
     openRevision: "Autor kursu prosi o poprawkę",
     openRevise: "Popraw odpowiedź",
     openCardPending: "Sprawdzamy Twoją odpowiedź na zadanie",
-    openCardWaiting: "Odpowiedź na zadanie czeka na sprawdzenie",
+    openCardWaiting: "Odpowiedź czeka na ocenę autora kursu",
     openCardGraded: "Zadanie ocenione",
-    openCardRejected: "Odpowiedź na zadanie do poprawienia",
-    openCardView: "Zobacz wynik",
+    openCardRejected: "Nie udało się ocenić odpowiedzi.",
+    openCardView: "Zobacz ocenę",
+    openCardViewAnswer: "Zobacz odpowiedź",
     inlineLocked: "Wynik sprawdzianu jest już zapisany.",
     inlineLabel: "Sprawdź się",
+    inlineVideoLabel: "Pytanie do filmu",
+    inlinePosition: "Pytanie {current} z {total}",
+    inlineReadOnVideo: "Przejdź do treści lekcji",
     inlineAria: "Sprawdź się, pytanie {current} z {total} w tej lekcji",
     inlineAnswerOne: "Odpowiedz na {count} pytanie",
     inlineAnswerFew: "Odpowiedz na {count} pytania",
     inlineAnswerMany: "Odpowiedz na {count} pytań",
-    inlineSkip: "Pomiń pytania",
+    inlineSkip: "Pomiń pytania i przejdź dalej",
     inlineReadOn: "Czytaj dalej",
     inlineAnswered: "{answered} z {total} odpowiedzi",
+    checkYourChoice: "Twój wybór",
+    checkMissed: "Pominięta poprawna odpowiedź",
+    sortMoved: "„{item}”: miejsce {position} z {total}",
     errorRateLimited:
       "Za dużo odpowiedzi w krótkim czasie. Odczekaj chwilę i spróbuj ponownie.",
     captchaTitle: "Potwierdź, że to Ty",
     captchaBody:
-      "Zaznacz pole poniżej i wróć do pytań. Twoje odpowiedzi są zachowane.",
+      "Dokończ weryfikację, aby wrócić do pytań. Twoje odpowiedzi są zachowane.",
     errorCaptcha:
       "Nie udało się potwierdzić, że to Ty. Twoje odpowiedzi są zachowane, spróbuj ponownie.",
     markComplete: "Oznacz jako ukończoną",
@@ -358,8 +383,8 @@ export const COURSE_TEXT_TABLES: LocaleTables<CourseTableKey> = {
     todoRequired: "wymagany",
     gapPlaceholder: "uzupełnij",
     sortHint: "Ułóż elementy w poprawnej kolejności",
-    moveUp: "Przesuń w górę",
-    moveDown: "Przesuń w dół",
+    moveUp: "Przesuń „{item}” w górę",
+    moveDown: "Przesuń „{item}” w dół",
     questionsTitle: "Pytania do lekcji",
     questionsEmpty: "Nikt jeszcze nie zadał pytania.",
     questionPlaceholder: "Zadaj pytanie autorowi kursu",
@@ -442,7 +467,8 @@ export const COURSE_TEXT_TABLES: LocaleTables<CourseTableKey> = {
     checkDuration: "about {minutes} min",
     checkOffer: "Check yourself",
     checkSkip: "Skip",
-    checkStart: "Start",
+    checkStart: "Start the check",
+    checkOptional: "Optional",
     checkRetake: "Retake the check",
     checkLatest: "Latest attempt: {percent}%",
     checkClose: "Close the check",
@@ -464,24 +490,31 @@ export const COURSE_TEXT_TABLES: LocaleTables<CourseTableKey> = {
     openRevision: "The course author asks for a correction",
     openRevise: "Edit your answer",
     openCardPending: "Checking your answer to the task",
-    openCardWaiting: "Your answer to the task is waiting to be checked",
+    openCardWaiting: "Your answer is waiting for the course author",
     openCardGraded: "Task assessed",
-    openCardRejected: "Your answer to the task needs a new version",
-    openCardView: "See the result",
+    openCardRejected: "We could not assess your answer.",
+    openCardView: "See the assessment",
+    openCardViewAnswer: "See your answer",
     inlineLocked: "The result of the check is already saved.",
     inlineLabel: "Check yourself",
+    inlineVideoLabel: "About the video",
+    inlinePosition: "Question {current} of {total}",
+    inlineReadOnVideo: "Go to the lesson text",
     inlineAria: "Check yourself, question {current} of {total} in this lesson",
     inlineAnswerOne: "Answer {count} question",
     inlineAnswerFew: "Answer {count} questions",
     inlineAnswerMany: "Answer {count} questions",
-    inlineSkip: "Skip the questions",
+    inlineSkip: "Skip the questions and continue",
     inlineReadOn: "Keep reading",
     inlineAnswered: "{answered} of {total} answered",
+    checkYourChoice: "Your choice",
+    checkMissed: "Correct answer you missed",
+    sortMoved: "“{item}”: position {position} of {total}",
     errorRateLimited:
       "Too many answers in a short time. Wait a moment and try again.",
     captchaTitle: "Confirm it is you",
     captchaBody:
-      "Tick the box below to get back to the questions. Your answers are kept.",
+      "Finish the check to get back to the questions. Your answers are kept.",
     errorCaptcha:
       "We could not confirm it is you. Your answers are kept, try again.",
     markComplete: "Mark as completed",
@@ -519,8 +552,8 @@ export const COURSE_TEXT_TABLES: LocaleTables<CourseTableKey> = {
     todoRequired: "required",
     gapPlaceholder: "fill in",
     sortHint: "Put the items in the correct order",
-    moveUp: "Move up",
-    moveDown: "Move down",
+    moveUp: "Move “{item}” up",
+    moveDown: "Move “{item}” down",
     questionsTitle: "Questions about this lesson",
     questionsEmpty: "Nobody has asked a question yet.",
     questionPlaceholder: "Ask the course author a question",
