@@ -15,7 +15,7 @@ import {
 } from "./logic";
 import { answerSet, checkVersion } from "./inline";
 import { answerStoreKey, safeAnswerStore } from "./answer-store";
-import { readOpenDraft, saveOpenDraft } from "./open-drafts";
+import { readOpenDraft, revisionDraftId, saveOpenDraft } from "./open-drafts";
 import {
   isOpenQuestion,
   openAttemptCompletesLesson,
@@ -369,14 +369,32 @@ function CheckAttempt({
       ? (id) => dataSource.getTestSubmission!(id)
       : undefined,
     onDraft: (text) => {
-      if (openQuestion) void saveOpenDraft(store, draftKey, openQuestion.id, text, attemptCount.current);
+      if (openQuestion == null) return;
+      // A correction is kept apart, under the attempt it corrects: it comes
+      // back with that attempt's "Popraw odpowiedź", never on a new attempt.
+      const corrected = openTask.getState();
+      const id = corrected.revising && corrected.submission
+        ? revisionDraftId(openQuestion.id, corrected.submission.id)
+        : openQuestion.id;
+      void saveOpenDraft(store, draftKey, id, text, attemptCount.current);
     },
     onStored: (result, sentAnswers) => {
       setStored(result);
       // A sent answer spends the draft; a skip keeps what was typed for the
       // next attempt ("Powtórz sprawdzian" brings it back).
       if (openQuestion) {
-        const kept = sentAnswers[openQuestion.id] == null ? openTask.getState().text : "";
+        const before = openTask.getState();
+        // The correction is spent too: its attempt is no longer the latest.
+        if (before.revising && before.submission) {
+          void saveOpenDraft(
+            store,
+            draftKey,
+            revisionDraftId(openQuestion.id, before.submission.id),
+            "",
+            attemptCount.current,
+          );
+        }
+        const kept = sentAnswers[openQuestion.id] == null ? before.text : "";
         void saveOpenDraft(store, draftKey, openQuestion.id, kept, attemptCount.current + 1);
       }
       track("test_submitted", {
@@ -397,10 +415,31 @@ function CheckAttempt({
   const revise = () => {
     openTask.revise();
     const state = openTask.getState();
-    if (state.revising) {
-      setReviseBase(state.text.trim());
-      setRound((value) => value + 1);
-    }
+    if (!state.revising) return;
+    // The submitted text stays the baseline, even when a draft comes back.
+    setReviseBase(state.text.trim());
+    setRound((value) => value + 1);
+    // A correction typed before the view closed comes back (same attempt
+    // only), unless the learner has typed meanwhile.
+    const submissionId = state.submission?.id;
+    if (openQuestion == null || submissionId == null) return;
+    const submitted = state.text;
+    void readOpenDraft(
+      store,
+      draftKey,
+      revisionDraftId(openQuestion.id, submissionId),
+      attemptCount.current,
+    ).then((draft) => {
+      const now = openTask.getState();
+      if (
+        draft !== "" &&
+        now.revising &&
+        now.submission?.id === submissionId &&
+        now.text === submitted
+      ) {
+        openTask.setText(draft);
+      }
+    });
   };
   // Both effects follow the session: a remount (StrictMode) gets a new one.
   // A draft typed before a reload comes back (not over a stored attempt).
@@ -785,6 +824,8 @@ function CheckAttempt({
             large
             disabled={false}
             labelledBy={`${openQuestion.id}-prompt`}
+            criteriaAfter={openState.revising}
+            coveredBottom={footerHeight}
             onChange={(value) => {
               if (value.type === "open") openTask.setText(value.text);
             }}

@@ -44,3 +44,11 @@ export function saveOpenDraft(
     };
   });
 }
+
+/**
+ * Where a correction ("Popraw odpowiedź") of one stored attempt is kept: apart
+ * from the first draft, so it returns only with the attempt it corrects.
+ */
+export function revisionDraftId(questionId: string, submissionId: string): string {
+  return `${questionId}@${submissionId}`;
+}

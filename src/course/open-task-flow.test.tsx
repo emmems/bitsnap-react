@@ -419,6 +419,13 @@ async function storedDraft(store: import("./answer-store.ts").AnswerStore): Prom
   return (await safeAnswerStore(store).get(key))?.open?.o1;
 }
 
+async function storedOpen(store: import("./answer-store.ts").AnswerStore) {
+  const { answerStoreKey, safeAnswerStore } = await import("./answer-store.ts");
+  const { checkVersion } = await import("./inline.ts");
+  const key = answerStoreKey({ learnerId: "learner-1", testId: "c1", version: checkVersion(TEST) });
+  return (await safeAnswerStore(store).get(key))?.open;
+}
+
 describe("open task: attempts, drafts and screens", { timeout: 30_000 }, () => {
   it("works under StrictMode: the remount gets a live session", async () => {
     const view = await mount({ strict: true, reads: [state("graded", GRADED)] });
@@ -542,6 +549,99 @@ describe("open task: attempts, drafts and screens", { timeout: 30_000 }, () => {
       const section = view.$("[data-open-result]")!;
       assert.equal(section.getAttribute("aria-live"), null, "no live section: the focused heading is announced");
     } finally {
+      await view.unmount();
+    }
+  });
+
+  it("a correction survives closing: Popraw odpowiedź brings the edit back, scoped to its attempt", async () => {
+    const store = createMemoryAnswerStore();
+    const previous: TestAnswers = {
+      q1: { type: "mcq", selectedIds: ["q1b"] },
+      o1: { type: "open", text: "Old answer" },
+    };
+    const view = await mount({
+      store,
+      check: { attemptCount: 1, latestSubmissionId: "s0", openStatus: "revision" },
+      reads: [state("revision", openResult("revision", { sellerComment: "Add the range." }), previous)],
+      submitOpen: "needs_review",
+    });
+    const field = () => view.$<HTMLTextAreaElement>("[data-open-text]");
+    try {
+      await view.click(view.$("[data-lesson-check-open-action='revise']"));
+      await view.waitFor("[data-open-revising]");
+      // A correction: the field right under the comment, the criteria under the field.
+      const criteria = view.$("[data-open-criteria]");
+      assert.ok(criteria, "criteria still shown");
+      assert.ok(field()!.compareDocumentPosition(criteria!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+      // History open, then an edit, then the view closes before sending.
+      view.$<HTMLDetailsElement>("[data-open-closed-answers]")!.open = true;
+      await view.type("Old answer, plus the range.");
+      await view.tick();
+      const drafts = await storedOpen(store);
+      assert.equal(drafts?.["o1@s1"], "Old answer, plus the range.", "kept under the attempt it corrects");
+      assert.equal(drafts?.o1, undefined, "never as a first-attempt draft");
+      await view.click(view.$("[data-lesson-check-close]"));
+      await view.waitFor("[data-lesson-check-open-action='revise']");
+      await view.click(view.$("[data-lesson-check-open-action='revise']"));
+      await view.waitFor("[data-open-revising]");
+      for (let i = 0; i < 10 && field()?.value !== "Old answer, plus the range."; i += 1) await view.tick();
+      assert.equal(field()?.value, "Old answer, plus the range.", "the edit came back");
+      assert.equal(view.$<HTMLButtonElement>("[data-open-send]")!.disabled, false);
+      // The submitted text stays the baseline: back to it (plus spaces) is no change.
+      await view.type("  Old answer ");
+      assert.equal(view.$<HTMLButtonElement>("[data-open-send]")!.disabled, true, "whitespace is no change");
+      assert.ok(view.$("[data-open-unchanged]"));
+      await view.type("Old answer, plus the range and Sum.");
+      await view.click(view.$("[data-open-send]"));
+      assert.equal(view.calls.submits.length, 1);
+      assert.ok(view.calls.submits[0]!.token, "through the attempt's Turnstile gate");
+      assert.deepEqual(view.calls.submits[0]!.answers, {
+        q1: { type: "mcq", selectedIds: ["q1b"] },
+        o1: { type: "open", text: "Old answer, plus the range and Sum." },
+      });
+      await view.waitFor("[data-open-result='waiting_author']");
+      await view.tick();
+      const after = await storedOpen(store);
+      assert.equal(after?.["o1@s1"], undefined, "spent by the sent correction");
+      assert.equal(after?.o1, undefined);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("a restored correction never overwrites what the learner typed first", async () => {
+    const store = createMemoryAnswerStore();
+    const { answerStoreKey } = await import("./answer-store.ts");
+    const { checkVersion } = await import("./inline.ts");
+    const key = answerStoreKey({ learnerId: "learner-1", testId: "c1", version: checkVersion(TEST) });
+    // A slow store: the read answers after the learner has typed.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await store.set(key, { answers: {}, attemptCount: 1, open: { "o1@s1": "Stale correction" } });
+    let hold = false;
+    const slow: typeof store = {
+      get: async (k) => {
+        if (hold) await gate;
+        return store.get(k);
+      },
+      set: (k, v) => store.set(k, v),
+      clear: (k) => store.clear(k),
+    };
+    const view = await mount({
+      store: slow,
+      check: { attemptCount: 1, latestSubmissionId: "s0", openStatus: "revision" },
+      reads: [state("revision", openResult("revision"), { o1: { type: "open", text: "Old" } })],
+    });
+    try {
+      hold = true;
+      await view.click(view.$("[data-lesson-check-open-action='revise']"));
+      await view.waitFor("[data-open-revising]");
+      await view.type("Fresh typing");
+      release();
+      for (let i = 0; i < 5; i += 1) await view.tick();
+      assert.equal(view.$<HTMLTextAreaElement>("[data-open-text]")?.value, "Fresh typing");
+    } finally {
+      release();
       await view.unmount();
     }
   });
