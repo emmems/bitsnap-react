@@ -75,6 +75,20 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.49.0
+
+- The first published version with everything listed under 1.48.0 and with the
+  lesson checks listed under 1.47.0. The published 1.47.0 carries only the
+  playback coverage of lesson videos.
+- **Open task.** A lesson check can hold a written answer marked against the
+  author's criteria. The learner sees the criteria first, writes up to the
+  question's limit, and gets "Sprawdzamy", the marked criteria with an
+  optional hint, or "Czeka na sprawdzenie" when the author has to look at it.
+  An answer sent back can be corrected; the draft is kept per attempt.
+- `bitsnap-react/course-core` exports the session, rules and texts of the open
+  task and its polling (`createOpenTaskSession`, `pollSubmission`,
+  `nextPollDelay`, `watchSubmission`), so an Expo app can draw it itself.
+
 ## 1.48.0
 
 - **Questions inside the lesson.** A lesson whose check places questions in

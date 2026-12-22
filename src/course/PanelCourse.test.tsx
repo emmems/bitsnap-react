@@ -92,6 +92,8 @@ describe("course lesson controls", () => {
       itemId?: string;
       completed?: boolean;
       video?: boolean;
+      progressVideoRef?: string;
+      watchAccepted?: (saveIndex: number) => boolean | undefined;
       autoplay?: boolean;
       position?: number;
       preview?: boolean;
@@ -117,7 +119,11 @@ describe("course lesson controls", () => {
       title: "Current lesson",
       description: "Lesson description",
       video: options.video
-        ? { hlsUrl: "https://course.test/lesson.m3u8", durationSeconds: 100 }
+        ? {
+            hlsUrl: "https://course.test/lesson.m3u8",
+            durationSeconds: 100,
+            progressVideoRef: options.progressVideoRef,
+          }
         : undefined,
       contentHtml: "",
       attachments: [
@@ -145,7 +151,12 @@ describe("course lesson controls", () => {
       listQuestions: async () => [],
       saveProgress: async (input: unknown) => {
         saved.push(input);
-        return { completed: true, completedLessons: 4, progressPercent: 100 };
+        return {
+          completed: true,
+          completedLessons: 4,
+          progressPercent: 100,
+          watchAccepted: options.watchAccepted?.(saved.length - 1),
+        };
       },
     } as CourseDataSource;
     const Component = options.panel ? LazyPanelCourse : PanelCourse;
@@ -170,6 +181,111 @@ describe("course lesson controls", () => {
     };
     return { container, root, saved, navigated, click, unmount };
   }
+
+  function setPlayback(video: HTMLVideoElement, position: number, ranges: number[][]) {
+    Object.defineProperties(video, {
+      currentTime: { value: position, configurable: true },
+      duration: { value: 100, configurable: true },
+      played: {
+        value: {
+          length: ranges.length,
+          start: (i: number) => ranges[i][0],
+          end: (i: number) => ranges[i][1],
+        },
+        configurable: true,
+      },
+    });
+  }
+
+  it("saves only ranges actually played across a seek and flushes more on leave", async () => {
+    const view = await mount({ video: true, progressVideoRef: "video-reference" });
+    const video = view.container.querySelector("video")!;
+    const pause = async () => {
+      await React.act(async () => video.dispatchEvent(new dom.window.Event("pause")));
+    };
+    setPlayback(video, 52, []);
+    await pause();
+    setPlayback(video, 54, [[0.123, 0.756], [52, 54]]);
+    await pause();
+    setPlayback(video, 0.9, [[0.123, 0.9], [52, 54]]);
+    await view.unmount();
+    const base = { lessonId: "l2", completed: false, durationSeconds: 100 };
+    assert.deepEqual(view.saved, [
+      { ...base, positionSeconds: 52 },
+      {
+        ...base,
+        positionSeconds: 54,
+        progressVideoRef: "video-reference",
+        playedRangesMs: [123, 756, 52_000, 54_000],
+      },
+      {
+        ...base,
+        positionSeconds: 0,
+        progressVideoRef: "video-reference",
+        playedRangesMs: [123, 900, 52_000, 54_000],
+      },
+    ]);
+  });
+
+  it("sends fragmented coverage in request-sized batches", async () => {
+    const view = await mount({ video: true, progressVideoRef: "video-reference" });
+    const ranges = Array.from({ length: 97 }, (_, i) => [i, i + 0.1]);
+    setPlayback(view.container.querySelector("video")!, 96.1, ranges);
+    await view.unmount();
+    const saves = view.saved as { playedRangesMs: number[]; progressVideoRef: string }[];
+    assert.deepEqual(saves.map((save) => save.playedRangesMs.length), [192, 2]);
+    assert.ok(saves.every((save) => save.progressVideoRef === "video-reference"));
+    assert.deepEqual(
+      saves.flatMap((save) => save.playedRangesMs),
+      ranges.flat().map((seconds) => Math.round(seconds * 1000)),
+    );
+  });
+
+  it("resends cumulative coverage after any batch is rejected", async () => {
+    for (const rejectedBatch of [0, 1]) {
+      const view = await mount({
+        video: true,
+        progressVideoRef: "video-reference",
+        watchAccepted: (index) => index === rejectedBatch ? false : undefined,
+      });
+      const video = view.container.querySelector("video")!;
+      const ranges = Array.from({ length: 97 }, (_, i) => [i, i + 0.1]);
+      setPlayback(video, 96.1, ranges);
+      const pause = async () => {
+        await React.act(async () => video.dispatchEvent(new dom.window.Event("pause")));
+      };
+
+      await pause();
+      assert.equal(view.saved.length, 2);
+      await pause();
+      assert.equal(view.saved.length, 4);
+      const saves = view.saved as { playedRangesMs: number[] }[];
+      assert.deepEqual(
+        saves.slice(2).map((save) => save.playedRangesMs),
+        saves.slice(0, 2).map((save) => save.playedRangesMs),
+      );
+      await view.unmount();
+      assert.equal(view.saved.length, 4);
+    }
+  });
+
+  it("keeps resume-only saves for older sources and skips preview saves", async () => {
+    for (const preview of [false, true]) {
+      const view = await mount({
+        video: true,
+        progressVideoRef: preview ? "video-reference" : undefined,
+        preview,
+      });
+      setPlayback(view.container.querySelector("video")!, 2.45, [[2, 2.45]]);
+      await view.unmount();
+      assert.deepEqual(view.saved, preview ? [] : [{
+        lessonId: "l2",
+        completed: false,
+        positionSeconds: 2,
+        durationSeconds: 100,
+      }]);
+    }
+  });
 
   it("offsets the lesson action bar above mobile panel navigation only", async () => {
     for (const panel of [false, true]) {

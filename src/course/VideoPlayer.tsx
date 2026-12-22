@@ -1,5 +1,5 @@
 import type HlsType from "hls.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "../ui/button";
 import { newMilestones } from "@/src/analytics/instrument";
@@ -11,6 +11,7 @@ export type PlaybackReport = {
   positionSeconds: number;
   durationSeconds: number;
   reason: "periodic" | "pause" | "ended" | "leave";
+  coverage?: { progressVideoRef: string; playedRangesMs: number[] };
 };
 
 type VideoPlayerProps = {
@@ -24,7 +25,9 @@ type VideoPlayerProps = {
   autoPlay?: boolean;
   /** Lesson the video belongs to; enables the `video_progress` statistics. */
   lessonId?: string;
-  /** Reports the position every ~15 s while playing, on pause and at the end. */
+  /** Enables playback coverage for the video identified by this reference. */
+  progressVideoRef?: string;
+  /** Reports playback every ~15 s while playing, on pause, at the end and on leave. */
   onReport?: (report: PlaybackReport) => void;
   onEnded?: () => void;
   /** The signed URL was refused; the owner should load a fresh one. */
@@ -54,6 +57,7 @@ export function VideoPlayer({
   durationHint = 0,
   autoPlay = false,
   lessonId,
+  progressVideoRef,
   onReport,
   onEnded,
   onExpired,
@@ -68,31 +72,8 @@ export function VideoPlayer({
   const [attempt, setAttempt] = useState(0);
 
   // Callbacks change on every render of the owner; the player must not reload.
-  const callbacks = useRef({ onReport, onEnded, onExpired, durationHint });
-  callbacks.current = { onReport, onEnded, onExpired, durationHint };
-  const lastReported = useRef<number | undefined>(undefined);
-
-  // React clears `videoRef` before the effect cleanup runs, so the cleanup
-  // passes the element it captured.
-  const report = useCallback((reason: PlaybackReport["reason"], video = videoRef.current) => {
-    if (video == null || callbacks.current.onReport == null) {
-      return;
-    }
-    const positionSeconds = Math.floor(video.currentTime);
-    if (positionSeconds <= 0 && reason !== "ended") {
-      return;
-    }
-    const duration = Number.isFinite(video.duration)
-      ? video.duration
-      : callbacks.current.durationHint;
-    lastReported.current = positionSeconds;
-    callbacks.current.onReport({
-      positionSeconds,
-      durationSeconds: Math.floor(duration || 0),
-      reason,
-    });
-  }, []);
-
+  const callbacks = useRef({ onEnded, onExpired, durationHint });
+  callbacks.current = { onEnded, onExpired, durationHint };
   useEffect(() => {
     const video = videoRef.current;
     if (video == null) {
@@ -105,6 +86,41 @@ export function VideoPlayer({
     let retriedNetwork = false;
     let retriedMedia = false;
     let timer: ReturnType<typeof setInterval> | undefined;
+
+    // A source can be torn down while the owner switches to another data source.
+    // Keep that source's report handler with the video it was attached to.
+    const report = (reason: PlaybackReport["reason"]) => {
+      if (onReport == null) return;
+
+      const playedRangesMs: number[] = [];
+      if (progressVideoRef) {
+        const played = video.played;
+        for (let i = 0; i < played.length; i++) {
+          const start = Math.round(played.start(i) * 1000);
+          const end = Math.round(played.end(i) * 1000);
+          if (start >= 0 && end > start && end <= 0xffffffff) {
+            playedRangesMs.push(start, end);
+          }
+        }
+      }
+
+      const positionSeconds = Math.floor(video.currentTime);
+      if (positionSeconds <= 0 && reason !== "ended" && playedRangesMs.length === 0) {
+        return;
+      }
+      const duration = Number.isFinite(video.duration)
+        ? video.duration
+        : callbacks.current.durationHint;
+      const playback: PlaybackReport = {
+        positionSeconds,
+        durationSeconds: Math.floor(duration || 0),
+        reason,
+      };
+      if (progressVideoRef && playedRangesMs.length) {
+        playback.coverage = { progressVideoRef, playedRangesMs };
+      }
+      onReport(playback);
+    };
 
     const start = () => {
       if (startAt > 0) {
@@ -230,15 +246,15 @@ export function VideoPlayer({
       video.removeEventListener("error", onVideoError);
       video.removeEventListener("timeupdate", onTimeUpdate);
       video.removeEventListener("loadedmetadata", start);
-      // Leaving the lesson mid-video keeps the position.
-      if (!video.ended && video.currentTime > 0) report("leave", video);
+      // Capture the current source before destroying it, including clips under a second.
+      if (!video.ended || progressVideoRef) report("leave");
       hls?.destroy();
       video.removeAttribute("src");
       video.load();
     };
     // `startAt` and `autoPlay` only matter when a video starts loading.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src, attempt]);
+  }, [src, attempt, progressVideoRef]);
 
   return (
     <div

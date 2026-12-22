@@ -389,6 +389,9 @@ assert.ok(
 // in the entry and in every chunk it loads.
 {
   const coreNames = [
+    "pollSubmission",
+    "nextPollDelay",
+    "watchSubmission",
     "createCourseDataSource",
     "createCourseClient",
     "splitCheckQuestions",
@@ -405,10 +408,8 @@ assert.ok(
     "pluralForm",
     "CourseError",
   ];
-  // Kept internal until open answers ship (P4a), and helpers of the web player.
+  // Helpers of the web player.
   const notCoreNames = [
-    "pollSubmission",
-    "nextPollDelay",
     "mapLessonBody",
     "formatBytes",
     "moveItem",

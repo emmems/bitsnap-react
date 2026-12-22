@@ -16,6 +16,7 @@ import {
   UserPanelGetTestResponseSchema,
   UserPanelRateLessonResponseSchema,
   UserPanelStartTestAttemptResponseSchema,
+  UserPanelSaveLessonProgressResponseSchema,
   UserPanelSubmitTestResponseSchema,
 } from "../gen/proto/public/v1/user_panel_course_pb.ts";
 import {
@@ -140,10 +141,12 @@ describe("course data source", () => {
                   hlsUrl: "https://stream/x.m3u8?token=t",
                   posterUrl: "https://stream/p.jpg",
                   durationSeconds: 120,
+                  progressVideoRef: "video-reference",
                 },
                 attachments: [{ id: "f1", name: "notes.pdf", size: 2048n, url: "https://s3/x" }],
                 next: { id: "t1", kind: PanelCourseItemKind.TEST },
                 positionSeconds: 30,
+                watchedPercentBps: 0,
                 myRating: 4,
                 averageRating: 4.5,
                 ratingCount: 10,
@@ -158,6 +161,8 @@ describe("course data source", () => {
     const lesson = await ds.getLesson("l1");
     assert.equal(lesson.video?.hlsUrl, "https://stream/x.m3u8?token=t");
     assert.equal(lesson.video?.durationSeconds, 120);
+    assert.equal(lesson.video?.progressVideoRef, "video-reference");
+    assert.equal(lesson.watchedPercentBps, 0);
     assert.deepEqual(lesson.attachments, [
       { id: "f1", name: "notes.pdf", size: 2048, url: "https://s3/x" },
     ]);
@@ -518,6 +523,48 @@ describe("course data source", () => {
       averageRating: 4.5,
       ratingCount: 2,
     });
+  });
+
+  it("saves observed ranges with the current panel session and maps coverage", async () => {
+    let token = "previous-session";
+    const requests: unknown[] = [];
+    const ds = createCourseDataSource(
+      clientWith({
+        saveLessonProgress: (request) => {
+          requests.push(request);
+          return create(UserPanelSaveLessonProgressResponseSchema, {
+            result: {
+              case: "success",
+              value: {
+                completed: false,
+                watchedPercentBps: 125,
+                ...(requests.length === 1 && { watchAccepted: false }),
+              },
+            },
+          });
+        },
+      }),
+      { accessId: "a1", accessToken: () => token },
+    );
+    const input = {
+      lessonId: "l1",
+      completed: false,
+      positionSeconds: 65,
+      durationSeconds: 120,
+      progressVideoRef: "video-reference",
+      playedRangesMs: [40, 540, 64_000, 65_000],
+    };
+    const rejected = await ds.saveProgress(input);
+    assert.equal(rejected.watchedPercentBps, 125);
+    assert.equal(rejected.watchAccepted, false);
+    token = "renewed-session";
+    const legacy = await ds.saveProgress(input);
+    assert.equal(legacy.watchedPercentBps, 125);
+    assert.equal(legacy.watchAccepted, undefined);
+    assert.deepEqual(requests, [
+      { accessId: "a1", accessToken: "previous-session", ...input },
+      { accessId: "a1", accessToken: "renewed-session", ...input },
+    ]);
   });
 
   it("turns a failure of the response into a CourseError", async () => {

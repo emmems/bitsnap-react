@@ -26,7 +26,7 @@ service UserPanelCourseService {
   rpc GetCourse(UserPanelGetCourseRequest) returns (UserPanelGetCourseResponse);
   // One lesson: content, signed video and attachment URLs.
   rpc GetLesson(UserPanelGetLessonRequest) returns (UserPanelGetLessonResponse);
-  // Reports the playback position and/or completion of a lesson.
+  // Reports playback position, completion and/or watched ranges.
   rpc SaveLessonProgress(UserPanelSaveLessonProgressRequest) returns (UserPanelSaveLessonProgressResponse);
   // A test without the correct answers.
   rpc GetTest(UserPanelGetTestRequest) returns (UserPanelGetTestResponse);
@@ -172,6 +172,9 @@ message PanelVideo {
   string hls_url = 1;
   optional string poster_url = 2;
   int32 duration_seconds = 3;
+  // Stable opaque reference to this video for SaveLessonProgress. Empty when
+  // the server has no duration for measuring coverage.
+  string progress_video_ref = 4;
 }
 
 message PanelAttachment {
@@ -256,9 +259,11 @@ message PanelLesson {
   optional PanelLessonCheck check = 16;
   // The lesson text cut at the places where check questions show, in order. Empty means "use
   // content_html" (no check, no placed question, or an old server). Every html is server-sanitized.
-  repeated PanelLessonSegment body = 17;
+  repeated PanelLessonSegment body = 19;
   // Questions shown between the video and the tabs, in order.
   repeated string video_question_ids = 18;
+  // Unique watched coverage of the current video, 0 to 10000 (100%).
+  optional uint32 watched_percent_bps = 17;
 }
 
 message UserPanelGetLessonRequest {
@@ -282,8 +287,12 @@ message UserPanelSaveLessonProgressRequest {
   bool completed = 4;
   // Playback position in seconds.
   int32 position_seconds = 5;
-  // Length of the video in seconds, so the server can compute the percentage.
+  // Legacy playback duration in seconds for resume and completion.
   int32 duration_seconds = 6;
+  // Reference from PanelVideo, required when reporting played ranges.
+  string progress_video_ref = 7;
+  // Flat start/end pairs in milliseconds from video.played, at most 96 pairs.
+  repeated uint32 played_ranges_ms = 8;
 }
 
 message UserPanelSaveLessonProgressResponse {
@@ -292,6 +301,10 @@ message UserPanelSaveLessonProgressResponse {
     // Updated numbers of the whole course.
     int32 completed_lessons = 2;
     int32 progress_percent = 3;
+    // Unique watched coverage of the current video, 0 to 10000 (100%).
+    optional uint32 watched_percent_bps = 4;
+    // Whether the submitted ranges were accepted. Unset when no ranges were sent.
+    optional bool watch_accepted = 5;
   }
 
   oneof result {

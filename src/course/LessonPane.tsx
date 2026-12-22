@@ -110,6 +110,9 @@ type LessonPaneProps = {
 
 type TabId = "content" | "files" | "questions" | "rating";
 
+// The progress RPC accepts at most 96 start/end pairs per request.
+const MAX_PLAYED_RANGE_ENDPOINTS = 2 * 96;
+
 /**
  * The lesson: video stage, tabs (content, attachments, questions, rating) and
  * a sticky action bar that completes the lesson and moves on in one click.
@@ -135,6 +138,7 @@ export function LessonPane({
   const [completed, setCompleted] = useState(lesson.completed);
   const completedRef = useRef(lesson.completed);
   const lastSavedPosition = useRef<number | undefined>(undefined);
+  const lastSavedCoverage = useRef<string | undefined>(undefined);
   const lastKnownPosition = useRef(lesson.positionSeconds);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>();
@@ -222,14 +226,31 @@ export function LessonPane({
     positionSeconds: number,
     durationSeconds: number,
     markCompleted: boolean,
+    coverage?: PlaybackReport["coverage"],
   ): Promise<boolean> {
     if (preview) return false;
-    const saved = await dataSource.saveProgress({
+    const input = {
       lessonId: lesson.id,
       completed: markCompleted,
       positionSeconds,
       durationSeconds,
-    });
+    };
+    let saved: ProgressSaved;
+    let offset = 0;
+    let watchAccepted = true;
+    do {
+      saved = await dataSource.saveProgress({
+        ...input,
+        ...(coverage && {
+          progressVideoRef: coverage.progressVideoRef,
+          playedRangesMs: coverage.playedRangesMs.slice(offset, offset + MAX_PLAYED_RANGE_ENDPOINTS),
+        }),
+      });
+      if (saved.watchAccepted === false) watchAccepted = false;
+      offset += MAX_PLAYED_RANGE_ENDPOINTS;
+    } while (coverage && offset < coverage.playedRangesMs.length);
+    // Keep rejected coverage eligible for retry in the next cumulative report.
+    if (coverage && watchAccepted) lastSavedCoverage.current = JSON.stringify(coverage);
     lastSavedPosition.current = positionSeconds;
     if (saved.completed && !completedRef.current) {
       completedRef.current = true;
@@ -246,9 +267,12 @@ export function LessonPane({
   function handleReport(report: PlaybackReport) {
     lastKnownPosition.current = report.positionSeconds;
     if (preview) return;
+    const coverage = report.coverage;
+    const hasNewCoverage = coverage && JSON.stringify(coverage) !== lastSavedCoverage.current;
     if (
-      report.reason === "periodic" &&
-      report.positionSeconds === lastSavedPosition.current
+      (report.reason === "periodic" || (report.reason === "leave" && coverage != null)) &&
+      report.positionSeconds === lastSavedPosition.current &&
+      !hasNewCoverage
     ) {
       return;
     }
@@ -259,6 +283,7 @@ export function LessonPane({
       report.positionSeconds,
       report.durationSeconds,
       reachedEnd && !completedRef.current,
+      hasNewCoverage ? coverage : undefined,
     ).then((justCompleted) => {
       if (justCompleted && mountedRef.current) setCompletedHere(true);
     }, (error: unknown) => {
@@ -629,7 +654,9 @@ export function LessonPane({
       {lesson.video ? (
         <div className="flex flex-col gap-4">
           <VideoPlayer
+            key={lesson.video.progressVideoRef}
             src={lesson.video.hlsUrl}
+            progressVideoRef={preview ? undefined : lesson.video.progressVideoRef}
             poster={lesson.video.posterUrl}
             lessonId={lesson.id}
             startAt={resumePosition(
