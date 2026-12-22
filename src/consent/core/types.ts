@@ -2,6 +2,7 @@ import type { ConsentCategory } from "@bitsnap/core/consent";
 
 export type {
   BitsnapConsentApi,
+  ConsentBranding,
   ConsentCategory,
   ConsentChangeDetail,
   ConsentChoices,

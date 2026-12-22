@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { contrastRatio } from "./contrast.ts";
 import { createConsent } from "./controller.ts";
 import { fetchRemoteConfig } from "./config.ts";
 import { cookieName, encodeState, parseCookie, readConsent } from "./cookie.ts";
@@ -37,19 +38,21 @@ describe("consent banner", () => {
     await api.ready;
     const root = shadowOf(dom.window.document)!;
     assert.ok(visible(root, ".banner"));
+    assert.ok(root.querySelector(".banner")!.classList.contains("center"), "default position is center");
     assert.equal(root.querySelector(".banner")!.getAttribute("role"), "region");
     assert.equal(root.querySelector(".banner")!.getAttribute("aria-live"), "polite");
+    assert.equal(root.querySelector(".banner .title")!.textContent, "Which cookies can we use?");
     const buttons = Array.from(root.querySelectorAll(".banner .btn"));
     assert.deepEqual(buttons.map((b) => b.textContent), ["Accept all", "Reject all"]);
     assert.equal(buttons[0].className, buttons[1].className);
-    const link = root.querySelector<HTMLAnchorElement>(".banner .foot a")!;
-    assert.equal(
-      link.href,
-      "https://bitsnap.pl/?utm_source=consent_banner&utm_medium=referral&utm_content=shop.example.test",
-    );
-    assert.equal(link.target, "_blank");
-    assert.equal(link.rel, "noopener");
-    assert.ok(root.querySelector(".banner .desc a")!.getAttribute("href") === "https://shop.example.test/privacy");
+    const powered = root.querySelector<HTMLAnchorElement>(".banner .foot a.powered")!;
+    assert.equal(powered.href, "https://bitsnap.pl/");
+    assert.equal(powered.target, "_blank");
+    assert.equal(powered.rel, "noopener noreferrer");
+    assert.match(powered.textContent!, /Bitsnap/);
+    const privacy = root.querySelector<HTMLAnchorElement>(".banner .foot a.privacy")!;
+    assert.equal(privacy.getAttribute("href"), "https://shop.example.test/privacy");
+    assert.equal(privacy.rel, "noopener noreferrer");
     // nothing is ticked, and the settings layer stays hidden
     assert.ok(!visible(root, ".overlay"));
     assert.equal(root.querySelectorAll("input:checked:not(:disabled)").length, 0);
@@ -166,15 +169,24 @@ describe("consent banner", () => {
     assert.ok(!visible(root, ".banner"));
     assert.equal(root.querySelector(".dialog")!.getAttribute("aria-modal"), "true");
 
+    // necessary has a fixed label only; each optional category has a switch
+    const cats = Array.from(root.querySelectorAll(".dialog .cat"));
+    assert.equal(cats.length, 3); // necessary + analytics + marketing
+    assert.equal(cats[0].querySelector("input"), null);
+    assert.ok(cats[0].querySelector(".always")?.textContent);
     const inputs = Array.from(root.querySelectorAll<HTMLInputElement>(".dialog input"));
-    assert.equal(inputs.length, 3); // necessary + analytics + marketing
-    assert.ok(inputs[0].disabled && inputs[0].checked);
-    assert.ok(inputs.slice(1).every((input) => !input.checked && !input.disabled));
+    assert.equal(inputs.length, 2); // analytics + marketing
+    assert.ok(inputs.every((input) => !input.checked && !input.disabled && input.getAttribute("role") === "switch"));
     assert.match(root.querySelector(".dialog")!.textContent!, /Google Analytics/);
     assert.match(root.querySelector(".dialog")!.textContent!, /Meta Pixel/);
-    assert.equal(root.querySelector(".dialog .foot a")!.textContent!.includes("bitsnap"), true);
+    const dialogPowered = root.querySelector<HTMLAnchorElement>(".dialog .foot a.powered")!;
+    assert.equal(dialogPowered.href, "https://bitsnap.pl/");
+    assert.equal(dialogPowered.rel, "noopener noreferrer");
+    assert.match(dialogPowered.textContent!, /Bitsnap/);
+    const dialogPrivacy = root.querySelector<HTMLAnchorElement>(".dialog .foot a.privacy")!;
+    assert.equal(dialogPrivacy.getAttribute("href"), "https://shop.example.test/privacy");
 
-    inputs[2].click(); // marketing
+    inputs[1].click(); // marketing
     clickButton(root, "Save choices");
     assert.deepEqual(readConsent(doc, "bitsnap_consent")!.c, { analytics: false, marketing: true, preferences: false });
   });
@@ -243,27 +255,69 @@ describe("consent banner", () => {
     assert.equal(root.getAttribute("data-theme"), "dark");
   });
 
-  it("applies the accent color through CSS variables", async () => {
+  it("adjusts custom accents to meet WCAG contrast on light and dark backgrounds", async () => {
     const dom = setupDom();
-    const api = make({ config: { ...config, accentColor: "#ffeb3b" } });
+    const api = make({ theme: "light", config: { ...config, accentColor: "#ffeb3b" } });
     await api.ready;
     const root = shadowOf(dom.window.document)!.querySelector<HTMLElement>(".root")!;
-    assert.equal(root.style.getPropertyValue("--accent"), "#ffeb3b");
-    assert.equal(root.style.getPropertyValue("--on-accent"), "#111111");
+    const lightBg = root.style.getPropertyValue("--bg");
+    const lightAccent = root.style.getPropertyValue("--accent");
+    const lightOn = root.style.getPropertyValue("--on-accent");
+    const lightLink = root.style.getPropertyValue("--link");
+    assert.ok(contrastRatio(lightAccent, lightBg) >= 3, `${lightAccent} on ${lightBg}`);
+    assert.ok(contrastRatio(lightOn, lightAccent) >= 4.5, `${lightOn} on ${lightAccent}`);
+    assert.ok(contrastRatio(lightLink, lightBg) >= 4.5, `${lightLink} on ${lightBg}`);
+
+    const darkDom = setupDom();
+    const darkApi = make({ theme: "dark", config: { ...config, accentColor: "#222244" } });
+    await darkApi.ready;
+    const darkRoot = shadowOf(darkDom.window.document)!.querySelector<HTMLElement>(".root")!;
+    const darkBg = darkRoot.style.getPropertyValue("--bg");
+    const darkAccent = darkRoot.style.getPropertyValue("--accent");
+    const darkOn = darkRoot.style.getPropertyValue("--on-accent");
+    const darkLink = darkRoot.style.getPropertyValue("--link");
+    assert.ok(contrastRatio(darkAccent, darkBg) >= 3, `${darkAccent} on ${darkBg}`);
+    assert.ok(contrastRatio(darkOn, darkAccent) >= 4.5, `${darkOn} on ${darkAccent}`);
+    assert.ok(contrastRatio(darkLink, darkBg) >= 4.5, `${darkLink} on ${darkBg}`);
   });
 
-  it("falls back to the default dark accent when a custom one is too faint on dark", async () => {
+  it("renders shop branding and respects useBranding: false", async () => {
     const dom = setupDom();
-    const api = make({ theme: "dark", config: { ...config, accentColor: "#222244" } });
+    const api = make({
+      theme: "auto",
+      config: {
+        ...config,
+        branding: {
+          name: "Shop Name",
+          logoUrl: "https://cdn.example.test/logo.png",
+          background: "#101318",
+          accentColor: "#ffeb3b",
+          radiusPx: 20,
+        },
+      },
+    });
     await api.ready;
-    const root = shadowOf(dom.window.document)!.querySelector<HTMLElement>(".root")!;
-    assert.equal(root.style.getPropertyValue("--accent"), "", "the dark palette's own accent applies");
+    const shadow = shadowOf(dom.window.document)!;
+    const root = shadow.querySelector<HTMLElement>(".root")!;
+    assert.equal(root.getAttribute("data-theme"), "dark");
+    assert.equal(root.style.getPropertyValue("--bg"), "#101318");
+    assert.equal(root.style.getPropertyValue("--radius"), "20px");
+    assert.equal(shadow.querySelector(".banner .brand")?.textContent, "Shop Name");
+    assert.equal(shadow.querySelector<HTMLImageElement>(".banner .head img")?.src, "https://cdn.example.test/logo.png");
+    assert.ok(contrastRatio(root.style.getPropertyValue("--accent"), "#101318") >= 3);
 
-    const bright = setupDom();
-    const other = make({ theme: "dark", config: { ...config, accentColor: "#ffeb3b" } });
-    await other.ready;
-    const brightRoot = shadowOf(bright.window.document)!.querySelector<HTMLElement>(".root")!;
-    assert.equal(brightRoot.style.getPropertyValue("--accent"), "#ffeb3b");
+    const offDom = setupDom();
+    const offApi = make({
+      config: {
+        ...config,
+        useBranding: false,
+        branding: { name: "Hidden Shop", logoUrl: "https://cdn.example.test/hidden.png" },
+      },
+    });
+    await offApi.ready;
+    const offShadow = shadowOf(offDom.window.document)!;
+    assert.equal(offShadow.querySelector(".banner .brand"), null);
+    assert.equal(offShadow.querySelector(".banner .head img"), null);
   });
 
   it("does not move focus into the banner on load, but does for open() and reset()", async () => {
@@ -281,16 +335,20 @@ describe("consent banner", () => {
     assert.equal(doc.activeElement, host);
   });
 
-  it("offers Reject all next to Accept all and Save in the settings, with the same styling", async () => {
+  it("offers Accept all, Reject all and Save choices in the settings, with the final button filled", async () => {
     const dom = setupDom();
     const api = make();
     await api.ready;
     const root = shadowOf(dom.window.document)!;
     clickButton(root, "Settings");
     const buttons = Array.from(root.querySelectorAll(".dialog .d-foot .btn"));
-    assert.deepEqual(buttons.map((b) => b.textContent), ["Save choices", "Accept all", "Reject all"]);
+    assert.deepEqual(buttons.map((b) => b.textContent), ["Accept all", "Reject all", "Save choices"]);
     assert.equal(new Set(buttons.map((b) => b.className)).size, 1);
-    const dialogReject = buttons[2] as HTMLButtonElement;
+    const style = root.querySelector("style")?.textContent ?? "";
+    assert.match(style, /\.btn\{background:var\(--accent\);color:var\(--on-accent\)\}/);
+    assert.match(style, /\.dialog \.btn:not\(:last-child\)\{[^}]*background:transparent/);
+    assert.match(style, /\.dialog \.btn:last-child\{flex-basis:100%\}/);
+    const dialogReject = buttons[1] as HTMLButtonElement;
     dialogReject.click();
     assert.deepEqual(api.get()?.c, { analytics: false, marketing: false, preferences: false });
   });
@@ -717,7 +775,8 @@ describe("storage and network", () => {
     instances.push(api);
     await api.ready;
     clickButton(shadowOf(dom.window.document)!, "Settings");
-    assert.equal(shadowOf(dom.window.document)!.querySelectorAll(".dialog input").length, 2);
+    assert.equal(shadowOf(dom.window.document)!.querySelectorAll(".dialog .cat").length, 2);
+    assert.equal(shadowOf(dom.window.document)!.querySelectorAll(".dialog input").length, 1);
   });
 
   it("does nothing for a malformed project key: no config request, no log", async () => {
@@ -833,7 +892,7 @@ describe("storage and network", () => {
       const dom = setupDom();
       const api = make({ preview: true, locale: "en", title: "  ", description: "" });
       await api.ready;
-      assert.match(shadowOf(dom.window.document)!.querySelector(".banner")!.textContent!, /We value your privacy/);
+      assert.match(shadowOf(dom.window.document)!.querySelector(".banner")!.textContent!, /Which cookies can we use\?/);
     });
   });
 });

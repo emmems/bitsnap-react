@@ -605,7 +605,10 @@ assert.ok(
   assert.ok(!embedText.includes("react-dom"), "dist/embed/consent.js must not bundle React");
   const gzipped = gzipSync(embed, { level: 9 }).length;
   // 13 KB since 1.16.0: the fade-in/out (1.15.0) took the script to ~12.6 KB.
-  assert.ok(gzipped < 13 * 1024, `dist/embed/consent.js is ${gzipped} bytes gzipped (limit 13312)`);
+  // 14.5 KB since 1.50.0: @bitsnap/core 0.3.1 (center layout, branding, WCAG
+  // palette, explicit optional switches) plus embed data-branding/data-services
+  // parsing (reusing mergeConfig) took the script to 14229 B gzipped.
+  assert.ok(gzipped < 14.5 * 1024, `dist/embed/consent.js is ${gzipped} bytes gzipped (limit 14848)`);
 }
 
 // Merchant analytics: the subpath is inert on the server, nothing in it or in

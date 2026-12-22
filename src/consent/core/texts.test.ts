@@ -46,7 +46,7 @@ describe("consent config", () => {
     );
     assert.equal(config.version, 4);
     assert.equal(config.theme, "dark");
-    assert.equal(config.position, "bottom");
+    assert.equal(config.position, "center");
     assert.equal(config.accentColor, undefined);
     assert.equal(config.privacyPolicyUrl, undefined);
     assert.deepEqual(config.categories, { analytics: false, marketing: true, preferences: true });

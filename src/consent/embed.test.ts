@@ -49,6 +49,116 @@ describe("consent embed", () => {
     assert.equal(options.position, undefined);
   });
 
+  it("supports data-position=center", () => {
+    const dom = setupDom(`<script id="s" data-position="center"></script>`);
+    const options = readScriptOptions(dom.window.document.getElementById("s"));
+    assert.equal(options.position, "center");
+  });
+
+  it("parses data-branding safely into options.config.branding and preserves data-accent", () => {
+    const dom = setupDom(
+      `<script id="s" data-accent="#123456" data-branding='{"name":" My Shop ","logoUrl":"https://cdn.example/logo.png","darkLogoUrl":"http://insecure.example/logo.png","accentColor":"#ff0000","background":"#fff","text":"#111","border":"bad","radiusPx":12,"dark":true,"extra":"nope","__proto__":{"polluted":true}}'></script>`,
+    );
+    const options = readScriptOptions(dom.window.document.getElementById("s"));
+    assert.deepEqual(options.config, {
+      accentColor: "#123456",
+      branding: {
+        name: "My Shop",
+        logoUrl: "https://cdn.example/logo.png",
+        accentColor: "#ff0000",
+        background: "#fff",
+        text: "#111",
+        radiusPx: 12,
+        dark: true,
+      },
+    });
+    assert.equal(({} as { polluted?: boolean }).polluted, undefined);
+    assert.equal("extra" in options.config!.branding!, false);
+    assert.equal("darkLogoUrl" in options.config!.branding!, false);
+    assert.equal("border" in options.config!.branding!, false);
+  });
+
+  it("ignores malformed or non-object data-branding", () => {
+    const dom = setupDom(
+      `<script id="a" data-branding="{bad"></script>` +
+        `<script id="b" data-branding='["x"]'></script>` +
+        `<script id="c" data-branding="null"></script>` +
+        `<script id="d" data-branding='{"unknown":1,"accentColor":"red"}'></script>`,
+    );
+    for (const id of ["a", "b", "c", "d"]) {
+      assert.equal(readScriptOptions(dom.window.document.getElementById(id)).config, undefined, id);
+    }
+  });
+
+  it("parses data-services only in preview mode without spreading untrusted fields", () => {
+    const servicesJson = JSON.stringify([
+      { name: " Google Analytics ", category: "analytics", cookies: ["_ga", 123], extra: true },
+      { name: "Invalid", category: "unknown" },
+      { name: " ", category: "marketing" },
+      "not-an-object",
+      { name: "Meta Pixel", category: "marketing" },
+    ]);
+    const dom = setupDom(
+      `<script id="live" data-services='${servicesJson}'></script>` +
+        `<script id="off" data-preview="off" data-services='${servicesJson}'></script>` +
+        `<script id="preview" data-preview="on" data-accent="#123456" data-categories="analytics, marketing" data-branding='{"name":"Preview Shop"}' data-services='${servicesJson}'></script>` +
+        `<script id="bad" data-preview="on" data-services="{bad"></script>` +
+        `<script id="obj" data-preview="on" data-services='{"name":"GA","category":"analytics"}'></script>`,
+    );
+    assert.equal(readScriptOptions(dom.window.document.getElementById("live")).config, undefined);
+    assert.equal(readScriptOptions(dom.window.document.getElementById("off")).config, undefined);
+    assert.equal(readScriptOptions(dom.window.document.getElementById("bad")).config, undefined);
+    assert.equal(readScriptOptions(dom.window.document.getElementById("obj")).config, undefined);
+    const preview = readScriptOptions(dom.window.document.getElementById("preview"));
+    assert.equal(preview.preview, true);
+    assert.deepEqual(preview.categories, { analytics: true, marketing: true, preferences: false });
+    assert.deepEqual(preview.config, {
+      accentColor: "#123456",
+      branding: { name: "Preview Shop" },
+      services: [
+        { name: "Google Analytics", category: "analytics", cookies: ["_ga"] },
+        { name: "Meta Pixel", category: "marketing" },
+      ],
+    });
+  });
+
+  it("renders branding and services in preview mode with no side effects", async () => {
+    const dom = setupDom(
+      `<script id="s" data-project="pk_test" data-preview="on" data-locale="en" data-categories="analytics, marketing" data-branding='{"name":"Brand Co","logoUrl":"https://cdn.example/logo.png","radiusPx":16}' data-services='[{"name":"Google Analytics","category":"analytics","cookies":["_ga"]},{"name":"Meta Pixel","category":"marketing"}]'></script>`,
+    );
+    const originalFetch = globalThis.fetch;
+    let fetches = 0;
+    globalThis.fetch = (async () => {
+      fetches++;
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+    const win = dom.window as unknown as { dataLayer?: unknown[] };
+    win.dataLayer = [];
+    let events = 0;
+    dom.window.addEventListener("bitsnap:consent", () => events++);
+    try {
+      const api = init(dom.window.document.getElementById("s"));
+      assert.ok(api);
+      await api!.ready;
+      const root = shadowOf(dom.window.document)!;
+      assert.ok(root.querySelector(".banner")!.classList.contains("center"));
+      assert.equal(root.querySelector(".banner .brand")?.textContent, "Brand Co");
+      assert.equal(root.querySelector<HTMLImageElement>(".banner .head img")?.src, "https://cdn.example/logo.png");
+      (Array.from(root.querySelectorAll("button")).find((b) => b.textContent === "Settings") as HTMLButtonElement).click();
+      assert.match(root.querySelector(".dialog")!.textContent!, /Google Analytics/);
+      assert.match(root.querySelector(".dialog")!.textContent!, /_ga/);
+      assert.match(root.querySelector(".dialog")!.textContent!, /Meta Pixel/);
+      (Array.from(root.querySelectorAll(".dialog button")).find((b) => b.textContent === "Accept all") as HTMLButtonElement).click();
+      assert.equal(dom.window.document.cookie, "");
+      assert.equal(api!.get(), null);
+      assert.equal(fetches, 0);
+      assert.equal(events, 0);
+      assert.deepEqual(win.dataLayer, []);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("starts once even when the script is included twice", async () => {
     const dom = setupDom(`<script id="s"></script>`);
     const script = dom.window.document.getElementById("s");

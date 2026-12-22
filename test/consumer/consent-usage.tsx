@@ -5,6 +5,7 @@ import {
   useConsent,
   type BitsnapConsentApi,
   type BitsnapConsentProps,
+  type ConsentBranding,
   type ConsentChangeDetail,
   type ConsentConfig,
   type ConsentState,
@@ -12,8 +13,16 @@ import {
 
 /** Consumer fixture for the cookie consent banner of this package. */
 
+const branding: ConsentBranding = {
+  name: "Shop",
+  logoUrl: "https://cdn.example.test/logo.png",
+  accentColor: "#1d4ed8",
+  radiusPx: 12,
+};
+
 const config: Partial<ConsentConfig> = {
   version: 2,
+  branding,
   categories: { analytics: true, marketing: true, preferences: false },
   services: [{ name: "Google Analytics", category: "analytics", cookies: ["_ga"] }],
   texts: { pl: { title: "Szanujemy Twoją prywatność" } },
@@ -23,7 +32,7 @@ const props: BitsnapConsentProps = {
   projectKey: "pk_live_1",
   theme: "auto",
   locale: "pl",
-  position: "bottom-right",
+  position: "center",
   privacyPolicyUrl: "/polityka-prywatnosci",
   scope: "project",
   config,

@@ -75,6 +75,21 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.50.0
+
+- Upgrades `@bitsnap/core` to `^0.3.1`: the consent banner defaults to `center`,
+  inherits shop branding (`ConsentBranding`, `useBranding`), keeps optional
+  choices explicit (switch only for optional categories, fixed label for
+  necessary), orders settings buttons as `Accept all`, `Reject all`,
+  `Save choices` (final filled), moves the privacy link into `.foot`, links
+  `Powered by Bitsnap` to `https://bitsnap.pl/` with `noopener noreferrer`,
+  and adjusts custom accents for WCAG contrast.
+- Consent embed (`embed/consent.js`) supports `data-position="center"`,
+  `data-branding` (JSON object into `config.branding`), and `data-services`
+  (JSON array into `config.services` in `data-preview="on"` mode only),
+  gracefully ignoring malformed values without spreading untrusted input.
+- Re-exports `ConsentBranding` from `bitsnap-react/consent`.
+
 ## 1.49.0
 
 - The first published version with everything listed under 1.48.0 and with the
