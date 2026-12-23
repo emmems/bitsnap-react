@@ -8,7 +8,6 @@ import {
 } from '../../ui/dialog';
 import { TurnstileChallenge } from '../../captcha/TurnstileChallenge';
 import {
-    contactFormContext,
     useContactForm,
     type UseContactFormOptions,
 } from './useContactForm';
@@ -28,7 +27,6 @@ export type ContactFormProps = UseContactFormOptions & {
         label?: string;
         position?: 'bottom-right' | 'bottom-left';
     };
-    locale?: string;
     texts?: Partial<ContactTexts>;
     appearance?: ContactAppearance;
 };
@@ -308,22 +306,10 @@ export function ContactForm(props: ContactFormProps) {
                             />
                         </label>
                     </div>
-                    {hook.config?.captcha.required && (
+                    {hook.captcha && (
                         <TurnstileChallenge
-                            key={
-                                hook.error?.code.startsWith('captcha_')
-                                    ? hook.error.code
-                                    : 'contact'
-                            }
-                            action="contact_submit"
-                            formContext={contactFormContext(hook.config.formId)}
-                            attempt={hook.attemptId}
-                            host={props.host}
-                            locale={props.locale ?? hook.config.locale}
-                            onToken={(token) =>
-                                hook.setValue('captchaToken', token)
-                            }
-                            onFailure={() => hook.setValue('captchaToken', '')}
+                            key={hook.captcha.round}
+                            {...hook.captcha}
                         />
                     )}
                     {hook.errors.captchaToken && (

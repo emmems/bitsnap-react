@@ -37,7 +37,7 @@
       "jsGzipKB": 31.6
     },
     "chat": {
-      "jsGzipKB": 74.8
+      "jsGzipKB": 75.4
     },
     "consent": {
       "jsGzipKB": 13.1
@@ -65,8 +65,11 @@
     "models": {
       "jsGzipKB": 16.9
     },
+    "newsletter": {
+      "jsGzipKB": 4.4
+    },
     "returns": {
-      "jsGzipKB": 113.5
+      "jsGzipKB": 113.9
     },
     "viewer3d": {
       "jsGzipKB": 16.9
@@ -79,5 +82,5 @@
     "dist/google-reviews.css": 1.5
   },
   "maxDependencies": 28,
-  "tarballBytes": 2310000
+  "tarballBytes": 2325000
 }

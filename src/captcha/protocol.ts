@@ -1,4 +1,4 @@
-export type TurnstileAction = "panel_login" | "free_chat_claim" | "contact_submit" | "live_chat_start" | "lms_test_start";
+export type TurnstileAction = "panel_login" | "free_chat_claim" | "contact_submit" | "live_chat_start" | "lms_test_start" | "newsletter_subscribe";
 
 /** Bound to one form: the challenge page echoes both values back and the receiver ignores any other form's messages. */
 export type TurnstileBinding = { formContext?: string; attempt?: string; theme?: "light" | "dark" };
