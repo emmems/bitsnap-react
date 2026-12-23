@@ -1,5 +1,5 @@
 import { createVisitorChatClient } from "../chat/client";
-import { ensure, onColor } from "../consent/core/contrast";
+import { contrastRatio, ensure, onColor } from "../consent/core/contrast";
 import type { BitsnapConsentApi } from "../consent/core/types";
 import { PROTOCOL, type ChatConfig, type MessageContext, type MessageRuntime, type Panel, type PanelHandoff, type PanelOptions } from "./protocol";
 import { buyerSession, identityChanged, loadSession, read, sessionKey, write } from "./storage";
@@ -30,7 +30,8 @@ export function paint(element: HTMLElement, look: ChatConfig["look"]) {
   const accent = dark ? ensure(accentOf(look), "#171a20", 3) : accentOf(look);
   element.toggleAttribute("data-dark", dark);
   element.style.setProperty("--accent", accent);
-  element.style.setProperty("--on-accent", onColor(accent));
+  const ink = onColor(accent);
+  element.style.setProperty("--on-accent", contrastRatio(ink, accent) >= 4.5 ? ink : "#000");
   element.style.setProperty("--accent-text", ensure(accent, dark ? "#252a33" : "#fff", 4.5));
 }
 

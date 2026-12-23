@@ -15,7 +15,9 @@ export type ChatConfig = {
     theme: "light" | "dark" | "auto";
     /** `https://` address of the shop's avatar. Any other value is ignored. */
     avatarUrl?: string;
+    logoUrl?: string | null;
   };
+  agent?: { enabled: boolean; uploads: boolean; analysis: boolean; version: number };
   privacyUrl?: string | null;
   contactEmail?: string | null;
   origins: string[];

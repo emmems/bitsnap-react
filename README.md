@@ -75,6 +75,13 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.54.0
+
+- **AI in live chat.** Visitors see who is replying, can open a verified offer
+  and can ask the shop team to take over.
+- **Private files.** Visitors see who can read a file before they send it.
+  The panel and proactive messages use the shop logo when no avatar is set.
+
 ## 1.53.0
 
 - **Proactive chat messages.** The shop chat can speak first: a short bubble
@@ -3145,6 +3152,18 @@ The chat between a shop and its visitors: a button in the corner and a panel,
 both in a Shadow DOM. Turn it on in the Bitsnap dashboard first and add the
 site's domain there. This is not the paid chat of
 [`bitsnap-react/chat`](#paid-chat-and-channels-chatthread-channel-bitsnap-reactchat).
+
+The dashboard controls the shop name, colours, avatar, AI assistant and file
+policy. An existing embed picks these up from the public chat configuration.
+Keep AI credentials in the dashboard. The visitor never needs a provider key.
+A visitor can choose **Talk to a person** without sending their unfinished draft.
+
+If the shop allows attachments, visitors can send one PDF, TXT, JPEG or PNG
+up to 10 MiB per message. Attachments go to staff by default. AI can read
+the text of eligible PDFs and TXT files only when the shop enables that
+option. The panel names the recipients before sending. Images always go
+to staff only. The visitor downloads their own file through the authenticated
+chat session.
 
 The chat can also speak first with a **proactive message**. It has two looks:
 

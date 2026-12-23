@@ -5,6 +5,7 @@ import { PROTOCOL, type ChatConfig, type Panel, type PanelHandoff, type PanelOpt
 import { avatarImage, httpsUrl, TYPING_MS, typingDots } from "../speaker";
 import { buyerSession, identityChanged, loadSession, read, sessionKey, validSession, write } from "../storage";
 import { requestSession } from "./api";
+import { downloadFile, selectUpload, uploadFile, type Upload } from "./attachments";
 import { challenge } from "./captcha";
 import { styles } from "./styles";
 import { texts } from "./texts";
@@ -12,7 +13,7 @@ import { texts } from "./texts";
 const POLL = 10_000;
 const IDLE = 30 * 60_000;
 const SEND_TIMEOUT = 30_000;
-type Draft = { body: string; clientId: string };
+type Draft = { body: string; clientId: string; upload?: Upload; requestStaff?: boolean };
 type Pending = { draft: Draft; message: ChatMessage; acceptedAt: number; failed?: boolean; retryable?: boolean };
 
 export function mount(options: PanelOptions): Panel | undefined {
@@ -21,18 +22,21 @@ export function mount(options: PanelOptions): Panel | undefined {
   const t = texts[locale];
   const key = sessionKey(options.projectKey);
   const page = options.mode === "page";
+  const agent = config.agent;
+  const uploads = agent?.uploads === true && Number.isSafeInteger(agent.version) && agent.version > 0;
   const shop = config.texts?.shopName || t.shop;
   const motion = window.matchMedia("(max-width:479px)");
   const system = window.matchMedia("(prefers-color-scheme: dark)");
   const template = document.createElement("template");
   template.innerHTML = `<style>${styles}</style>
     <section class="chat" id="bitsnap-chat-dialog" role="dialog" aria-labelledby="bchat-title">
-      <header><span class="avatar" aria-hidden="true"></span><div class="title"><h2 id="bchat-title"></h2><small class="identity" hidden></small><button class="add" hidden type="button">${t.add}</button></div>
+      <header><span class="avatar" aria-hidden="true"></span><div class="title"><h2 id="bchat-title"></h2><small class="responder" role="status" hidden></small><small class="identity" hidden></small><button class="add" hidden type="button">${t.add}</button></div>
         <button class="icon menu-button" type="button" aria-label="${t.menu}" aria-haspopup="menu" aria-controls="bchat-menu" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
         <button class="icon close" type="button" aria-label="${t.close}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         <div id="bchat-menu" role="menu" hidden></div>
       </header>
       <div class="scroll"><button class="older" type="button" hidden>${t.older}</button><div role="log" aria-live="polite" aria-relevant="additions text"></div>
+        <button class="handoff" type="button" hidden>${t.handoff}</button>
         <form class="email-card" hidden><p>${t.offer}</p><label for="bchat-email">${t.email}</label><input id="bchat-email" type="email" maxlength="254" autocomplete="email" required aria-describedby="bchat-email-error">
           <p id="bchat-email-error" class="error" role="alert"></p><div><button class="primary" type="submit">${t.save}</button> <button class="skip" type="button">${t.skip}</button></div>
         </form>
@@ -40,7 +44,9 @@ export function mount(options: PanelOptions): Panel | undefined {
       <footer><div class="notice" role="status" hidden></div><p class="error send-error" role="alert"></p>
         <div class="legal"><p>${t.processing} </p></div>
         <div class="captcha" data-title="${t.captcha}"><p class="notice">${t.captchaHint}</p><button type="button">${t.popup}</button></div>
-        <form class="composer"><textarea rows="1" aria-describedby="bchat-counter" aria-label="${t.message}" placeholder="${t.message}"></textarea><button class="primary" type="submit">${t.send}</button></form>
+        <div class="attached" hidden><div><b dir="auto"></b><button type="button">${t.remove}</button></div><p role="status" id="bchat-disclosure"></p></div>
+        <form class="composer">${uploads ? `<input hidden type="file" accept=".txt,.pdf,.png,.jpeg,.jpg">
+        <button type="button" class="icon attach" aria-label="${t.attach}" title="${t.fileTypes}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m20 11-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l9.1-9.1a3.7 3.7 0 0 1 5.2 5.2l-9.1 9.1a1.9 1.9 0 1 1-2.7-2.7L14 6.4"/></svg></button>` : ""}<textarea rows="1" aria-describedby="bchat-counter" aria-label="${t.message}" placeholder="${t.message}"></textarea><button class="primary" type="submit">${t.send}</button></form>
         <div id="bchat-counter" class="counter" hidden></div>
       </footer>
     </section>`;
@@ -58,7 +64,12 @@ export function mount(options: PanelOptions): Panel | undefined {
   const composer = find<HTMLFormElement>(".composer");
   const field = find<HTMLTextAreaElement>("textarea");
   const counter = find("#bchat-counter");
-  const sendButton = find<HTMLButtonElement>(".composer button");
+  const sendButton = find<HTMLButtonElement>(".composer button[type=submit]");
+  const handoffButton = find<HTMLButtonElement>(".handoff");
+  const attached = find(".attached");
+  const remove = find<HTMLButtonElement>(".attached button");
+  const picker = composer.querySelector<HTMLInputElement>("input[type=file]");
+  const attach = composer.querySelector<HTMLButtonElement>(".attach");
   const captcha = find(".captcha");
   const emailCard = find<HTMLFormElement>(".email-card");
   const emailField = find<HTMLInputElement>("#bchat-email");
@@ -99,7 +110,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   avatar.hidden = !config.texts?.shopName;
   avatar.textContent = Array.from(shop.trim())[0]?.toLocaleUpperCase(locale) ?? "";
   // The initial comes back when the picture does not load.
-  const picture = avatarImage([config.look?.avatarUrl], "avatar", avatar);
+  const picture = avatarImage([config.look?.avatarUrl, config.look?.logoUrl], "avatar", avatar);
   if (picture) avatar.replaceWith(picture);
   dialog.toggleAttribute("data-page", page);
   closeButton.hidden = page;
@@ -135,6 +146,14 @@ export function mount(options: PanelOptions): Panel | undefined {
   let emailAlreadySet = false;
   let pageUnavailable = false;
   let draft: Draft | undefined;
+  let handoffDraft: Draft | undefined;
+  let selected: Upload | undefined;
+  let policyChanged = false;
+  // HTTP 202 only queues a request. Wait for the thread before promising a human-only conversation.
+  const paused = () => thread?.agentPaused === true;
+  const awaitingStaff = () => !!agent?.enabled && !paused() && pending.some(({ draft, failed }) =>
+    !failed && (draft.requestStaff || (draft.upload && !draft.upload.analysis)),
+  );
   let messages: ChatMessage[] = [];
   let olderMessages: ChatMessage[] = [];
   let olderHasMore: boolean | undefined;
@@ -184,6 +203,8 @@ export function mount(options: PanelOptions): Panel | undefined {
     unreadStart = undefined;
     hasRead = false;
     pending = [];
+    selected = undefined;
+    handoffDraft = undefined;
     draft = undefined;
     lock = undefined;
     emailField.value = "";
@@ -248,9 +269,29 @@ export function mount(options: PanelOptions): Panel | undefined {
     ];
   }
 
-  function renderMessages() {
-    const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 70;
-    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: string; retry?: Pending; className?: string }[] = [];
+  function downloadButton(key: string, name: string) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "download";
+    button.dir = "auto";
+    button.textContent = t.download + " · " + name;
+    button.onclick = async () => {
+      if (!session || !thread || options.preview) return;
+      const { token } = session;
+      const id = thread.id;
+      const current = () => active && session?.token === token && thread?.id === id;
+      button.disabled = true;
+      try {
+        await downloadFile(options, token, id, key, name, current);
+      } catch {
+        if (current()) { sendFeedback = t.downloadFailed; render(); }
+      } finally { button.disabled = false; }
+    };
+    return button;
+  }
+
+  function renderMessages(nearBottom: boolean) {
+    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string }[] = [];
     // The greeting comes before the conversation, so it cannot arrive after its first message.
     if (messages.length || pending.length) stopTyping();
     if (greeting && !pageUnavailable) {
@@ -271,16 +312,19 @@ export function mount(options: PanelOptions): Panel | undefined {
       }
       const own = !message.system && message.authorEmail !== "shop";
       if (message.id === unreadStart) rows.push({ id: "unread", body: t.newReply, label: "", divider: "new-reply" });
-      const author = message.system ? t.system : own ? t.you : shop;
+      const ai = message.agent === true && message.authorEmail === "shop" && !message.system;
+      const author = message.system ? t.system : own ? t.you : ai ? t.ai : shop;
+      const fileKey = own && /^lc_[0-9a-f]{32}$/.test(message.attachmentKey ?? "") ? message.attachmentKey : undefined;
       rows.push({
-        id: message.id, body: message.body, own,
+        id: message.id, body: message.body, own, agent: ai,
+        key: fileKey, filename: fileKey ? message.attachmentName || t.download : undefined,
         label: sentAt && !own ? `${author} · ${sentAt}` : author,
         state: own ? (sentAt ? `${t.sent} · ${sentAt}` : t.sent) : undefined,
       });
     }
     for (const item of pending) {
       rows.push({
-        id: item.message.id || item.draft.clientId, body: item.draft.body, label: t.you, own: true,
+        id: item.message.id || item.draft.clientId, body: item.draft.body, filename: item.draft.upload?.file.name, label: t.you, own: true,
         state: item.failed ? t.unsent : t.sending, retry: item.failed && item.retryable && !lock ? item : undefined,
       });
     }
@@ -297,12 +341,12 @@ export function mount(options: PanelOptions): Panel | undefined {
         log.insertBefore(node, cursor);
       }
       cursor = node.nextElementSibling;
-      const signature = JSON.stringify([row.body, row.label, row.own, !!row.state, !!row.retry]);
+      const signature = JSON.stringify([row.body, row.label, row.own, row.agent, row.filename, row.key, !!row.state, !!row.retry]);
       if (node.dataset.signature === signature) {
         const state = node.querySelector("small");
         if (state && state.textContent !== row.state) state.textContent = row.state ?? "";
-        const retry = node.querySelector("button");
-        if (retry) retry.disabled = busy || cooldownUntil > Date.now();
+        const retry = node.querySelector<HTMLButtonElement>(".retry");
+        if (retry) retry.disabled = busy || awaitingStaff() || cooldownUntil > Date.now();
         continue;
       }
       node.dataset.signature = signature;
@@ -320,7 +364,25 @@ export function mount(options: PanelOptions): Panel | undefined {
         // Hidden from the live region: a screen reader hears only the greeting.
         node.setAttribute("aria-hidden", "true");
         bubble.append(typingDots("typing-dots"));
+      } else if (row.agent) {
+        // Only a separate, server-appended HTTPS URL on the final line is actionable.
+        const split = row.body.lastIndexOf("\n");
+        const raw = row.body.slice(split + 1);
+        const url = split > 0 && /^https:\/\/[^\s]+$/.test(raw) && httpsUrl(raw);
+        if (url) {
+          bubble.textContent = row.body.slice(0, split);
+          bubble.append(makeLink(url, t.open));
+        } else bubble.textContent = row.body;
       } else bubble.textContent = row.body;
+      if (row.filename) {
+        if (row.key) bubble.append(downloadButton(row.key, row.filename));
+        else {
+          const filename = document.createElement("span");
+          filename.dir = "auto";
+          filename.textContent = row.filename;
+          bubble.append(filename);
+        }
+      }
       node.replaceChildren(label, bubble);
       if (row.state) {
         const state = document.createElement("small");
@@ -332,8 +394,9 @@ export function mount(options: PanelOptions): Panel | undefined {
         const item = row.retry;
         const retry = document.createElement("button");
         retry.type = "button";
+        retry.className = "retry";
         retry.textContent = t.retry;
-        retry.disabled = busy || cooldownUntil > Date.now();
+        retry.disabled = busy || awaitingStaff() || cooldownUntil > Date.now();
         retry.onclick = () => void send(item.draft, item);
         node.append(retry);
       }
@@ -342,6 +405,8 @@ export function mount(options: PanelOptions): Panel | undefined {
   }
 
   function render() {
+    // Capture this before the file disclosure or email card changes the scroll area.
+    const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 70;
     const identity = find(".identity");
     const address = usableBuyer()?.email ?? (verified() ? session?.email ?? session?.verifiedEmail : undefined);
     identity.textContent = address ? `${t.as} ${address}` : session?.email ? `${t.saved} ${session.email}` : "";
@@ -369,10 +434,32 @@ export function mount(options: PanelOptions): Panel | undefined {
     const length = [...field.value].length;
     const seconds = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
     sendButton.textContent = busy ? t.sending : seconds ? `${seconds} s` : sendFeedback === t.captchaError ? t.retry : t.send;
-    sendButton.disabled = busy || identifying || !!lock || !!seconds || !field.value.trim() || length > max;
+    const waiting = awaitingStaff();
+    const restricted = busy || identifying || !!lock || !!seconds || waiting;
+    const responder = find(".responder");
+    const isPaused = paused();
+    responder.hidden = !agent?.enabled || pageUnavailable;
+    const name = isPaused ? t.staff : waiting ? t.transferring : t.ai;
+    if (responder.textContent !== name) responder.textContent = name;
+    handoffButton.hidden = responder.hidden || isPaused;
+    handoffButton.disabled = restricted;
+    if (attach) {
+      attach.disabled = restricted || policyChanged;
+      attach.hidden = !!selected;
+    }
+    attached.hidden = !selected || pageUnavailable;
+    if (selected && isPaused) selected.analysis = false;
+    find(".attached b").textContent = selected?.file.name ?? "";
+    const disclosure = find("#bchat-disclosure");
+    const recipient = !selected ? "" : selected.analysis ? t.aiFile : t.staffFile;
+    if (disclosure.textContent !== recipient) disclosure.textContent = recipient;
+    remove.disabled = busy;
+    if (selected) sendButton.setAttribute("aria-describedby", "bchat-disclosure");
+    else sendButton.removeAttribute("aria-describedby");
+    sendButton.disabled = restricted || (!field.value.trim() && !selected) || length > max;
     counter.hidden = length < max * .8;
     counter.textContent = `${length} / ${max}`;
-    renderMessages();
+    renderMessages(nearBottom);
   }
 
   function retryTime(error: ChatError) {
@@ -420,6 +507,15 @@ export function mount(options: PanelOptions): Panel | undefined {
           render();
         }, 250);
         break;
+      case "policy_changed":
+        policyChanged = true;
+        draft = undefined;
+        selected = undefined;
+        sendFeedback = t.changed;
+        break;
+      case "limited": sendFeedback = t.rate; break;
+      case "file_too_large": sendFeedback = t.tooLarge; break;
+      case "invalid_file": sendFeedback = t.fileRejected; break;
       case "content_filtered": sendFeedback = t.filtered; break;
       case "moderation_link": sendFeedback = t.link; break;
       case "invalid":
@@ -429,12 +525,14 @@ export function mount(options: PanelOptions): Panel | undefined {
       case "captcha_unavailable": sendFeedback = t.captchaError; break;
       default: sendFeedback = t.network;
     }
-    if (lock) {
-      for (const item of pending) {
-        if (Date.now() - item.acceptedAt >= SEND_TIMEOUT && !item.failed) {
-          item.failed = true;
-          item.retryable = !lock;
-        }
+    if (lock) expirePending();
+  }
+
+  function expirePending() {
+    for (const item of pending) {
+      if (Date.now() - item.acceptedAt >= SEND_TIMEOUT && !item.failed) {
+        item.failed = true;
+        item.retryable = !lock;
       }
     }
   }
@@ -503,12 +601,6 @@ export function mount(options: PanelOptions): Panel | undefined {
       }
       const ids = new Set(messages.map((message) => message.id));
       pending = pending.filter((item) => !ids.has(item.message.id));
-      for (const item of pending) {
-        if (Date.now() - item.acceptedAt >= SEND_TIMEOUT && !item.failed) {
-          item.failed = true;
-          item.retryable = !lock;
-        }
-      }
       if (sendFeedback === t.network) sendFeedback = "";
       if (notice === t.rate || notice.startsWith(t.retryAt)) notice = "";
       interval = POLL;
@@ -521,6 +613,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     } finally {
       pollInFlight = false;
       if (active) {
+        expirePending();
         render();
         const next = pollAgain;
         pollAgain = false;
@@ -569,7 +662,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   }
 
   async function send(input: Draft, retry?: Pending) {
-    if (busy || identifying || lock || !active || cooldownUntil > Date.now()) return;
+    if (busy || identifying || awaitingStaff() || lock || !active || cooldownUntil > Date.now()) return;
     busy = true;
     sendFeedback = "";
     notice = "";
@@ -598,15 +691,27 @@ export function mount(options: PanelOptions): Panel | undefined {
         session = await requestSession(options, { ...proof, locale, panelToken: currentBuyer?.token });
         if (currentBuyer && !session.verified) invalidBuyer = currentBuyer.token;
       }
-      const message = await transport(session.token).sendVisitorMessage({ ...input, pageUrl: page ? undefined : pageUrl() });
+      const source = page ? undefined : pageUrl();
+      if (input.upload && (policyChanged || (retry && !pending.includes(retry)) || (!retry && input.upload !== selected))) {
+        throw new ChatError("policy_changed", 409);
+      }
+      if (input.upload && paused()) input.upload.analysis = false;
+      const message = input.upload
+        ? await uploadFile(options, session.token, input.upload, input.clientId, input.body, source)
+        : await transport(session.token).sendVisitorMessage({ ...input, pageUrl: source });
       const next = { draft: input, message, acceptedAt: Date.now() };
       pending = [...pending.filter((item) => item !== retry), next];
-      if (!retry || field.value.trim() === input.body) field.value = "";
-      draft = undefined;
+      if (input.requestStaff) handoffDraft = undefined;
+      else if (!retry) {
+        field.value = "";
+        selected = undefined;
+        draft = undefined;
+      }
       persisted = true;
       accepted = true;
       remember();
-      if (!pollTimer && !pollInFlight) schedule(POLL);
+      if (awaitingStaff()) schedule(1000);
+      else if (!pollTimer && !pollInFlight) schedule(POLL);
       requestAnimationFrame(scrollBottom);
     } catch (error) {
       handleError(error);
@@ -719,6 +824,32 @@ export function mount(options: PanelOptions): Panel | undefined {
     if (event.shiftKey && root.activeElement === first) { event.preventDefault(); last?.focus(); }
     if (!event.shiftKey && root.activeElement === last) { event.preventDefault(); first?.focus(); }
   };
+  handoffButton.onclick = () => {
+    handoffDraft ??= { body: t.request, clientId: crypto.randomUUID(), requestStaff: true };
+    void send(handoffDraft);
+  };
+  if (picker && attach && agent) {
+    attach.onclick = () => picker.click();
+    picker.onchange = () => {
+      const file = picker.files?.[0];
+      picker.value = "";
+      if (!file || busy || awaitingStaff() || policyChanged) return;
+      sendFeedback = "";
+      try {
+        selected = selectUpload(file, agent.version, !!(agent.enabled && agent.analysis && !paused()));
+        draft = undefined;
+      } catch (error) { handleError(error); }
+      render();
+      field.focus();
+    };
+  }
+  remove.onclick = () => {
+    selected = undefined;
+    draft = undefined;
+    sendFeedback = "";
+    render();
+    field.focus();
+  };
   field.oninput = () => {
     if (!busy) {
       sendFeedback = "";
@@ -734,8 +865,8 @@ export function mount(options: PanelOptions): Panel | undefined {
     event.preventDefault();
     if (sendButton.disabled) return;
     const body = field.value.trim();
-    if (!body || [...body].length > max) return;
-    if (draft?.body !== body) draft = { body, clientId: crypto.randomUUID() };
+    if ((!body && !selected) || [...body].length > max) return;
+    if (draft?.body !== body || draft.upload !== selected) draft = { body, upload: selected, clientId: crypto.randomUUID() };
     void send(draft);
   };
   emailCard.onsubmit = (event) => { event.preventDefault(); void identifyEmail(); };
@@ -846,6 +977,8 @@ type HostedPageConfig = {
   accent: string;
   theme: ChatConfig["look"]["theme"];
   avatarUrl?: string;
+  logoUrl?: string | null;
+  agent?: ChatConfig["agent"];
   privacyUrl: string | null;
   contactEmail: string | null;
   limits: ChatConfig["limits"];
@@ -864,7 +997,8 @@ export function mountHostedPage() {
       projectId: data.projectId,
       chatUrl: data.chatUrl,
       texts: { greeting: data.greeting, shopName: data.shopName },
-      look: { accent: data.accent, theme: data.theme, position: "bottom-right", avatarUrl: data.avatarUrl },
+      look: { accent: data.accent, theme: data.theme, position: "bottom-right", avatarUrl: data.avatarUrl, logoUrl: data.logoUrl },
+      agent: data.agent,
       privacyUrl: data.privacyUrl,
       contactEmail: data.contactEmail,
       limits: data.limits,

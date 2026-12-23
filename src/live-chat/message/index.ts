@@ -116,7 +116,7 @@ export function mount(context: MessageContext): MessageRuntime | undefined {
     dismissButton.append(launcher.querySelector(".open-icon")!.cloneNode(true));
     const { texts, look } = context.config();
     const shop = texts?.shopName?.trim();
-    const face = (fallback?: Node) => avatarImage([message.avatar, look?.avatarUrl], "face", fallback) ?? fallback ?? "";
+    const face = (fallback?: Node) => avatarImage([message.avatar, look?.avatarUrl, look?.logoUrl], "face", fallback) ?? fallback ?? "";
     const says = box(replies.length ? "p" : "span", "says", text);
     const dots = typingDots("dots");
     dots.setAttribute("role", "img");

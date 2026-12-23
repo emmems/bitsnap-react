@@ -660,7 +660,11 @@ test("the avatar comes from the message, then from the shop, as a decorative ima
   const image = () => message()!.querySelector("img");
   runtime.show({ text: "Hej" });
   assert.equal(image(), null, "a bubble has no avatar by default");
-  state.config = withAvatar(SHOP_AVATAR);
+  const logoUrl = "https://shop.test/logo.webp";
+  state.config = { ...config, look: { ...config.look, logoUrl } };
+  runtime.show({ text: "Hej" });
+  assert.equal(image()!.src, logoUrl);
+  state.config = { ...config, look: { ...config.look, logoUrl, avatarUrl: SHOP_AVATAR } };
   runtime.show({ text: "Hej" });
   const shop = image()!;
   assert.deepEqual(["src", "alt", "referrerpolicy", "loading"].map((name) => shop.getAttribute(name)),

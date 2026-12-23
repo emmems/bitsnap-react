@@ -171,6 +171,7 @@ export function createVisitorChatClient(options: ChatClientOptions) {
         thread: thread ? {
           id: str(thread.id),
           composerLocked: thread.composer_locked === true,
+          agentPaused: thread.agent_paused === true,
           unread: typeof thread.unread === "number" ? thread.unread : undefined,
           limitsLeft: {
             consecutive: typeof left.consecutive === "number" ? left.consecutive : undefined,
@@ -187,6 +188,7 @@ export function createVisitorChatClient(options: ChatClientOptions) {
     async sendVisitorMessage(input: VisitorMessageInput): Promise<ChatMessage> {
       const { json } = await call("POST", "/v1/visitor/messages", {
         body: input.body, client_id: input.clientId, page_url: input.pageUrl,
+        ...(input.requestStaff && { request_staff: true }),
       });
       return mapMessage(isRecord(json) ? json.message : undefined);
     },
@@ -390,6 +392,7 @@ export function mapMessage(raw: unknown): ChatMessage {
     pinned: m.pinned === true,
     deleted: m.deleted === true,
     system: m.system === true,
+    ...(m.agent === true && { agent: true }),
     ...(m.status === "pending" ? { status: "pending" as const } : {}),
   };
 }

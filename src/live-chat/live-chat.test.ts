@@ -322,6 +322,7 @@ test("the hosted /c/ markup opens the conversation with its page credential", as
   const data = {
     mode: "page", ...record, locale: "en", projectKey: "demo", projectId: "18",
     chatUrl: config.chatUrl, shopName: "Hosted shop", greeting: "Welcome to chat",
+    logoUrl: "https://shop.test/mark.png", agent: { enabled: true, uploads: false, analysis: false, version: 3 },
     accent: "#a3462a", theme: "light", privacyUrl: null, contactEmail: null, limits: { messageMax: 700 },
   };
   document.body.innerHTML = `
@@ -350,6 +351,9 @@ test("the hosted /c/ markup opens the conversation with its page credential", as
   await next();
   const root = document.querySelector("#bitsnap-chat-page")!.shadowRoot!;
   assert.equal(root.querySelector("h2")?.textContent, data.shopName);
+  assert.equal(root.querySelector<HTMLImageElement>("img.avatar")?.src, data.logoUrl);
+  assert.equal(root.querySelector(".responder")?.textContent, "AI assistant");
+  assert.equal(root.querySelector<HTMLButtonElement>(".handoff")?.hidden, false);
   assert.equal(root.querySelector(".bubble")?.textContent, data.greeting);
   assert.equal(root.querySelector<HTMLElement>(".close")?.hidden, true);
   const report = new URL(root.querySelector<HTMLAnchorElement>("[role=menuitem]")!.href);
@@ -551,4 +555,224 @@ test("buyerSession skips empty project keys instead of reading the global * sess
     token: "shop_token",
     email: "buyer@example.test",
   });
+});
+
+const agentConfig: ChatConfig = {
+  ...config,
+  look: { ...config.look, logoUrl: "https://cdn.shop.test/logo.png" },
+  agent: { enabled: true, uploads: true, analysis: true, version: 31 },
+};
+
+function agentPanel(t: { after(fn: () => void): void }, settings = agentConfig) {
+  let close = () => {};
+  t.after(() => close());
+  const win = setup(t);
+  localStorage.setItem("bitsnap-chat:demo", JSON.stringify(record));
+  const root = document.body.appendChild(document.createElement("div")).attachShadow({ mode: "open" });
+  const target = root.appendChild(document.createElement("div"));
+  const chat = mount({
+    protocol: PROTOCOL, root, target, config: settings, locale: "pl", projectKey: "demo",
+    apiOrigin: config.challengeOrigin, close() {}, clearBadge() {},
+  })!;
+  close = chat.close;
+  const choose = (file: File) => {
+    const input = target.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    input.dispatchEvent(new win.Event("change", { bubbles: true }));
+  };
+  return { chat, target, choose, send: () => target.querySelector<HTMLButtonElement>(".composer [type=submit]")!.click() };
+}
+
+test("the shop logo, a labelled AI reply and a single safe offer link appear in the panel", async (t) => {
+  const { chat, target } = agentPanel(t);
+  globalThis.fetch = async () => Response.json({
+    thread: { id: "th" },
+    messages: [
+      { id: "a", body: "Plakat <i>Irys</i>\n89 zł\nhttps://shop.test/irys", author_email: "shop", agent: true },
+      { id: "b", body: "Tekst\nhttps://secret@shop.test/irys", author_email: "shop", agent: true },
+      { id: "c", body: "Tekst\nhttps://shop.test/irys", author_email: "shop" },
+      { id: "d", body: "Tekst\njavascript:alert(1)", author_email: "shop", agent: true },
+    ],
+  });
+  chat.open();
+  await next();
+  assert.equal(target.querySelector<HTMLImageElement>("img.avatar")!.src, agentConfig.look.logoUrl);
+  assert.match(target.querySelector('[data-id="a"] .meta')!.textContent!, /Asystent AI/);
+  assert.equal(target.querySelectorAll(".bubble i").length, 0);
+  assert.equal(target.querySelectorAll(".bubble a").length, 1);
+  const link = target.querySelector<HTMLAnchorElement>(".bubble a")!;
+  assert.equal(link.href, "https://shop.test/irys");
+  assert.equal(link.rel, "noopener noreferrer");
+});
+
+test("hand-off preserves the unsent draft and the visitor's attachment can no longer go to AI", async (t) => {
+  const { chat, target, choose, send } = agentPanel(t, {
+    ...agentConfig, look: { ...agentConfig.look, avatarUrl: "https://shop.test/owner.png" },
+  });
+  const submitted: unknown[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (init?.body) {
+      submitted.push(init.body instanceof FormData ? init.body : JSON.parse(String(init.body)));
+      return Response.json({ message: { id: "m", attachment_key: "lc_" + "a".repeat(32) } }, { status: 202 });
+    }
+    return Response.json({
+      thread: { id: "th", agent_paused: submitted.length > 0 },
+      messages: submitted.length ? [{ id: "m", author_email: "visitor" }] : [],
+    });
+  };
+  chat.open();
+  await next();
+  assert.equal(target.querySelector<HTMLImageElement>("img.avatar")!.src, "https://shop.test/owner.png");
+  const field = target.querySelector("textarea")!;
+  field.value = "Mój tekst";
+  choose(new File(["zamówienie"], "zakup.txt", { type: "text/plain" }));
+  assert.match(target.querySelector("#bchat-disclosure")!.textContent!, /AI/);
+  assert.equal(submitted.length, 0);
+  target.querySelector<HTMLButtonElement>(".handoff")!.click();
+  await next();
+  assert.equal((submitted[0] as Record<string, unknown>).request_staff, true);
+  assert.equal((submitted[0] as Record<string, unknown>).body, "Chcę porozmawiać z obsługą sklepu.");
+  assert.equal(field.value, "Mój tekst");
+  assert.match(target.querySelector(".responder")!.textContent!, /Przekazuję/);
+  assert.equal(target.querySelector<HTMLButtonElement>(".composer [type=submit]")!.disabled, true);
+  chat.close();
+  chat.open();
+  await next();
+  assert.equal(target.querySelector(".responder")!.textContent, "Obsługa sklepu");
+  assert.match(target.querySelector("#bchat-disclosure")!.textContent!, /tylko obsługa/);
+  send();
+  await next();
+  const data = submitted[1] as FormData;
+  assert.equal(data.get("analysis"), "false");
+  assert.equal(data.get("body"), "Mój tekst");
+});
+
+for (const mode of ["request", "photo"] as const) {
+  test("a timed out hand-off restores retries and AI disclosure: " + mode, async (t) => {
+    const { chat, target, choose, send } = agentPanel(t);
+    const clock = Date.now;
+    t.after(() => { Date.now = clock; });
+    let count = 0;
+    globalThis.fetch = async (_url, init) => {
+      if (!init?.body) return Response.json({ thread: { id: "th", agent_paused: false }, messages: [] });
+      count++;
+      return Response.json({ message: { id: "m", attachment_key: "lc_" + "a".repeat(32) } }, { status: 202 });
+    };
+    chat.open();
+    await next();
+    const handoff = target.querySelector<HTMLButtonElement>(".handoff")!;
+    if (mode === "request") {
+      choose(new File(["draft"], "info.txt", { type: "text/plain" }));
+      handoff.click();
+    } else {
+      choose(new File(["photo"], "a.jpg", { type: "image/jpeg" }));
+      send();
+    }
+    await next();
+    const field = target.querySelector("textarea")!;
+    field.value = "Chcę zapytać obsługę";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    assert.match(target.querySelector(".responder")!.textContent!, /Przekazuję/);
+    assert.ok(handoff.disabled);
+    assert.ok(target.querySelector<HTMLButtonElement>(".composer [type=submit]")!.disabled);
+    send();
+    assert.equal(count, 1);
+    Date.now = () => clock() + 31_000;
+    chat.close();
+    chat.open();
+    await next();
+    assert.equal(target.querySelector(".responder")!.textContent, "Asystent AI");
+    assert.equal(handoff.hidden || handoff.disabled, false);
+    if (mode === "photo") choose(new File(["draft"], "info.txt", { type: "text/plain" }));
+    assert.match(target.querySelector("#bchat-disclosure")!.textContent!, /AI/);
+    target.querySelector<HTMLButtonElement>(".retry")!.click();
+    await next();
+    assert.equal(count, 2);
+    assert.match(target.querySelector(".responder")!.textContent!, /Przekazuję/);
+  });
+}
+
+for (const mode of ["staff", "paused", "photo", "ai"] as const) {
+  test("visitor file policy before upload and in the multipart request: " + mode, async (t) => {
+    const { chat, target, choose, send } = agentPanel(t, {
+      ...agentConfig, agent: { ...agentConfig.agent!, analysis: mode !== "staff" },
+    });
+    let sent: { url: string; init: RequestInit } | undefined;
+    globalThis.fetch = async (url, init) => {
+      if (!init?.body) return Response.json({ thread: { id: "th", agent_paused: mode === "paused" } });
+      sent = { url: String(url), init };
+      return Response.json({ message: { id: "att", attachment_key: "lc_" + "a".repeat(32) } }, { status: 202 });
+    };
+    chat.open();
+    await next();
+    choose(new File(["s"], "bad.html", { type: "text/html" }));
+    assert.match(target.querySelector(".send-error")!.textContent!, /PDF/);
+    const file = mode === "photo" ? new File(["photo"], "a.png", { type: "image/png" })
+      : new File(["info"], "cennik.pdf", { type: "application/pdf" });
+    choose(file);
+    const info = target.querySelector("#bchat-disclosure")!.textContent!;
+    assert.match(info, mode === "ai" ? /AI/ : /tylko obsługa/);
+    assert.ok(!sent);
+    send();
+    await next();
+    const request = sent as { url: string; init: RequestInit } | undefined;
+    assert.equal(request?.url, "https://bitsnap.pl/api/live-chat/v1/demo/attachments");
+    assert.equal(new Headers(request?.init.headers).get("Authorization"), "Bearer bvis_mock");
+    assert.equal(request?.init.credentials, "omit");
+    assert.equal(request?.init.referrerPolicy, "strict-origin");
+    const data = request?.init.body as FormData;
+    assert.equal(data.get("version"), "31");
+    assert.equal(data.get("analysis"), String(mode === "ai"));
+    assert.equal(data.get("page_url"), "https://shop.test/p");
+    assert.equal((data.get("file") as File).name, file.name);
+    assert.equal(localStorage.getItem("bitsnap-chat:demo")?.includes(file.name), false);
+  });
+}
+
+test("a changed file policy never resends the file under a different disclosure", async (t) => {
+  const { chat, target, choose, send } = agentPanel(t);
+  let count = 0;
+  globalThis.fetch = async (_url, init) => {
+    if (!init?.body) return Response.json({ thread: null });
+    count++;
+    return Response.json({ error: "policy_changed" }, { status: 409 });
+  };
+  chat.open();
+  await next();
+  choose(new File(["tekst"], "a.txt", { type: "text/plain" }));
+  send();
+  await next();
+  assert.match(target.querySelector(".send-error")!.textContent!, /Odśwież/);
+  assert.equal(target.querySelector<HTMLButtonElement>(".attach")!.disabled, true);
+  send();
+  assert.equal(count, 1);
+});
+
+test("the visitor can request only their own opaque attachment through a scoped download", async (t) => {
+  const { chat, target } = agentPanel(t, config);
+  const key = "lc_" + "a".repeat(32);
+  const requests: { url: URL; token: string | null }[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/attachments?")) {
+      requests.push({ url: new URL(String(url)), token: new Headers(init?.headers).get("Authorization") });
+      return Response.json({ error: "not_found" }, { status: 404 });
+    }
+    return Response.json({ thread: { id: "th" }, messages: [
+      { id: "m", author_email: "visitor", body: "", attachment_name: "a.pdf", attachment_key: key },
+      { id: "n", author_email: "visitor", body: "", attachment_name: "b.txt", attachment_key: "https://other.test" },
+      { id: "p", author_email: "shop", body: "", attachment_name: "x", attachment_key: key },
+    ] });
+  };
+  chat.open();
+  await next();
+  assert.equal(target.querySelectorAll(".download").length, 1);
+  assert.equal(requests.length, 0);
+  assert.equal(target.querySelector(".attach"), null);
+  target.querySelector<HTMLButtonElement>(".download")!.click();
+  await next();
+  assert.equal(requests[0].url.origin, "https://bitsnap.pl");
+  assert.equal(requests[0].url.searchParams.get("thread_id"), "th");
+  assert.equal(requests[0].url.searchParams.get("key"), key);
+  assert.equal(requests[0].token, "Bearer bvis_mock");
+  assert.match(target.querySelector(".send-error")!.textContent!, /pobrać pliku/);
 });

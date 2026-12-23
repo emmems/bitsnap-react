@@ -46,6 +46,8 @@ export type ChatMessage = {
   deleted: boolean;
   /** A message of the service, such as the creator's away notice. */
   system: boolean;
+  /** Live chat only. Kept distinct from automated shop greetings. */
+  agent?: boolean;
   /** `"pending"` in the answer of a send: queued, not stored yet. */
   status?: "pending";
 };
@@ -194,6 +196,7 @@ export type VisitorThread = {
   thread: {
     id: string;
     composerLocked: boolean;
+    agentPaused?: boolean;
     unread?: number;
     limitsLeft: { consecutive?: number; hour?: number; thread?: number };
   } | null;
@@ -206,4 +209,5 @@ export type VisitorMessageInput = {
   body: string;
   clientId: string;
   pageUrl?: string;
+  requestStaff?: boolean;
 };

@@ -37,6 +37,11 @@ export const styles = `
 @keyframes chat-dot{30%{opacity:.9;transform:translateY(-3px)}60%{opacity:.35;transform:none}}
 @keyframes chat-reveal{from{color:transparent;clip-path:inset(0 calc(100% - 50px) calc(100% - 38px) 0 round 12px)}to{clip-path:inset(0 round 12px 12px 12px 4px)}}
 .chat .own .bubble{background:var(--accent);color:var(--on-accent);border-radius:12px 12px 4px 12px}
+.chat .bubble a,.chat .bubble span{display:block}
+.chat .bubble a{margin-top:5px;font-weight:600}
+.chat button.handoff{font-size:13px;font-weight:500;min-height:36px;margin-left:-8px;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
+.chat button.download{display:block;max-width:100%;padding:0;min-height:32px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;text-align:start}
+.chat button.download:hover:not(:disabled){background:transparent;text-decoration-thickness:2px}
 .chat .date{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 12px}
 .chat .new-reply{color:var(--accent-text);font-size:12px;border-bottom:1px solid var(--line);margin:10px 0;padding-bottom:4px}
 .chat .email-card{border-radius:14px;background:var(--surface);padding:12px;display:grid;gap:8px;margin-top:12px}
@@ -45,9 +50,14 @@ export const styles = `
 .chat input::placeholder,.chat textarea::placeholder{color:var(--muted)}
 .chat button.primary{background:var(--accent);color:var(--on-accent);padding:0 14px}
 .chat button.primary:hover:not(:disabled){filter:brightness(.93);background:var(--accent)}
-.chat footer{border-top:1px solid var(--line);padding:12px 14px;display:grid;gap:7px}
+.chat footer{border-top:1px solid var(--line);padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
 .chat .legal{font-size:11.5px;color:var(--muted);display:grid;gap:3px}
 .chat .composer{display:flex;align-items:flex-end;gap:8px}
+.chat .attached{min-width:0;background:var(--surface);padding:4px 10px 9px;border-radius:10px;font-size:12px;color:var(--muted)}
+.chat .attached div{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.chat .attached b{color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat .attached button{padding:0;flex-shrink:0;min-height:34px;color:var(--accent-text)}
+.chat .composer .attach{color:var(--accent-text);margin-inline:-6px}
 .chat textarea{min-height:44px;resize:none;field-sizing:content;max-height:96px;line-height:1.4}
 .chat .counter{text-align:right;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .chat .error{color:var(--warn);font-size:12px;overflow-wrap:anywhere}
@@ -64,5 +74,9 @@ export const styles = `
   .chat header{padding-top:calc(10px + env(safe-area-inset-top))}
   .chat footer{padding-bottom:calc(12px + env(safe-area-inset-bottom) + var(--inset,0px))}
   .chat button{min-height:44px}
+}
+@media(max-height:550px){
+  .chat footer{max-height:62%;overflow:auto}
+  .chat .composer{position:sticky;bottom:0;background:var(--bg)}
 }
 `;
