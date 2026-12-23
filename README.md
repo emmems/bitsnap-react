@@ -75,6 +75,16 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.52.0
+
+- **Newsletter forms on your own site**: `bitsnap-react/newsletter` with
+  `useNewsletterForm` (sign-up with a confirmation e-mail), `useNewsletterUnsubscribe`
+  and `FormCaptcha`. You draw the form, Bitsnap keeps the consent and sends the
+  e-mails. See [Newsletter](#newsletter).
+- **Your own contact form is now complete**: `useContactForm` returns `captcha`,
+  and `bitsnap-react/contact` exports `FormCaptcha` to show it. The hook also takes
+  `locale`. After a refused security check the form always starts a new one.
+
 ## 1.51.0
 
 - **The consent banner has a clear main button.** "Reject all" is now outlined
@@ -3174,7 +3184,89 @@ Tokens: `background`, `foreground`, `mutedForeground`, `border`, `accent`,
 `data-bitsnap-contact-slot`. Dialog styling is applied inside its portal too.
 
 For custom UI, `useContactForm({ projectID, ... })` exposes `config`, `values`,
-`errors`, `error`, `status`, `setValue`, `submit`, `reset`. Status is `idle`,
-`loading`, `ready`, `submitting`, `success`, `error` or `unavailable`. Render
-Turnstile only when `config.captcha.required`; put its token in `captchaToken`.
+`errors`, `error`, `status`, `captcha`, `setValue`, `submit`, `reset`. Status is `idle`,
+`loading`, `ready`, `submitting`, `success`, `error` or `unavailable`. Show the
+security check inside the form (since 1.52.0); it fills `captchaToken` itself:
+
+```tsx
+import { FormCaptcha, useContactForm } from "bitsnap-react/contact";
+
+const form = useContactForm({ projectID: "PROJECT_ID", locale: "en" });
+// …your fields, bound to form.values and form.setValue…
+{form.captcha && <FormCaptcha {...form.captcha} theme="light" />}
+```
+
 The injectable `fetch` option supports testing both the hook and REST client.
+
+## Newsletter
+
+Since 1.52.0, `bitsnap-react/newsletter` runs a newsletter form that you draw
+yourself, on any domain of the shop. Bitsnap shows the consent, sends the
+confirmation e-mail, stores the evidence and handles the unsubscribe. The person
+joins only after they click the link in the e-mail.
+
+Before the first use, in Bitsnap settings: add every domain the form is on to the
+allowed domains (`www` separately), and fill in the shop's legal name and privacy
+policy URL (the consent names both).
+
+```tsx
+import { FormCaptcha, useNewsletterForm } from "bitsnap-react/newsletter";
+
+export function Newsletter() {
+  const form = useNewsletterForm({ projectID: "PROJECT_ID", language: "en", list: "waitlist-en" });
+  if (form.status === "unavailable") return null;
+  if (form.status === "success") return <p role="status">Check your inbox and confirm the sign-up.</p>;
+  return (
+    <form noValidate onSubmit={(event) => { event.preventDefault(); void form.submit(); }}>
+      <label>
+        E-mail
+        <input type="email" autoComplete="email" value={form.values.email}
+          aria-invalid={!!form.errors.email}
+          onChange={(event) => form.setValue("email", event.target.value)} />
+      </label>
+      {form.consent && (
+        <label>
+          <input type="checkbox" checked={form.values.consent} aria-invalid={!!form.errors.consent}
+            onChange={(event) => form.setValue("consent", event.target.checked)} />
+          {form.consent.text} <a href={form.consent.privacyUrl}>Privacy policy</a>
+        </label>
+      )}
+      {form.captcha && <FormCaptcha {...form.captcha} theme="light" />}
+      {form.error && <p role="alert">{form.error.code}</p>}
+      <button disabled={form.status === "loading" || form.status === "submitting"}>Sign up</button>
+    </form>
+  );
+}
+```
+
+| Option | Type / behavior |
+| --- | --- |
+| `projectID` | Required public project ID |
+| `language` | `pl` (default) or `en`: the consent, the e-mails and the security check |
+| `list` | Also joins this list. The list must exist in Bitsnap: a group with the key `newsletter:<list>` |
+| `host` | Backend origin; defaults to `https://bitsnap.pl` |
+| `onAccepted` | The confirmation e-mail is on its way |
+| `onError` | Called with typed `NewsletterFailure` (`code`, optional `fields`, `status`, `retryAfter`) |
+
+- **Show `consent.text` word for word** next to an unticked checkbox, and link
+  `consent.privacyUrl`. Your own wording is not the consent that Bitsnap stores.
+- **Status**: `loading`, `ready`, `verifying`, `submitting`, `success`, `error`,
+  `unavailable`. In `verifying` the form waits for the security check and is sent as
+  soon as it passes; an edit cancels the send.
+- **`captcha` is null until the visitor uses the form**, so nothing from the
+  security check loads with the page. It needs a height of about 150 px; style it
+  with `className`.
+- **The answer is the same for a new and a known address.** Say "check your
+  inbox", never "you are signed up".
+- **Error codes**: `invalid` (see `errors`), `origin_not_allowed`, `not_found` (no
+  such project, or no legal name or privacy URL), `consent_version_mismatch` (the
+  new text is already loaded and unticked: ask again), `captcha_failed`,
+  `captcha_required`, `captcha_unavailable`, `rate_limited`, `unavailable`,
+  `network`. Values stay in the form.
+
+`useNewsletterUnsubscribe({ projectID, language, onUnsubscribed })` is the same
+hook with one value, `email`. It withdraws the newsletter and all other marketing
+e-mail of the shop. The answer does not say whether the address was on a list.
+
+Without React, use `getNewsletterForm`, `subscribeToNewsletter` and
+`unsubscribeFromNewsletter`.

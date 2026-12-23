@@ -10,6 +10,7 @@ import {
     type ContactInquiry,
     type ContactValues,
 } from './client';
+import type { FormCaptchaBinding } from '../../captcha/FormCaptcha';
 export type ContactStatus =
     | 'idle'
     | 'loading'
@@ -19,6 +20,8 @@ export type ContactStatus =
     | 'error'
     | 'unavailable';
 export type UseContactFormOptions = ContactClientOptions & {
+    /** Language of the security check. Default: the seller's locale. */
+    locale?: string;
     prefill?: Pick<ContactValues, 'name' | 'email' | 'orderNumber' | 'topic'>;
     fields?: Partial<Record<ContactFieldKey, boolean>>;
     topics?: string[];
@@ -103,6 +106,8 @@ export function useContactForm(options: UseContactFormOptions) {
     const [status, setStatus] = useState<ContactStatus>('idle');
     const key = useRef('');
     const [attemptId, setAttemptId] = useState('');
+    /** A used check cannot be sent again: a refused one starts the next. */
+    const [captchaRound, setCaptchaRound] = useState(0);
     const busy = useRef(false);
     const generation = useRef(0);
     const latest = useRef(options);
@@ -196,12 +201,30 @@ export function useContactForm(options: UseContactFormOptions) {
             latest.current.onSubmitted?.(result.data);
             return result.data;
         }
+        if (result.error.code.startsWith('captcha_')) {
+            setValues((previous) => ({ ...previous, captchaToken: '' }));
+            setCaptchaRound((round) => round + 1);
+        }
         setErrors(result.error.fields ?? {});
         setError(result.error);
         setStatus('error');
         latest.current.onError?.(result.error);
         return undefined;
     }
+    /** For `<FormCaptcha {...captcha} />` in your own form. Null when the form needs no check. */
+    const captcha: FormCaptchaBinding | null =
+        config?.captcha.required && status !== 'success'
+            ? {
+                  action: 'contact_submit',
+                  formContext: contactFormContext(config.formId),
+                  attempt: attemptId,
+                  round: captchaRound,
+                  host: options.host,
+                  locale: options.locale ?? config.locale,
+                  onToken: (token) => setValue('captchaToken', token),
+                  onFailure: () => setValue('captchaToken', ''),
+              }
+            : null;
     return {
         config,
         values,
@@ -209,6 +232,7 @@ export function useContactForm(options: UseContactFormOptions) {
         error,
         status,
         attemptId,
+        captcha,
         setValue,
         submit,
         reset,

@@ -545,3 +545,17 @@ Call `reset` for another inquiry. For headless UI, render field errors accessibl
 focus the first invalid field and run captcha only when the config requires it.
 Appearance uses `theme`, `tokens`, `elements` and `data-bitsnap-contact-slot`.
 Tests live in `src/components/contact/contact.test.tsx` and are in `pnpm test`.
+
+## Newsletter (`bitsnap-react/newsletter`, since 1.52.0)
+
+Headless: `useNewsletterForm`, `useNewsletterUnsubscribe` and `FormCaptcha` (also in
+`bitsnap-react/contact`, for `useContactForm().captcha`). Fetches use
+`/api/site/v1/{projectID}/form`, `/subscribe` and `/unsubscribe`; the contract is
+`docs/newsletter-external-forms.md` in the Bitsnap repository.
+
+Render `consent.text` word for word next to an unticked checkbox and link
+`consent.privacyUrl`: the server stores that text as evidence and refuses another
+version. After success say "check your inbox", never "you are signed up".
+`useCaptchaForm` holds the shared state: one token is sent once, the check loads
+after the first input, and a submit without a token waits in `verifying`.
+Tests live in `src/components/newsletter/newsletter.test.tsx` and are in `pnpm test`.

@@ -347,3 +347,58 @@ test('inline hosts can omit the heading and product context stays labelled and t
         Object.assign(globalThis, { window: oldWindow, document: oldDocument });
     }
 });
+
+test('a form of your own gets the security check from the hook, and a refused check starts the next one', async () => {
+    const dom = new JSDOM('<div id="root"></div>', {
+        url: 'https://merchant.example',
+    });
+    const oldWindow = globalThis.window;
+    const oldDocument = globalThis.document;
+    Object.assign(globalThis, {
+        window: dom.window,
+        document: dom.window.document,
+        IS_REACT_ACT_ENVIRONMENT: true,
+    });
+    const fetchImpl: ContactClientOptions['fetch'] = async (_url, init) =>
+        init?.method === 'GET'
+            ? Response.json({
+                  ...config,
+                  consent: null,
+                  captcha: { required: true, action: 'contact_submit' },
+              })
+            : Response.json({ error: 'captcha_failed' }, { status: 422 });
+    let hook!: ReturnType<typeof useContactForm>;
+    function Probe() {
+        hook = useContactForm({
+            projectID: 'p',
+            locale: 'pl',
+            fetch: fetchImpl,
+            prefill: { name: 'Anna', email: 'a@b.com' },
+        });
+        return null;
+    }
+    const root = createRoot(document.getElementById('root')!);
+    try {
+        await act(async () => {
+            root.render(<Probe />);
+        });
+        assert.equal(hook.captcha?.formContext, 'form_test');
+        assert.equal(hook.captcha?.locale, 'pl');
+        await act(async () => {
+            hook.setValue('message', 'Hello');
+            hook.captcha!.onToken('one');
+        });
+        const { attempt, round } = hook.captcha!;
+        await act(async () => {
+            await hook.submit();
+        });
+        assert.equal(hook.error?.code, 'captcha_failed');
+        assert.equal(hook.values.captchaToken, '');
+        assert.equal(hook.captcha?.attempt, attempt);
+        assert.notEqual(hook.captcha?.round, round);
+    } finally {
+        await act(async () => root.unmount());
+        dom.window.close();
+        Object.assign(globalThis, { window: oldWindow, document: oldDocument });
+    }
+});

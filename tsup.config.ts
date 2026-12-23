@@ -91,6 +91,7 @@ export default defineConfig((overrideOptions) => {
       models: "src/models.ts",
       returns: "src/returns/index.ts",
       contact: "src/contact/index.ts",
+      newsletter: "src/newsletter/index.ts",
       catalog: "src/catalog/index.ts",
       cart: "src/cart/index.ts",
       course: "src/course/index.ts",

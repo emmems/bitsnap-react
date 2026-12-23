@@ -31,3 +31,4 @@ export {
   type ContactTheme,
 } from '../components/contact/appearance';
 export type { ContactTexts, ContactTextKey } from '../components/contact/texts';
+export { FormCaptcha, type FormCaptchaBinding, type FormCaptchaProps } from "../captcha/FormCaptcha";
