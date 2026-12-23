@@ -14,6 +14,7 @@ export const styles = `
 .chat :focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 .chat header{position:relative;display:flex;align-items:center;gap:8px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--line)}
 .chat .avatar{flex:0 0 32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);font-weight:700}
+.chat img.avatar{object-fit:cover;border:1px solid var(--line);background:var(--surface)}
 .chat h2{font-size:16px;line-height:1.3;letter-spacing:-.015em;margin:0;overflow-wrap:anywhere}
 .chat header .title{flex:1;min-width:0}
 .chat header small{display:block;color:var(--muted);overflow-wrap:anywhere}
@@ -28,6 +29,13 @@ export const styles = `
 .chat .row.own{align-items:flex-end}
 .chat .meta{font-size:12px;color:var(--muted)}
 .chat .bubble{max-width:86%;background:var(--surface);border-radius:12px 12px 12px 4px;padding:9px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.chat .typing-dots{display:flex;align-items:center;gap:4px;height:20px}
+.chat .typing-dots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.35;animation:chat-dot 1s ease-in-out infinite}
+.chat .typing-dots i+i{animation-delay:.14s}
+.chat .typing-dots i+i+i{animation-delay:.28s}
+.chat .typed .bubble{animation:chat-reveal .3s cubic-bezier(.16,1,.3,1)}
+@keyframes chat-dot{30%{opacity:.9;transform:translateY(-3px)}60%{opacity:.35;transform:none}}
+@keyframes chat-reveal{from{color:transparent;clip-path:inset(0 calc(100% - 50px) calc(100% - 38px) 0 round 12px)}to{clip-path:inset(0 round 12px 12px 12px 4px)}}
 .chat .own .bubble{background:var(--accent);color:var(--on-accent);border-radius:12px 12px 4px 12px}
 .chat .date{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 12px}
 .chat .new-reply{color:var(--accent-text);font-size:12px;border-bottom:1px solid var(--line);margin:10px 0;padding-bottom:4px}

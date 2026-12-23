@@ -527,6 +527,37 @@ asked to release: it publishes to npm. Releases normally go out through the
 `Publish` workflow (`.github/workflows/publish.yml`) when a `v*` tag is pushed;
 it authenticates with npm trusted publishing, so no token is involved.
 
+## Live chat (`bitsnap-react/live-chat` and the chat embeds)
+
+The shop's chat with its visitors (not the paid chat of `src/chat/`). Render
+`<BitsnapLiveChat projectKey>` once, or paste the script tag, not both. For a
+proactive message use `<LiveChatMessage id text when replies>` or the JSON block
+`data-bitsnap-chat-messages`; from code use `useLiveChat()`, or
+`window.BitsnapChatQueue` outside React. Never call `window.BitsnapChat` directly
+before the script loads and never put it there yourself: the loader stops when it
+exists. README has the fields and triggers.
+
+Contributors, code in `src/live-chat/`:
+
+- `loader.ts` → `dist/embed/bitsnap-chat.js`, on every page of every shop: at most
+  7168 B gzip. `message/` → `bitsnap-chat-message.js`, loaded only when a message
+  exists: at most 5120 B. `panel/` → `bitsnap-chat-panel.js`, loaded on open.
+  `test/live-chat-build.test.cjs` checks the limits after a build.
+- The loader lends the message runtime its storage and theme helpers through
+  `MessageContext.tools`. Do not import them in `message/`: that adds about 1 KB and
+  splits the in-memory storage fallback.
+- A change of `protocol.ts` that an older script cannot handle needs a new
+  `PROTOCOL`. New optional fields do not.
+- Message texts, replies and greetings go through `textContent`. Event `detail` is
+  never read. A draft is never sent for the visitor.
+- `speaker.ts` has the typing dots time (`TYPING_MS`) and the only way to render an
+  avatar: `avatarImage` accepts `https://` addresses only and handles a broken image.
+  The panel skips the dots for a message the visitor has just answered (`seen`).
+- `types.ts` is the public contract, shared by the embed and React.
+- A new embed file must also be added in the Bitsnap app
+  (`apps/bitsnap/lib/embed-assets.ts`, `scripts/copy-embeds.mjs`), or it answers 404.
+- Tests: `src/live-chat/*.test.ts(x)`; `testing.ts` has a page with a manual clock.
+
 ## Contact form (`bitsnap-react/contact`, since 1.24.0)
 
 Import `ContactForm` or `useContactForm` from the contact subpath. Pass the public

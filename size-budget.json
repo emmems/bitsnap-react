@@ -62,6 +62,12 @@
       ],
       "jsGzipKB": 30.0
     },
+    "live-chat": {
+      "forbidStatic": [
+        "node_modules/"
+      ],
+      "jsGzipKB": 0.7
+    },
     "models": {
       "jsGzipKB": 16.9
     },
@@ -82,5 +88,5 @@
     "dist/google-reviews.css": 1.5
   },
   "maxDependencies": 28,
-  "tarballBytes": 2325000
+  "tarballBytes": 2350000
 }

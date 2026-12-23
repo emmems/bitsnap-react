@@ -75,6 +75,24 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.53.0
+
+- **Proactive chat messages.** The shop chat can speak first: a short bubble
+  above the chat button, or a question with up to two ready answers
+  (`replies`). Triggers: page, element in view, scroll depth, a window event,
+  or a direct call. Configure them in HTML, JavaScript or React. See
+  [Live chat](#live-chat-bitsnap-reactlive-chat).
+- **New subpath `bitsnap-react/live-chat`**: `BitsnapLiveChat`,
+  `LiveChatMessage` and `useLiveChat`.
+- `window.BitsnapChat` gains `showMessage`, `addMessage` and `dismissMessage`,
+  and `open` takes `{ message, draft }`. Calls made before the script loads go
+  to `window.BitsnapChatQueue`.
+- **Typing dots and an avatar.** A message, and the first greeting in the panel,
+  arrive after about a second of typing dots. A picture can stand beside them:
+  the shop's (`look.avatarUrl` in the chat config) or one per message (`avatar`).
+- A shop without messages loads nothing new
+  besides a slightly larger `bitsnap-chat.js`.
+
 ## 1.52.0
 
 - **Newsletter forms on your own site**: `bitsnap-react/newsletter` with
@@ -3120,6 +3138,188 @@ BitsnapConsent.projectKey;             // the bare public project key the banner
 ### Google Consent Mode v2
 
 If `gtag` or `dataLayer` exists (or `data-gcm="on"`), the script sets `consent default` (everything denied except `security_storage`, `wait_for_update: 500`) before anything else, and `consent update` after each choice: analytics → `analytics_storage`, marketing → `ad_storage`, `ad_user_data`, `ad_personalization`, preferences → `functionality_storage`, `personalization_storage`.
+
+## Live chat (`bitsnap-react/live-chat`)
+
+The chat between a shop and its visitors: a button in the corner and a panel,
+both in a Shadow DOM. Turn it on in the Bitsnap dashboard first and add the
+site's domain there. This is not the paid chat of
+[`bitsnap-react/chat`](#paid-chat-and-channels-chatthread-channel-bitsnap-reactchat).
+
+The chat can also speak first with a **proactive message**. It has two looks:
+
+- **First message**: a short bubble above the chat button. It leaves after
+  12 seconds. A click opens the chat with that text as the greeting.
+- **Question with ready answers**: a card with the shop's name, the question and
+  up to two answers. You get it by adding `replies`. It stays until the visitor
+  closes it. A click on an answer opens the chat with the answer in the text
+  field. Nothing is sent until the visitor presses Send.
+
+Both looks start with **typing dots for about 1 second**, then the text (and the
+answers) replace them. The panel does the same with its greeting the first time
+it opens in a tab, unless the visitor already has a conversation or has just
+clicked the message. With `prefers-reduced-motion` the text appears at once.
+Screen readers announce the text, not the dots.
+
+The shop receives only what the visitor sends, not the question they saw. Write
+answers that make sense alone: "I'd like to exchange a size", not "Yes".
+
+### HTML
+
+```html
+<script src="https://bitsnap.pl/embed/v1/bitsnap-chat.js" data-project="pk_…" async></script>
+
+<script type="application/json" data-bitsnap-chat-messages>
+[
+  {
+    "id": "size-help",
+    "text": "Not sure which size to pick?",
+    "when": { "page": "/products/**", "element": "#sizes" },
+    "replies": ["I'm between two sizes", "I'd like to exchange a size"]
+  },
+  { "id": "delivery", "text": "Questions about delivery? Ask us.", "when": { "page": "/cart", "delay": 8000 } }
+]
+</script>
+```
+
+The block is read once, when the chat starts. Invalid JSON is ignored. Script
+attributes: `data-project`, `data-locale="pl|en"`,
+`data-position="bottom-left|bottom-right"`, `data-offset-bottom` (pixels).
+
+### Message fields
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Required. A stable name, used by `frequency` and the event below |
+| `text` | Required. Plain text; markup is shown as typed |
+| `when` | Trigger (next table). Without it: 5 seconds after the page opens |
+| `frequency` | `session` (default): once per browser tab. `once`: once per browser. `always`: on each trigger |
+| `duration` | Milliseconds on screen, counted from the text, `0` = until closed. Default `12000`, or `0` with `replies`. Pointing at the message or focusing it stops the countdown |
+| `replies` | Up to two answers; each is cut to 40 characters |
+| `avatar` | `https://` address of a picture for this message, instead of the shop's avatar |
+
+### Avatar
+
+The shop's avatar comes from `look.avatarUrl` in the chat config. It appears beside
+the bubble, on the card and in the panel header. A message's `avatar` replaces it
+for that message only. Use a square picture of at least 64 × 64 pixels; it is
+cropped to a circle.
+
+Only `https://` addresses are accepted, anything else is ignored. Without an avatar,
+or when it does not load, the card and the panel show the shop's initial and the
+bubble shows only its text.
+
+### Triggers (`when`)
+
+| Trigger | Fires |
+| --- | --- |
+| `page: "/products/**"` | On matching paths, after `delay` (default 5000). `*` matches one path segment, `**` any depth. A list is allowed |
+| `element: "#sizes"` | When the element was in view for 600 ms, also if it is rendered later |
+| `scroll: "50%"` or `1200` | When the visitor scrolls that deep (percent of the page, or pixels) |
+| `event: "shop:payment-failed"` | On that `window` event. The text always comes from the message; the event's `detail` is never read |
+| `showMessage(…)` | At once, from your code |
+
+`page` and `delay` combine with every trigger; with one, `delay` counts from the
+moment it fired. Use one of `element`, `scroll`, `event` per message.
+Navigation inside a single-page app is followed through the browser's
+Navigation API. Browsers without it notice only back and forward, so there use
+an event or `showMessage` after a route change.
+
+### When a message stays hidden
+
+Automatic messages do not appear when the chat is open, a reply is unread, the
+visitor already has a conversation, they closed a message with × or Escape in the
+last 7 days, or another automatic message was shown in the same tab. While a
+consent banner or a dialog is open, or the tab is in the background, the message
+waits. `showMessage` skips the frequency, 7-day and waiting rules, but it still
+does nothing when the chat is open or a reply is unread.
+
+### JavaScript API
+
+```html
+<script>
+  // Safe before and after the chat script loads.
+  window.BitsnapChatQueue ||= [];
+  BitsnapChatQueue.push(["showMessage", { text: "Payment failed? We can help." }]);
+  BitsnapChatQueue.push((chat) => chat.open({ draft: "I have a question about order " }));
+</script>
+```
+
+After the script loads, `window.BitsnapChat` has:
+
+- `open({ message?, draft? })`: `message` replaces the greeting on this page
+  view, `draft` fills an empty text field. Neither is sent to the shop.
+- `close()`, `toggle()`, `version`.
+- `showMessage({ text, id?, duration?, replies?, avatar? })`: resolves to `true` when shown.
+- `addMessage(message)`: registers a message with its trigger; returns a
+  function that removes it.
+- `dismissMessage()`: hides the visible message, without the 7-day pause.
+
+### React
+
+```tsx
+"use client";
+
+import { BitsnapLiveChat, LiveChatMessage, useLiveChat } from "bitsnap-react/live-chat";
+
+export function ShopChat() {
+  return <BitsnapLiveChat projectKey="pk_…" locale="en" />;
+}
+
+export function ProductPage() {
+  const { open, showMessage } = useLiveChat();
+  return (
+    <>
+      <LiveChatMessage
+        id="size-help"
+        text="Not sure which size to pick?"
+        when={{ element: "#sizes" }}
+        replies={["I'm between two sizes", "I'd like to exchange a size"]}
+      />
+      <button onClick={() => open({ draft: "Is this in stock?" })}>Ask us</button>
+    </>
+  );
+}
+```
+
+- `<BitsnapLiveChat>` props: `projectKey`, `locale`, `position`, `offsetBottom`,
+  `scriptUrl`, `nonce`. It adds the script once per page and is not needed when the
+  snippet is already in the HTML. The props are read at that moment. The chat stays
+  after the component unmounts.
+- `<LiveChatMessage>` takes the message fields above. The message is active while the
+  component is mounted.
+- `useLiveChat()` returns `open`, `close`, `toggle`, `showMessage` and
+  `dismissMessage`. Calls before the script loads wait for it; their promises stay
+  pending if it never loads (for example, blocked by an extension).
+
+All three render nothing on the server.
+
+### Event for your analytics
+
+```js
+window.addEventListener("bitsnap:chat:message", (event) => {
+  const { id, action } = event.detail; // action: "shown" | "opened" | "dismissed"
+});
+```
+
+`shown` fires when the dots appear. The event carries no text, and messages send nothing to Bitsnap. A message that leaves
+after its `duration` fires no event.
+
+### CSP and storage
+
+Allow `https://bitsnap.pl` in `script-src`. With a nonce policy put the nonce on
+the script tag (or the `nonce` prop); the chat passes it to its other scripts and
+its styles. An avatar needs its host in `img-src`. `bitsnap-chat-message.js` is requested only when the page has a message.
+
+| Key | Storage | Content |
+| --- | --- | --- |
+| `bitsnap-chat:<projectKey>` | `localStorage` | The visitor's conversation (existing) |
+| `bitsnap-chat:<projectKey>:dismissed` | `localStorage` | Time of the last × or Escape |
+| `bitsnap-chat:<projectKey>:once` | `localStorage` | Ids of the shown `once` messages |
+| `bitsnap-chat:<projectKey>:shown` | `sessionStorage` | Id of the message shown in this tab |
+| `bitsnap-chat:<projectKey>:greeted` | `sessionStorage` | `1` after the panel greeted in this tab |
+
+When the browser blocks storage, the chat keeps these in memory for the page view.
 
 ## Contact form
 

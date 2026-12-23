@@ -1,8 +1,9 @@
 import { createVisitorChatClient } from "../chat/client";
-import { onColor } from "../consent/core/contrast";
+import { ensure, onColor } from "../consent/core/contrast";
 import type { BitsnapConsentApi } from "../consent/core/types";
-import { PROTOCOL, type ChatConfig, type Panel, type PanelOptions } from "./protocol";
+import { PROTOCOL, type ChatConfig, type MessageContext, type MessageRuntime, type Panel, type PanelHandoff, type PanelOptions } from "./protocol";
 import { buyerSession, identityChanged, loadSession, read, sessionKey, write } from "./storage";
+import type { BitsnapChatApi, BitsnapChatQueueEntry, ChatMessage, ChatOpenOptions } from "./types";
 
 declare const BITSNAP_REACT_EMBED_VERSION: string;
 const VERSION = typeof BITSNAP_REACT_EMBED_VERSION === "string" ? BITSNAP_REACT_EMBED_VERSION : "dev";
@@ -18,6 +19,19 @@ export function originAllowed(origin: string, patterns: string[]): boolean {
     return page.protocol === "https:" && page.port === base.port && page.hostname.endsWith(suffix) &&
       page.hostname.length > suffix.length;
   });
+}
+
+const accentOf = (look: ChatConfig["look"]) => /^#[\da-f]{6}$/i.test(look?.accent) ? look.accent : "#2f6f4f";
+
+/** Theme of a proactive message, with an accent that stays readable on it. */
+export function paint(element: HTMLElement, look: ChatConfig["look"]) {
+  const dark = look?.theme === "dark" ||
+    (look?.theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const accent = dark ? ensure(accentOf(look), "#171a20", 3) : accentOf(look);
+  element.toggleAttribute("data-dark", dark);
+  element.style.setProperty("--accent", accent);
+  element.style.setProperty("--on-accent", onColor(accent));
+  element.style.setProperty("--accent-text", ensure(accent, dark ? "#252a33" : "#fff", 4.5));
 }
 
 export function init(script: HTMLScriptElement | null) {
@@ -62,7 +76,11 @@ export function init(script: HTMLScriptElement | null) {
   const target = root.querySelector<HTMLElement>(".panel-target")!;
   let config: ChatConfig | undefined;
   let panel: Panel | undefined;
-  let loading: Promise<void> | undefined;
+  let messages: MessageRuntime | undefined;
+  let messagesLoading: Promise<MessageRuntime | undefined> | undefined;
+  // Kept until a panel takes it, so a failed load or a quick close does not lose it.
+  let handoff: PanelHandoff = {};
+  const loading: Record<string, Promise<void> | undefined> = {};
   let opened = false;
   let closing = 0;
   // Closing waits for the out animation before hiding; with reduced motion it hides at once.
@@ -89,6 +107,7 @@ export function init(script: HTMLScriptElement | null) {
     badge.textContent = String(count);
     const unread = locale === "pl" ? "Nowe odpowiedzi" : "New replies";
     if (opened) return;
+    if (count) messages?.close();
     launcher.setAttribute("aria-label", count ? `${label}. ${unread} (${count})` : label);
   };
   setBadge(0);
@@ -96,7 +115,7 @@ export function init(script: HTMLScriptElement | null) {
   const updateInset = () => host.style.setProperty("--inset", `${consent()?.inset?.() ?? 0}px`);
   window.addEventListener("resize", updateInset);
   const refreshLook = (value: ChatConfig) => {
-    const accent = /^#[\da-f]{6}$/i.test(value.look?.accent) ? value.look.accent : "#2f6f4f";
+    const accent = accentOf(value.look);
     host.style.setProperty("--launcher", accent);
     host.style.setProperty("--on-launcher", onColor(accent));
     host.toggleAttribute("data-left", (script.dataset.position ?? value.look?.position) === "bottom-left");
@@ -123,6 +142,11 @@ export function init(script: HTMLScriptElement | null) {
       banner?.on("change", updateInset);
       void banner?.ready.then(updateInset);
       if (!preview) void peek(config).catch(() => {});
+      for (const block of document.querySelectorAll("script[data-bitsnap-chat-messages]")) {
+        try {
+          for (const message of [JSON.parse(block.textContent!)].flat()) addMessage(message);
+        } catch { /* Invalid JSON: this block shows nothing. */ }
+      }
     } catch { /* A failed config request leaves the host site usable. */ }
   })();
 
@@ -155,24 +179,55 @@ export function init(script: HTMLScriptElement | null) {
     status.hidden = true;
     launcher.focus();
   };
-  async function open() {
+  /** Loads an embed from this script's origin. Parallel calls share one request; a failed load can be tried again. */
+  const load = (name: string) => loading[name] ??= new Promise<void>((resolve, reject) => {
+    const asset = document.createElement("script");
+    if (nonce) asset.nonce = nonce;
+    asset.src = `${apiOrigin}/embed/v1/bitsnap-chat-${name}.js?v=${encodeURIComponent(VERSION)}`;
+    asset.onload = () => resolve();
+    asset.onerror = () => { asset.remove(); reject(new Error(name)); };
+    document.head.append(asset);
+  }).finally(() => { loading[name] = undefined; });
+  const loadPanel = async () => { if (!window.BitsnapChatPanel) await load("panel"); };
+  const loadMessages = () => messagesLoading ??= (async () => {
     await ready;
-    if (!config || !host.isConnected || opened) return;
+    if (!config || !host.isConnected) return;
+    if (!window.BitsnapChatMessage) await load("message");
+    const context: MessageContext = {
+      protocol: PROTOCOL, root, launcher, projectKey, locale, preview, nonce,
+      tools: { read, write, loadSession, paint: (element) => paint(element, config!.look) },
+      config: () => config!, opened: () => opened, unread: () => !badge.hidden,
+      prefetch: () => void loadPanel().catch(() => {}), open: (options) => void open(options),
+    };
+    return messages = window.BitsnapChatMessage?.mount(context);
+  })().catch(() => messagesLoading = undefined);
+  function addMessage(message: ChatMessage) {
+    let remove: (() => void) | undefined;
+    let removed = false;
+    void loadMessages().then((runtime) => { if (!removed) remove = runtime?.add(message); });
+    return () => { removed = true; remove?.(); };
+  }
+  async function open(options?: ChatOpenOptions) {
+    const shown = messages?.close("opened");
+    const message = options?.message ?? shown ?? handoff.message;
+    handoff = {
+      message, draft: options?.draft ?? handoff.draft,
+      seen: !!message && (message === shown || (message === handoff.message && !!handoff.seen)),
+    };
+    await ready;
+    if (!config || !host.isConnected) return;
+    if (opened) {
+      // While the panel still loads, the first call delivers the hand-off.
+      if (target.hidden) return;
+      panel?.open(handoff);
+      handoff = {};
+      return;
+    }
     opened = true;
     launcher.setAttribute("aria-expanded", "true");
     status.hidden = true;
     try {
-      if (!window.BitsnapChatPanel) {
-        loading ??= new Promise<void>((resolve, reject) => {
-          const asset = document.createElement("script");
-          if (nonce) asset.nonce = nonce;
-          asset.src = `${apiOrigin}/embed/v1/bitsnap-chat-panel.js?v=${encodeURIComponent(VERSION)}`;
-          asset.onload = () => resolve();
-          asset.onerror = () => { asset.remove(); reject(new Error("panel_load")); };
-          document.head.append(asset);
-        }).finally(() => { loading = undefined; });
-        await loading;
-      }
+      await loadPanel();
       if (!opened) return;
       const module = window.BitsnapChatPanel;
       if (module?.protocol !== PROTOCOL) throw new Error("protocol");
@@ -182,7 +237,8 @@ export function init(script: HTMLScriptElement | null) {
       updateInset();
       showTarget();
       launcher.setAttribute("aria-label", locale === "pl" ? "Zamknij czat" : "Close chat");
-      panel.open();
+      panel.open(handoff);
+      handoff = {};
     } catch (error) {
       if (!opened) return;
       close();
@@ -207,7 +263,23 @@ export function init(script: HTMLScriptElement | null) {
     launcher.dataset.moved = "";
     if (opened) close(); else void open();
   });
-  window.BitsnapChat = { open, close, toggle: async () => { if (opened) close(); else await open(); }, version: VERSION };
+  const api: BitsnapChatApi = window.BitsnapChat = {
+    open, close, toggle: async () => { if (opened) close(); else await open(); },
+    showMessage: async (message) => !!(await loadMessages())?.show(message),
+    addMessage,
+    dismissMessage: () => void messages?.close("dismissed"),
+    version: VERSION,
+  };
+  // Calls made before this script loaded, then every later push, run at once.
+  const run = (entry: BitsnapChatQueueEntry) => {
+    try {
+      if (typeof entry === "function") entry(api);
+      else (api[entry[0]] as (...args: unknown[]) => unknown)(...entry.slice(1));
+    } catch { /* One bad entry must not stop the others. */ }
+  };
+  const queue = window.BitsnapChatQueue ??= [];
+  queue.push = (...entries) => { entries.forEach(run); return 0; };
+  queue.splice(0).forEach(run);
 }
 
 if (typeof document !== "undefined") init(document.currentScript as HTMLScriptElement | null);
