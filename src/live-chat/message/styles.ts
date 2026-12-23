@@ -23,7 +23,7 @@ export const styles = `
 .card{width:304px;max-width:calc(100vw - 32px);padding:6px 14px}
 .from{display:flex;align-items:center;gap:8px;margin-right:-10px}
 .face,.initial{flex:0 0 26px;width:26px;height:26px;border-radius:50%}
-.face{object-fit:cover;border:1px solid #8885;background:#8882}
+.face{object-fit:contain;border:1px solid #8885;background:#8882}
 .say .face{margin:-3px 0}
 .initial{display:grid;place-items:center;background:var(--accent);color:var(--on-accent);font-weight:600}
 .shop{flex:1;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -40,6 +40,6 @@ export const styles = `
 @keyframes message-fade{from{opacity:0}}
 @keyframes message-dot{30%{opacity:.9;transform:translateY(-3px)}60%{opacity:.35;transform:none}}
 @media(max-width:479px){.message{bottom:calc(80px + var(--inset) + var(--offset) + env(safe-area-inset-bottom))}}
-@media(pointer:coarse){.dismiss{flex-basis:44px;height:44px}.brief .dismiss{margin:0}.replies button,.ask{min-height:44px}}
+@media(pointer:coarse),(max-width:479px){.dismiss{flex-basis:44px;height:44px}.brief .dismiss{margin:0}.replies button,.ask{min-height:44px}}
 @media(prefers-reduced-motion:reduce){.message{animation:message-fade .12s!important}.message[data-closing]{animation:none!important;opacity:0;transition:opacity .12s!important}}
 `;

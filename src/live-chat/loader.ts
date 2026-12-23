@@ -118,7 +118,8 @@ export function init(script: HTMLScriptElement | null) {
   const refreshLook = (value: ChatConfig) => {
     const accent = accentOf(value.look);
     host.style.setProperty("--launcher", accent);
-    host.style.setProperty("--on-launcher", onColor(accent));
+    const ink = onColor(accent);
+    host.style.setProperty("--on-launcher", contrastRatio(ink, accent) >= 4.5 ? ink : "#000");
     host.toggleAttribute("data-left", (script.dataset.position ?? value.look?.position) === "bottom-left");
     host.style.setProperty("--offset", `${Math.max(0, Number(script.dataset.offsetBottom) || 0)}px`);
     updateInset();

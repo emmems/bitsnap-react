@@ -776,3 +776,225 @@ test("the visitor can request only their own opaque attachment through a scoped 
   assert.equal(requests[0].token, "Bearer bvis_mock");
   assert.match(target.querySelector(".send-error")!.textContent!, /pobrać pliku/);
 });
+
+test("official prices are distinct, and form links name the configurator", async (t) => {
+  const { chat, target } = agentPanel(t);
+  globalThis.fetch = async () => Response.json({
+    thread: { id: "th" },
+    messages: [
+      { id: "a", body: "Plakat Irys\nod 89,00 PLN\nhttps://shop.test/p/irys", author_email: "shop", agent: true },
+      { id: "b", body: "Wybierz format\nhttps://shop.test/f/irys?ref=chat", author_email: "shop", agent: true },
+    ],
+  });
+  chat.open();
+  await next();
+  assert.equal(target.querySelector(".bubble strong")!.textContent, "od 89,00 PLN");
+  assert.deepEqual([...target.querySelectorAll(".bubble a")].map((link) => link.textContent),
+    ["Zobacz ofertę", "Otwórz konfigurator"]);
+  assert.equal(target.querySelector(".title .identity"), null);
+  const privacy = target.querySelector<HTMLButtonElement>(".privacy-toggle")!;
+  assert.ok(target.querySelector<HTMLElement>(".legal")!.hidden);
+  privacy.click();
+  assert.equal(privacy.getAttribute("aria-expanded"), "true");
+  assert.equal(target.querySelector<HTMLElement>(".legal")!.hidden, false);
+  assert.match(target.querySelector(".legal")!.textContent!, /90 dni/);
+});
+
+for (const end of ["answer", "silence", "handoff", "backoff", "late answer", "late handoff", "another question"] as const) {
+  test("AI wait feedback is bounded and follows the actual thread outcome: " + end, async (t) => {
+    const { chat, target, send } = agentPanel(t);
+    const timers = new Map<number, { run: () => void; delay: number }>();
+    let timerId = 0;
+    window.setTimeout = (run: () => void, delay = 0) => {
+      timers.set(++timerId, { run, delay });
+      return timerId;
+    };
+    window.clearTimeout = (id: number) => { timers.delete(id); };
+    const tick = async (ms: number) => {
+      const match = [...timers.entries()].find(([, timer]) => timer.delay === ms);
+      assert.ok(match, "expected timer " + ms + ", got " + [...timers.values()].map(({ delay }) => delay));
+      timers.delete(match[0]);
+      match[1].run();
+      await next();
+    };
+    let sent = false;
+    let done = false;
+    let delayed = false;
+    globalThis.fetch = async (_url, init) => {
+      if (init?.body) {
+        const id = sent ? "mine2" : "mine";
+        sent = true;
+        return Response.json({ message: { id } }, { status: 202 });
+      }
+      if (done && end === "backoff") return Response.json({ error: "rate_limited", retry_after: 25 }, { status: 429 });
+      const messages = [{ id: "prior", author_email: "shop", body: "Poprzednia odpowiedź" }];
+      if (sent) messages.push({ id: "mine", author_email: "me", body: "Pytanie" });
+      if ((done && end === "answer") || (delayed && end === "late answer")) messages.push({ id: "reply", author_email: "shop", body: "Odpowiedź" });
+      return Response.json({ thread: { id: "th", agent_paused: (done && end === "handoff") || (delayed && end === "late handoff") }, messages });
+    };
+    chat.open();
+    await next();
+    const field = target.querySelector("textarea")!;
+    field.value = "Pytanie";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    send();
+    await next();
+    const status = target.querySelector<HTMLElement>(".reply-status")!;
+    assert.equal(status.hidden, false);
+    assert.equal(status.parentElement?.getAttribute("role"), "status");
+    assert.match(status.textContent!, /Czekamy/);
+    await tick(2000);
+    assert.match(status.textContent!, /Czekamy/);
+    done = true;
+    await tick(2000);
+    if (end === "backoff") {
+      assert.ok([...timers.values()].some(({ delay }) => delay === 25000));
+      return;
+    }
+    if (end !== "answer" && end !== "handoff") {
+      await tick(4000);
+      assert.ok(status.querySelector(".typing-dots"));
+      await tick(45000);
+      assert.equal(status.hidden, false);
+      assert.match(status.textContent!, /Odpowiedź jeszcze nie dotarła/);
+      assert.equal(status.querySelector(".typing-dots"), null);
+      assert.equal(target.querySelector(".responder")!.textContent, "Asystent AI");
+      assert.equal(target.querySelector<HTMLButtonElement>(".handoff")!.hidden, false);
+      await tick(4000);
+      assert.match(status.textContent!, /Odpowiedź jeszcze nie dotarła/);
+      assert.equal(timers.size, 1);
+      delayed = true;
+      if (end === "another question") {
+        field.value = "Drugie pytanie";
+        field.dispatchEvent(new window.Event("input", { bubbles: true }));
+        send();
+        await next();
+        assert.match(status.textContent!, /Czekamy/);
+        assert.ok(status.querySelector(".typing-dots"));
+        await tick(2000);
+        return;
+      }
+      await tick(10000);
+    }
+    const transferred = end === "handoff" || end === "late handoff";
+    assert.equal(status.hidden, !transferred && end !== "silence");
+    if (transferred) assert.match(status.textContent!, /Odpowiedź zobaczysz tutaj/);
+    if (end === "silence") assert.match(status.textContent!, /Odpowiedź jeszcze nie dotarła/);
+    assert.equal(timers.size, 1);
+    await tick(10000);
+  });
+}
+
+test("the file picker exposes limits and upload cancellation keeps a retryable draft", async (t) => {
+  const { chat, target, choose, send } = agentPanel(t);
+  const ids: string[] = [];
+  globalThis.fetch = async (_url, init) => {
+    if (!(init?.body instanceof FormData)) return Response.json({ thread: { id: "th" } });
+    ids.push(String(init.body.get("client_id")));
+    if (ids.length === 1) {
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    }
+    return Response.json({ message: { id: "m", attachment_key: "lc_" + "a".repeat(32) } }, { status: 202 });
+  };
+  chat.open();
+  await next();
+  target.querySelector<HTMLButtonElement>(".attach")!.click();
+  assert.equal(target.querySelector<HTMLElement>("#bchat-types")!.hidden, false);
+  assert.match(target.querySelector("#bchat-types")!.textContent!, /10 MB/);
+  choose(new File(["test"], "wymiary.txt", { type: "text/plain" }));
+  send();
+  await next();
+  const upload = target.querySelector<HTMLElement>(".upload")!;
+  assert.equal(upload.hidden, false);
+  upload.querySelector("button")!.click();
+  await next();
+  assert.equal(upload.hidden, true);
+  assert.match(target.querySelector(".send-error")!.textContent!, /Przerwano/);
+  assert.equal(target.querySelector(".attached b")!.textContent, "wymiary.txt");
+  send();
+  await next();
+  assert.equal(ids.length, 2);
+  assert.equal(ids[0], ids[1]);
+});
+
+for (const mode of ["cancel", "timeout", "new text", "new file"] as const) {
+  test("a confirmed first upload survives reload after interruption: " + mode, async (t) => {
+    const { chat, target, choose, send } = agentPanel(t);
+    const key = "bitsnap-chat:demo";
+    localStorage.removeItem(key);
+    let id = "";
+    let confirmed = false;
+    let timeout: (() => void) | undefined;
+    const schedule = window.setTimeout.bind(window);
+    window.setTimeout = (run: () => void, delay = 0) => {
+      if (delay !== 45000) return schedule(run, delay);
+      timeout = run;
+      return 999;
+    };
+    let token: string | null = null;
+    globalThis.fetch = async (url, init) => {
+      if (String(url).endsWith("/sessions")) return Response.json(record, { status: 201 });
+      if (init?.body instanceof FormData) {
+        id = String(init.body.get("client_id"));
+        return new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      }
+      token = new Headers(init?.headers).get("Authorization");
+      const own = { id, author_email: "v-6162@visitor.invalid", body: "Wymiary", attachment_key: "lc_" + "a".repeat(32), attachment_name: "wymiary.txt" };
+      return Response.json({
+        thread: { id: "th" },
+        messages: confirmed ? [own] : [{ ...own, id: "unrelated" }, { ...own, author_email: "shop" }],
+      });
+    };
+    chat.open({ seen: true });
+    const field = target.querySelector("textarea")!;
+    field.value = "Wymiary";
+    choose(new File(["test"], "wymiary.txt", { type: "text/plain" }));
+    send();
+    const frame = target.querySelector("iframe")!;
+    window.dispatchEvent(new window.MessageEvent("message", {
+      source: frame.contentWindow, origin: config.challengeOrigin,
+      data: { type: "bitsnap:turnstile", action: "live_chat_start", attempt: new URL(frame.src).searchParams.get("attempt"),
+        formContext: config.captchaContext, token: "proof" },
+    }));
+    await next();
+    assert.ok(id);
+    if (mode === "timeout") timeout!();
+    else target.querySelector<HTMLButtonElement>(".upload button")!.click();
+    await next();
+    assert.equal(token, "Bearer bvis_mock");
+    assert.equal(localStorage.getItem(key), null);
+    assert.equal(target.querySelector(".attached b")!.textContent, "wymiary.txt");
+    assert.equal(field.value, "Wymiary");
+    if (mode === "new text") {
+      field.value = "Drugie pytanie";
+      field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+    if (mode === "new file") choose(new File(["next"], "nowy.txt", { type: "text/plain" }));
+    confirmed = true;
+    chat.close();
+    chat.open();
+    await next();
+    assert.equal(JSON.parse(localStorage.getItem(key)!).token, record.token);
+    assert.equal(field.value, mode === "new text" ? "Drugie pytanie" : mode === "new file" ? "Wymiary" : "");
+    assert.equal(target.querySelector(".attached b")!.textContent, mode === "new file" ? "nowy.txt" : "");
+    assert.equal(target.querySelector(".send-error")!.textContent, "");
+    chat.close();
+
+    token = null;
+    const root = document.body.appendChild(document.createElement("div")).attachShadow({ mode: "open" });
+    const fresh = root.appendChild(document.createElement("div"));
+    const reloaded = mount({
+      protocol: PROTOCOL, root, target: fresh, config: agentConfig, locale: "pl", projectKey: "demo",
+      apiOrigin: config.challengeOrigin, close() {}, clearBadge() {},
+    })!;
+    reloaded.open();
+    await next();
+    assert.equal(token, "Bearer bvis_mock");
+    assert.equal(fresh.querySelectorAll(".download").length, 1);
+    reloaded.close();
+  });
+}

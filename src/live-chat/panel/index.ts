@@ -11,6 +11,8 @@ import { styles } from "./styles";
 import { texts } from "./texts";
 
 const POLL = 10_000;
+const REPLY_POLL = 2_000;
+const REPLY_WINDOW = 45_000;
 const IDLE = 30 * 60_000;
 const SEND_TIMEOUT = 30_000;
 type Draft = { body: string; clientId: string; upload?: Upload; requestStaff?: boolean };
@@ -30,23 +32,31 @@ export function mount(options: PanelOptions): Panel | undefined {
   const template = document.createElement("template");
   template.innerHTML = `<style>${styles}</style>
     <section class="chat" id="bitsnap-chat-dialog" role="dialog" aria-labelledby="bchat-title">
-      <header><span class="avatar" aria-hidden="true"></span><div class="title"><h2 id="bchat-title"></h2><small class="responder" role="status" hidden></small><small class="identity" hidden></small><button class="add" hidden type="button">${t.add}</button></div>
+      <header><span class="avatar" aria-hidden="true"></span><div class="title"><h2 id="bchat-title"></h2><small class="responder" role="status" hidden></small></div>
         <button class="icon menu-button" type="button" aria-label="${t.menu}" aria-haspopup="menu" aria-controls="bchat-menu" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
         <button class="icon close" type="button" aria-label="${t.close}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-        <div id="bchat-menu" role="menu" hidden></div>
+        <div id="bchat-menu" role="menu" aria-label="${t.menu}" hidden>
+          <small class="identity" hidden></small><button class="add" role="menuitem" hidden type="button">${t.add}</button>
+        </div>
       </header>
       <div class="scroll"><button class="older" type="button" hidden>${t.older}</button><div role="log" aria-live="polite" aria-relevant="additions text"></div>
+        <div role="status" aria-atomic="true"><div class="reply-status" hidden><span></span></div></div>
         <button class="handoff" type="button" hidden>${t.handoff}</button>
         <form class="email-card" hidden><p>${t.offer}</p><label for="bchat-email">${t.email}</label><input id="bchat-email" type="email" maxlength="254" autocomplete="email" required aria-describedby="bchat-email-error">
           <p id="bchat-email-error" class="error" role="alert"></p><div><button class="primary" type="submit">${t.save}</button> <button class="skip" type="button">${t.skip}</button></div>
         </form>
       </div>
-      <footer><div class="notice" role="status" hidden></div><p class="error send-error" role="alert"></p>
-        <div class="legal"><p>${t.processing} </p></div>
+      <footer>
+        <button class="privacy-toggle" type="button" aria-controls="bchat-privacy" aria-expanded="false" hidden>${t.details}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="legal" id="bchat-privacy"><p>${t.processing} </p></div>
+        <div class="notice" role="status" hidden></div>
         <div class="captcha" data-title="${t.captcha}"><p class="notice">${t.captchaHint}</p><button type="button">${t.popup}</button></div>
         <div class="attached" hidden><div><b dir="auto"></b><button type="button">${t.remove}</button></div><p role="status" id="bchat-disclosure"></p></div>
+        <p id="bchat-types" role="status" hidden>${t.fileTypes}</p>
+        <div class="upload" hidden><div><span role="status">${t.uploading}</span><progress aria-label="${t.uploading}"></progress></div><button type="button">${t.cancel}</button></div>
+        <p class="error send-error" id="bchat-error" role="alert"></p>
         <form class="composer">${uploads ? `<input hidden type="file" accept=".txt,.pdf,.png,.jpeg,.jpg">
-        <button type="button" class="icon attach" aria-label="${t.attach}" title="${t.fileTypes}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m20 11-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l9.1-9.1a3.7 3.7 0 0 1 5.2 5.2l-9.1 9.1a1.9 1.9 0 1 1-2.7-2.7L14 6.4"/></svg></button>` : ""}<textarea rows="1" aria-describedby="bchat-counter" aria-label="${t.message}" placeholder="${t.message}"></textarea><button class="primary" type="submit">${t.send}</button></form>
+        <button type="button" class="icon attach" aria-label="${t.attach}" aria-describedby="bchat-types bchat-error" title="${t.fileTypes}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m20 11-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l9.1-9.1a3.7 3.7 0 0 1 5.2 5.2l-9.1 9.1a1.9 1.9 0 1 1-2.7-2.7L14 6.4"/></svg></button>` : ""}<textarea rows="1" aria-describedby="bchat-counter bchat-error" aria-label="${t.message}" placeholder="${t.message}"></textarea><button class="primary" type="submit">${t.send}</button></form>
         <div id="bchat-counter" class="counter" hidden></div>
       </footer>
     </section>`;
@@ -61,6 +71,14 @@ export function mount(options: PanelOptions): Panel | undefined {
   const log = find("[role=log]");
   const olderButton = find<HTMLButtonElement>(".older");
   const legal = find(".legal");
+  const privacyToggle = find<HTMLButtonElement>(".privacy-toggle");
+  const replyStatus = find(".reply-status");
+  const replyLabel = find(".reply-status span");
+  const dots = typingDots("typing-dots");
+  dots.setAttribute("aria-hidden", "true");
+  const formats = find("#bchat-types");
+  const uploadStatus = find(".upload");
+  const cancel = find<HTMLButtonElement>(".upload button");
   const composer = find<HTMLFormElement>(".composer");
   const field = find<HTMLTextAreaElement>("textarea");
   const counter = find("#bchat-counter");
@@ -100,8 +118,8 @@ export function mount(options: PanelOptions): Panel | undefined {
     return report.href;
   };
   const reportLink = makeLink(reportHref(), t.abuse);
-  menu.append(reportLink);
-  for (const link of menu.children) link.setAttribute("role", "menuitem");
+  menu.append(reportLink, addEmail);
+  for (const link of menu.querySelectorAll("a")) link.setAttribute("role", "menuitem");
   const retention = document.createElement("p");
   retention.textContent = t.retention;
   legal.append(retention);
@@ -111,7 +129,10 @@ export function mount(options: PanelOptions): Panel | undefined {
   avatar.textContent = Array.from(shop.trim())[0]?.toLocaleUpperCase(locale) ?? "";
   // The initial comes back when the picture does not load.
   const picture = avatarImage([config.look?.avatarUrl, config.look?.logoUrl], "avatar", avatar);
-  if (picture) avatar.replaceWith(picture);
+  if (picture) {
+    if (!httpsUrl(config.look?.avatarUrl)) picture.classList.add("logo");
+    avatar.replaceWith(picture);
+  }
   dialog.toggleAttribute("data-page", page);
   closeButton.hidden = page;
   const shopUrl = httpsUrl(options.shopUrl);
@@ -133,6 +154,13 @@ export function mount(options: PanelOptions): Panel | undefined {
   let abortChallenge: AbortController | undefined;
   let life: AbortController | undefined;
   let pollTimer = 0;
+  let replyId: string | undefined;
+  let replyTimer = 0;
+  let rapidPolls = 0;
+  let upload: AbortController | undefined;
+  let uploadTimer = 0;
+  // Aborting a POST cannot undo delivery. Keep just its id until the thread confirms it.
+  const interruptedUploads = new Set<string>();
   let cooldownTimer = 0;
   let cooldownUntil = 0;
   let interval = POLL;
@@ -192,6 +220,9 @@ export function mount(options: PanelOptions): Panel | undefined {
     invalidBuyer = undefined;
     persisted = false;
     accepted = false;
+    awaitReply();
+    privacyToggle.setAttribute("aria-expanded", "false");
+    formats.hidden = true;
     forceEmail = false;
     emailAlreadySet = false;
     thread = null;
@@ -203,6 +234,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     unreadStart = undefined;
     hasRead = false;
     pending = [];
+    interruptedUploads.clear();
     selected = undefined;
     handoffDraft = undefined;
     draft = undefined;
@@ -280,14 +312,44 @@ export function mount(options: PanelOptions): Panel | undefined {
       const { token } = session;
       const id = thread.id;
       const current = () => active && session?.token === token && thread?.id === id;
+      const label = button.textContent;
       button.disabled = true;
+      button.textContent = t.downloading;
+      button.setAttribute("aria-busy", "true");
       try {
         await downloadFile(options, token, id, key, name, current);
       } catch {
         if (current()) { sendFeedback = t.downloadFailed; render(); }
-      } finally { button.disabled = false; }
+      } finally {
+        button.disabled = false;
+        button.textContent = label;
+        button.removeAttribute("aria-busy");
+      }
     };
     return button;
+  }
+
+  function renderAnswer(bubble: HTMLElement, body: string) {
+    // Only the final HTTPS URL is actionable. A price, when present, is its own server-supplied line.
+    const lines = body.split("\n");
+    const last = lines[lines.length - 1];
+    const url = lines.length > 1 && /^https:\/\/[^\s]+$/.test(last) && httpsUrl(last);
+    if (!url) { bubble.textContent = body; return; }
+    lines.pop();
+    const configure = /^\/f\/[^/]+\/?$/.test(new URL(url).pathname);
+    const price = !configure && lines.length > 1 && /^(?:od )?\d+(?:[,.]\d{2})? (?:[A-Z]{3}|zł)$/.test(lines[lines.length - 1])
+      ? lines.pop() : undefined;
+    bubble.textContent = lines.join("\n");
+    if (price) {
+      const amount = document.createElement("strong");
+      amount.textContent = price;
+      bubble.append(amount);
+    }
+    const label = configure ? t.configure : t.open;
+    const link = makeLink(url, label);
+    link.setAttribute("aria-label", label + ". " + t.newTab);
+    link.insertAdjacentHTML("beforeend", '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg>');
+    bubble.append(link);
   }
 
   function renderMessages(nearBottom: boolean) {
@@ -365,14 +427,7 @@ export function mount(options: PanelOptions): Panel | undefined {
         node.setAttribute("aria-hidden", "true");
         bubble.append(typingDots("typing-dots"));
       } else if (row.agent) {
-        // Only a separate, server-appended HTTPS URL on the final line is actionable.
-        const split = row.body.lastIndexOf("\n");
-        const raw = row.body.slice(split + 1);
-        const url = split > 0 && /^https:\/\/[^\s]+$/.test(raw) && httpsUrl(raw);
-        if (url) {
-          bubble.textContent = row.body.slice(0, split);
-          bubble.append(makeLink(url, t.open));
-        } else bubble.textContent = row.body;
+        renderAnswer(bubble, row.body);
       } else bubble.textContent = row.body;
       if (row.filename) {
         if (row.key) bubble.append(downloadButton(row.key, row.filename));
@@ -426,14 +481,17 @@ export function mount(options: PanelOptions): Panel | undefined {
     if (contact && config.contactEmail && /^[^\s@?&]+@[^\s@?&]+$/.test(config.contactEmail)) {
       status.append(" ", makeLink(`mailto:${config.contactEmail}`, config.contactEmail));
     }
-    sendError.textContent = sendFeedback;
+    if (sendError.textContent !== sendFeedback) sendError.textContent = sendFeedback;
     composer.hidden = pageUnavailable;
-    legal.hidden = pageUnavailable;
+    privacyToggle.hidden = pageUnavailable || !accepted;
+    legal.hidden = pageUnavailable || (accepted && privacyToggle.getAttribute("aria-expanded") !== "true");
+    uploadStatus.hidden = !upload;
+    composer.setAttribute("aria-busy", String(busy));
     field.disabled = !!lock;
     field.readOnly = busy;
     const length = [...field.value].length;
     const seconds = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
-    sendButton.textContent = busy ? t.sending : seconds ? `${seconds} s` : sendFeedback === t.captchaError ? t.retry : t.send;
+    sendButton.textContent = busy && !upload ? t.sending : seconds ? `${seconds} s` : sendFeedback === t.captchaError ? t.retry : t.send;
     const waiting = awaitingStaff();
     const restricted = busy || identifying || !!lock || !!seconds || waiting;
     const responder = find(".responder");
@@ -441,6 +499,15 @@ export function mount(options: PanelOptions): Panel | undefined {
     responder.hidden = !agent?.enabled || pageUnavailable;
     const name = isPaused ? t.staff : waiting ? t.transferring : t.ai;
     if (responder.textContent !== name) responder.textContent = name;
+    const received = isPaused && messages[messages.length - 1]?.authorEmail !== "shop";
+    const checking = !!replyId && !waiting && !isPaused && !lock;
+    const showDots = checking && !!replyTimer;
+    const feedback = responder.hidden ? "" : received ? t.received : showDots ? t.awaiting : checking ? t.delayed : "";
+    if (replyLabel.textContent !== feedback) replyLabel.textContent = feedback;
+    if (showDots && !dots.parentElement) replyStatus.append(dots);
+    else if (!showDots) dots.remove();
+    replyStatus.hidden = !feedback;
+    if (isPaused && root.activeElement === handoffButton) field.focus();
     handoffButton.hidden = responder.hidden || isPaused;
     handoffButton.disabled = restricted;
     if (attach) {
@@ -449,13 +516,13 @@ export function mount(options: PanelOptions): Panel | undefined {
     }
     attached.hidden = !selected || pageUnavailable;
     if (selected && isPaused) selected.analysis = false;
-    find(".attached b").textContent = selected?.file.name ?? "";
+    const filename = find(".attached b");
+    filename.title = filename.textContent = selected?.file.name ?? "";
     const disclosure = find("#bchat-disclosure");
     const recipient = !selected ? "" : selected.analysis ? t.aiFile : t.staffFile;
     if (disclosure.textContent !== recipient) disclosure.textContent = recipient;
     remove.disabled = busy;
-    if (selected) sendButton.setAttribute("aria-describedby", "bchat-disclosure");
-    else sendButton.removeAttribute("aria-describedby");
+    sendButton.setAttribute("aria-describedby", selected ? "bchat-disclosure bchat-error" : "bchat-error");
     sendButton.disabled = restricted || (!field.value.trim() && !selected) || length > max;
     counter.hidden = length < max * .8;
     counter.textContent = `${length} / ${max}`;
@@ -540,10 +607,48 @@ export function mount(options: PanelOptions): Panel | undefined {
   const pollable = () => active && !options.preview && !!session && !pageUnavailable &&
     document.visibilityState !== "hidden" && Date.now() - lastActivity < IDLE;
 
-  function schedule(delay = interval) {
+  function awaitReply(id?: string) {
+    window.clearTimeout(replyTimer);
+    replyId = id;
+    rapidPolls = id ? 2 : 0;
+    // Keep tracking the message after the animation and faster polling end.
+    replyTimer = id ? window.setTimeout(() => {
+      replyTimer = 0;
+      if (active) render();
+    }, REPLY_WINDOW) : 0;
+  }
+
+  // Never accelerate an error backoff. The API does not expose a typing flag or a moderation verdict.
+  function pollDelay() {
+    if (interval !== POLL || !replyTimer || lock) return interval;
+    // The visitor token allows a burst of five requests, then one per three seconds.
+    return rapidPolls > 0 ? REPLY_POLL : 4_000;
+  }
+
+  function schedule(delay = pollDelay()) {
     window.clearTimeout(pollTimer);
     pollTimer = 0;
     if (pollable()) pollTimer = window.setTimeout(() => void poll(), delay);
+  }
+
+  function reconcileUploads() {
+    if (!thread || !interruptedUploads.size) return;
+    for (const message of messages) {
+      // The visitor endpoint exposes attachment keys only on the visitor's own messages.
+      if (!interruptedUploads.has(message.id) || !message.attachmentKey || message.system || message.agent ||
+        !message.authorEmail || message.authorEmail === "shop" || message.authorEmail === "system" ||
+        message.deleted || message.status === "pending") continue;
+      interruptedUploads.delete(message.id);
+      if (!persisted) {
+        persisted = true;
+        remember();
+      }
+      if (draft?.clientId !== message.id || selected !== draft.upload) continue;
+      if (field.value.trim() === draft.body) field.value = "";
+      selected = undefined;
+      draft = undefined;
+      if (sendFeedback === t.stopped) sendFeedback = "";
+    }
   }
 
   async function poll(refresh = false) {
@@ -559,6 +664,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       if (!session) { render(); return; }
     }
     pollInFlight = true;
+    if (rapidPolls) rapidPolls--;
     const { token } = session;
     try {
       const result = await transport(token).getVisitorThread();
@@ -585,6 +691,13 @@ export function mount(options: PanelOptions): Panel | undefined {
         )];
       }
       messages = result.messages;
+      reconcileUploads();
+      if (replyId) {
+        const sent = messages.findIndex((message) => message.id === replyId);
+        if (paused() || (sent >= 0 && messages.slice(sent + 1).some((message) => message.authorEmail === "shop"))) {
+          awaitReply();
+        }
+      }
       pollingHasMore = result.hasMore;
       const last = messages[messages.length - 1];
       if (last && !page) write(`${key}:seen`, last.id);
@@ -614,10 +727,11 @@ export function mount(options: PanelOptions): Panel | undefined {
       pollInFlight = false;
       if (active) {
         expirePending();
+        if (replyId && pending.some((item) => item.failed && item.message.id === replyId)) awaitReply();
         render();
         const next = pollAgain;
         pollAgain = false;
-        schedule(next ? 0 : interval);
+        schedule(next ? 0 : pollDelay());
       }
     }
   }
@@ -670,6 +784,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     restoreStoredSession();
     syncBuyer();
     render();
+    let uploadSession: VisitorSession | undefined;
     try {
       if (options.preview) {
         notice = t.preview;
@@ -696,9 +811,17 @@ export function mount(options: PanelOptions): Panel | undefined {
         throw new ChatError("policy_changed", 409);
       }
       if (input.upload && paused()) input.upload.analysis = false;
-      const message = input.upload
-        ? await uploadFile(options, session.token, input.upload, input.clientId, input.body, source)
-        : await transport(session.token).sendVisitorMessage({ ...input, pageUrl: source });
+      let message: ChatMessage;
+      if (input.upload) {
+        uploadSession = session;
+        upload = new AbortController();
+        uploadTimer = window.setTimeout(() => upload?.abort("timeout"), 45_000);
+        render();
+        message = await uploadFile(options, session.token, input.upload, input.clientId, input.body, source, upload.signal);
+        interruptedUploads.delete(input.clientId);
+      } else {
+        message = await transport(session.token).sendVisitorMessage({ ...input, pageUrl: source });
+      }
       const next = { draft: input, message, acceptedAt: Date.now() };
       pending = [...pending.filter((item) => item !== retry), next];
       if (input.requestStaff) handoffDraft = undefined;
@@ -710,12 +833,20 @@ export function mount(options: PanelOptions): Panel | undefined {
       persisted = true;
       accepted = true;
       remember();
-      if (awaitingStaff()) schedule(1000);
-      else if (!pollTimer && !pollInFlight) schedule(POLL);
+      awaitReply(agent?.enabled && !paused() && !awaitingStaff() ? message.id : undefined);
+      if (interval === POLL && (replyId || awaitingStaff())) schedule(replyId ? REPLY_POLL : 1000);
+      else if (!pollTimer && !pollInFlight) schedule();
       requestAnimationFrame(scrollBottom);
     } catch (error) {
-      handleError(error);
+      if (upload?.signal.aborted) {
+        if (!uploadSession || uploadSession !== session) return;
+        interruptedUploads.add(input.clientId);
+        sendFeedback = t.stopped;
+        void poll(true);
+      } else handleError(error);
     } finally {
+      window.clearTimeout(uploadTimer);
+      upload = undefined;
       abortChallenge = undefined;
       busy = false;
       render();
@@ -779,7 +910,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     menu.hidden = !open;
     menuButton.setAttribute("aria-expanded", String(open));
     if (open) reportLink.href = reportHref();
-    if (open) menu.querySelector("a")?.focus();
+    if (open) menu.querySelector<HTMLElement>("[role=menuitem]:not([hidden])")?.focus();
   }
 
   const isMenuControl = (node: EventTarget | null) =>
@@ -794,7 +925,11 @@ export function mount(options: PanelOptions): Panel | undefined {
     toggleMenu(open);
     if (!open) menuButton.focus();
   };
-  menu.onclick = () => { toggleMenu(false); menuButton.focus(); };
+  menu.onclick = (event) => {
+    if (event.target === addEmail) return;
+    toggleMenu(false);
+    menuButton.focus();
+  };
   closeButton.onclick = options.close;
   dialog.onkeydown = (event) => {
     if (event.key === "Escape") {
@@ -807,10 +942,11 @@ export function mount(options: PanelOptions): Panel | undefined {
     if (menuButton === root.activeElement && menu.hidden && event.key === "ArrowDown") {
       toggleMenu(true);
       event.preventDefault();
+      return;
     }
     if (!menu.hidden && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-      const links = [...menu.querySelectorAll("a")];
-      const index = links.indexOf(root.activeElement as HTMLAnchorElement);
+      const links = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]:not([hidden])")];
+      const index = links.indexOf(root.activeElement as HTMLElement);
       const next = event.key === "Home" ? 0 : event.key === "End" ? links.length - 1
         : (index + (event.key === "ArrowDown" ? 1 : links.length - 1)) % links.length;
       links[next]?.focus();
@@ -824,16 +960,29 @@ export function mount(options: PanelOptions): Panel | undefined {
     if (event.shiftKey && root.activeElement === first) { event.preventDefault(); last?.focus(); }
     if (!event.shiftKey && root.activeElement === last) { event.preventDefault(); first?.focus(); }
   };
+  privacyToggle.onclick = () => {
+    privacyToggle.setAttribute("aria-expanded", String(legal.hidden));
+    render();
+  };
+  cancel.onclick = () => {
+    upload?.abort("cancel");
+    field.focus();
+  };
   handoffButton.onclick = () => {
+    field.focus();
     handoffDraft ??= { body: t.request, clientId: crypto.randomUUID(), requestStaff: true };
     void send(handoffDraft);
   };
   if (picker && attach && agent) {
-    attach.onclick = () => picker.click();
+    attach.onclick = () => {
+      formats.hidden = false;
+      picker.click();
+    };
     picker.onchange = () => {
       const file = picker.files?.[0];
       picker.value = "";
       if (!file || busy || awaitingStaff() || policyChanged) return;
+      formats.hidden = true;
       sendFeedback = "";
       try {
         selected = selectUpload(file, agent.version, !!(agent.enabled && agent.analysis && !paused()));
@@ -864,6 +1013,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   composer.onsubmit = (event) => {
     event.preventDefault();
     if (sendButton.disabled) return;
+    formats.hidden = true;
     const body = field.value.trim();
     if ((!body && !selected) || [...body].length > max) return;
     if (draft?.body !== body || draft.upload !== selected) draft = { body, upload: selected, clientId: crypto.randomUUID() };
@@ -878,6 +1028,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     field.focus();
   };
   addEmail.onclick = () => {
+    toggleMenu(false);
     forceEmail = true;
     render();
     emailField.focus();

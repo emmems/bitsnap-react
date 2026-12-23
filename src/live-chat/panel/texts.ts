@@ -1,5 +1,12 @@
 const pl = {
   shop: "Czat ze sklepem", close: "Zamknij czat", menu: "Opcje czatu",
+  details: "Prywatność i czas przechowywania",
+  awaiting: "Czekamy na odpowiedź asystenta AI",
+  delayed: "Odpowiedź jeszcze nie dotarła. Możesz poczekać albo poprosić o pomoc obsługę.",
+  received: "Rozmowa trafiła do obsługi sklepu. Odpowiedź zobaczysz tutaj.",
+  configure: "Otwórz konfigurator", newTab: "Otwiera się w nowej karcie",
+  uploading: "Wysyłanie pliku…", downloading: "Pobieranie…", cancel: "Anuluj",
+  stopped: "Przerwano wysyłanie. Sprawdź w rozmowie, czy plik dotarł.",
   privacy: "Polityka prywatności sklepu", abuse: "Zgłoś nadużycie", back: "Wróć do sklepu",
   processing: "Sklep przetwarza dane, aby odpowiedzieć na Twoją wiadomość.",
   retention: "Rozmowę usuwamy 30 dni po ostatniej wiadomości, jeśli sklep nie odpowie. Po odpowiedzi sklepu wiadomości przechowujemy przez 90 dni.",
@@ -42,6 +49,13 @@ const pl = {
 };
 const en: typeof pl = {
   shop: "Chat with the shop", close: "Close chat", menu: "Chat options",
+  details: "Privacy and data retention",
+  awaiting: "Waiting for the AI assistant’s reply",
+  delayed: "No reply yet. You can wait or ask the shop team for help.",
+  received: "The shop team has your message. You’ll see their reply here.",
+  configure: "Open configurator", newTab: "Opens in a new tab",
+  uploading: "Uploading file…", downloading: "Downloading…", cancel: "Cancel",
+  stopped: "Upload stopped. Check the conversation to see if the file arrived.",
   privacy: "Shop privacy policy", abuse: "Report abuse", back: "Back to the shop",
   processing: "The shop processes your data to respond to your message.",
   retention: "Without a shop reply, the conversation is deleted 30 days after the last message. After a shop reply, messages are kept for 90 days.",

@@ -16,7 +16,7 @@ export function selectUpload(file: File, version: number, analysis: boolean): Up
   return { file, version, analysis: analysis && !file.type.startsWith("image/") };
 }
 
-async function request(options: PanelOptions, token: string, query: string, body?: FormData) {
+async function request(options: PanelOptions, token: string, query: string, body?: FormData, signal?: AbortSignal) {
   const endpoint = options.apiOrigin + "/api/live-chat/v1/" + encodeURIComponent(options.projectKey) + "/attachments";
   const response = await fetch(endpoint + query, {
     method: body ? "POST" : "GET",
@@ -24,7 +24,7 @@ async function request(options: PanelOptions, token: string, query: string, body
     body, credentials: "omit", redirect: "error", cache: "no-store",
     // The hosted /c/ POST needs a real Origin without disclosing the path or token.
     referrerPolicy: body ? "strict-origin" : "no-referrer",
-    signal: AbortSignal.timeout(45_000),
+    signal: signal ?? AbortSignal.timeout(45_000),
   });
   if (response.ok) return response;
   const data = await response.json().catch(() => ({}));
@@ -34,7 +34,7 @@ async function request(options: PanelOptions, token: string, query: string, body
 }
 
 export async function uploadFile(
-  options: PanelOptions, token: string, upload: Upload, clientId: string, text: string, pageUrl?: string,
+  options: PanelOptions, token: string, upload: Upload, clientId: string, text: string, pageUrl: string | undefined, signal: AbortSignal,
 ) {
   const data = new FormData();
   data.set("file", upload.file);
@@ -43,7 +43,7 @@ export async function uploadFile(
   if (pageUrl) data.set("page_url", pageUrl);
   data.set("version", String(upload.version));
   data.set("analysis", String(upload.analysis));
-  const result = await request(options, token, "", data);
+  const result = await request(options, token, "", data, signal);
   const message = mapMessage((await result.json()).message);
   if (!message.id || !message.attachmentKey) throw new ChatError("unavailable", 503);
   return message;

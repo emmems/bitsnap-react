@@ -3157,13 +3157,17 @@ The dashboard controls the shop name, colours, avatar, AI assistant and file
 policy. An existing embed picks these up from the public chat configuration.
 Keep AI credentials in the dashboard. The visitor never needs a provider key.
 A visitor can choose **Talk to a person** without sending their unfinished draft.
+The panel confirms a handoff only after the server pauses the assistant. While
+waiting for a reply it checks the thread more frequently for up to 45 seconds.
+A timeout or a silent moderation decision never creates a chat message.
 
 If the shop allows attachments, visitors can send one PDF, TXT, JPEG or PNG
 up to 10 MiB per message. Attachments go to staff by default. AI can read
 the text of eligible PDFs and TXT files only when the shop enables that
 option. The panel names the recipients before sending. Images always go
-to staff only. The visitor downloads their own file through the authenticated
-chat session.
+to staff only. Cancelling an upload stops the browser request and keeps the
+draft. A file already accepted by the server can still appear in the thread.
+The visitor downloads their own file through the authenticated chat session.
 
 The chat can also speak first with a **proactive message**. It has two looks:
 
