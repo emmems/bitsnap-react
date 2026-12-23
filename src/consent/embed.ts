@@ -81,6 +81,8 @@ export function readScriptOptions(script: HTMLElement | null): ConsentOptions {
   const config: Partial<ConsentConfig> = {};
   const accent = safeColor(get("accent"));
   if (accent) config.accentColor = accent;
+  const equalButtons = get("equal-buttons");
+  if (equalButtons === "true" || equalButtons === "false") config.equalButtons = equalButtons === "true";
   const branding = parseBranding(get("branding"));
   if (branding) config.branding = branding;
   if (preview) {

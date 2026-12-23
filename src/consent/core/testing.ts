@@ -1,6 +1,7 @@
 import { JSDOM } from "jsdom";
 
-import { EXIT_ANIMATION_MS } from "./ui.ts";
+/** How long the banner of `@bitsnap/core` fades out; core does not export it. */
+const EXIT_ANIMATION_MS = 200;
 
 /** Fresh jsdom page installed as the global window/document. */
 export function setupDom(body = "", url = "https://shop.example.test/") {

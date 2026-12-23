@@ -22,6 +22,7 @@ const branding: ConsentBranding = {
 
 const config: Partial<ConsentConfig> = {
   version: 2,
+  equalButtons: true,
   branding,
   categories: { analytics: true, marketing: true, preferences: false },
   services: [{ name: "Google Analytics", category: "analytics", cookies: ["_ga"] }],

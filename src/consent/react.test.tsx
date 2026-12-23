@@ -49,6 +49,36 @@ describe("<BitsnapConsent> and the first events", () => {
     await view.unmount();
   });
 
+  it("takes equalButtons from config, and does not ask again when it changes", async () => {
+    const banner = () => page.win.document.getElementById("bitsnap-consent")?.shadowRoot ?? null;
+    const reject = () => banner()!.querySelector<HTMLElement>(".banner .btn")!;
+    const element = (equalButtons?: boolean) =>
+      React.createElement(BitsnapConsent, { locale: "en", config: equalButtons === undefined ? {} : { equalButtons } });
+    const container = page.win.document.createElement("div");
+    page.win.document.body.appendChild(container);
+    const root = createRoot(container);
+    const render = async (equalButtons?: boolean) => {
+      await React.act(async () => root.render(element(equalButtons)));
+      await React.act(async () => void (await page.win.BitsnapConsent!.ready));
+    };
+    try {
+      await render();
+      assert.deepEqual([reject().className, reject().textContent], ["btn alt", "Reject all"]);
+      await render(true);
+      assert.deepEqual([reject().className, reject().textContent], ["btn", "Reject all"]);
+      await React.act(async () => reject().click());
+      const choice = page.win.BitsnapConsent!.get();
+      assert.deepEqual(choice?.c, { analytics: false, marketing: false, preferences: false });
+      await render(false);
+      assert.equal(banner(), null, "no banner after the option changed");
+      assert.deepEqual(page.win.BitsnapConsent!.get(), choice);
+    } finally {
+      page.win.BitsnapConsent?.reset();
+      page.win.document.cookie = "bitsnap_consent=; Path=/; Max-Age=0";
+      await React.act(async () => root.unmount());
+    }
+  });
+
   it("holds the first events of the page's children until consent is known", async () => {
     const events: string[] = [];
     // The project config is slow, so consent stays unknown while the children's first effects run.

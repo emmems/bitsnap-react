@@ -8,8 +8,8 @@ import { useCheckoutStore } from "./state";
 
 /**
  * Set on `<html>` while any cart is open (D19). A contract with the consent
- * module (`src/consent/core/ui.ts`), which hides its banner while it is
- * present; that module must not import the cart, so the literal is written
+ * module (`src/consent/ui.ts` in `@bitsnap/core`), which hides its banner while
+ * it is present; that module must not import the cart, so the literal is written
  * in both places.
  */
 export const CART_OPEN_ATTRIBUTE = "data-bitsnap-cart-open";

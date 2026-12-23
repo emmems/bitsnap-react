@@ -355,8 +355,8 @@ Rules:
   products still map onto shadcn variables; `resolveBoundaryStyle` skips a
   mapping whose value reads that same variable.
 - `data-bitsnap-cart-open` on `<html>` while a cart is open is a contract with
-  the consent module (`src/consent/core/ui.ts` mirrors it and hides its
-  banner); the literal is repeated on both sides because consent must not
+  the consent module (`src/consent/ui.ts` in `@bitsnap/core` mirrors it and
+  hides its banner); the literal is repeated on both sides because consent must not
   import the cart.
 
 ## Chat (`ChatThread`, `Channel`, panel "Wiadomości")

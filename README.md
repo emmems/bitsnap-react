@@ -75,6 +75,26 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.51.0
+
+- **The consent banner has a clear main button.** "Reject all" is now outlined
+  and stands to the left of the filled "Accept all", and "Settings" is an
+  underlined text button. "Reject all" keeps the same size, font, row and
+  layer, and full text contrast. In the settings layer only the order changes.
+  The two buttons stay side by side on phones from 320 px at normal text size.
+- **New option for equal buttons.** `config: { equalButtons: true }`, or
+  `data-equal-buttons="true"` on the script tag, fills "Reject all" in the
+  first layer exactly like "Accept all". Some EU authorities (Austria, Italy,
+  France) want equal buttons, and this option gives them. The project config
+  can carry `equalButtons` too; the page's own value wins, also when it is
+  `false`.
+- **This look is not opt-in.** 1.51.0 fits every `^1.x` range, so a site gets
+  the new buttons when it next refreshes its lockfile. Set `equalButtons` if
+  you need equal buttons.
+- Visitors who already chose are not asked again, neither after the upgrade
+  nor when `equalButtons` changes.
+- Upgrades `@bitsnap/core` to `^0.4.0`.
+
 ## 1.50.0
 
 - Upgrades `@bitsnap/core` to `^0.3.1`: the consent banner defaults to `center`,
@@ -3019,7 +3039,7 @@ Declare the cookie in your banner's cookie list (category `analytics`, purpose "
 
 ## Cookie consent (Bitsnap Consent)
 
-An embeddable cookie banner with equal "Accept all" / "Reject all" buttons, per-category settings, light and dark themes, Polish and English texts, and Google Consent Mode v2. It renders in a Shadow DOM, stores only one first-party cookie (`bitsnap_consent`) and never uses `localStorage`.
+An embeddable cookie banner with "Reject all" (outlined) and "Accept all" (filled) side by side in the first layer, per-category settings, light and dark themes, Polish and English texts, and Google Consent Mode v2. It renders in a Shadow DOM, stores only one first-party cookie (`bitsnap_consent`) and never uses `localStorage`.
 
 ### Script tag
 
@@ -3027,7 +3047,7 @@ An embeddable cookie banner with equal "Accept all" / "Reject all" buttons, per-
 <script src="https://bitsnap.pl/embed/v1/consent.js" data-project="pk_…" defer></script>
 ```
 
-The standalone file is `dist/embed/consent.js` (about 9 KB gzipped, no React). Attributes: `data-project`, `data-theme="auto|light|dark"`, `data-locale="auto|pl|en"`, `data-position="bottom|bottom-left|bottom-right"`, `data-privacy-url`, `data-scope="project"`, `data-api-host`, `data-collect-host`, `data-gcm="on|off"`, `data-categories="analytics,marketing"` (used when there is no remote config), `data-reload-on-withdraw="true"`.
+The standalone file is `dist/embed/consent.js` (about 14 KB gzipped, no React). Attributes: `data-project`, `data-theme="auto|light|dark"`, `data-locale="auto|pl|en"`, `data-position="center|bottom|bottom-left|bottom-right"`, `data-equal-buttons="true|false"` (see [Equal buttons](#equal-buttons)), `data-privacy-url`, `data-scope="project"`, `data-api-host`, `data-collect-host`, `data-gcm="on|off"`, `data-categories="analytics,marketing"` (used when there is no remote config), `data-reload-on-withdraw="true"`.
 
 For a live preview in a settings page, add `data-preview="on"`: the banner is shown on every load, nothing is read from or written to the cookie, and nothing is sent to the collect host. `data-title` and `data-description` replace the banner heading and text (the same options exist as `preview`, `title` and `description` in the core `ConsentOptions`).
 
@@ -3047,6 +3067,20 @@ function CookieSettings() {
 ```
 
 `<BitsnapConsent />` renders nothing on the server. A `config` prop (`ConsentConfig`, partial) overrides the project config.
+
+### Equal buttons
+
+By default "Reject all" is outlined and "Accept all" is filled. Both have the same size and stand in the same row. Some EU authorities (Austria, Italy, France) want equal buttons. This option gives them: "Reject all" is then filled exactly like "Accept all" in the first layer. In the settings layer the two buttons are always equal.
+
+```html
+<script src="https://bitsnap.pl/embed/v1/consent.js" data-project="pk_…" data-equal-buttons="true" defer></script>
+```
+
+```tsx
+<BitsnapConsent projectKey="pk_…" config={{ equalButtons: true }} />
+```
+
+The project config can carry `equalButtons` as well. A value on the page wins over it, so `false` switches it off; any attribute value other than `true` or `false` is ignored. Changing the option never asks visitors for consent again.
 
 ### Loading scripts after consent
 

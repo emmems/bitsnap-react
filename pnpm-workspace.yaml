@@ -2,4 +2,4 @@ allowBuilds:
   esbuild: true
   msw: true
 minimumReleaseAgeExclude:
-  - '@bitsnap/core@0.1.0'
+  - '@bitsnap/core'

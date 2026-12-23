@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 describe("consent banner", () => {
-  it("shows both layers' content, equal buttons and the Powered by link", async () => {
+  it("shows both layers' content, an outlined Reject before a filled Accept and the Powered by link", async () => {
     const dom = setupDom();
     const api = make();
     await api.ready;
@@ -43,8 +43,10 @@ describe("consent banner", () => {
     assert.equal(root.querySelector(".banner")!.getAttribute("aria-live"), "polite");
     assert.equal(root.querySelector(".banner .title")!.textContent, "Which cookies can we use?");
     const buttons = Array.from(root.querySelectorAll(".banner .btn"));
-    assert.deepEqual(buttons.map((b) => b.textContent), ["Accept all", "Reject all"]);
-    assert.equal(buttons[0].className, buttons[1].className);
+    assert.deepEqual(
+      buttons.map((b) => [b.className, b.textContent]),
+      [["btn alt", "Reject all"], ["btn", "Accept all"]],
+    );
     const powered = root.querySelector<HTMLAnchorElement>(".banner .foot a.powered")!;
     assert.equal(powered.href, "https://bitsnap.pl/");
     assert.equal(powered.target, "_blank");
@@ -335,21 +337,21 @@ describe("consent banner", () => {
     assert.equal(doc.activeElement, host);
   });
 
-  it("offers Accept all, Reject all and Save choices in the settings, with the final button filled", async () => {
+  it("offers Reject all, Accept all and Save choices in the settings, with the final button filled", async () => {
     const dom = setupDom();
     const api = make();
     await api.ready;
     const root = shadowOf(dom.window.document)!;
     clickButton(root, "Settings");
     const buttons = Array.from(root.querySelectorAll(".dialog .d-foot .btn"));
-    assert.deepEqual(buttons.map((b) => b.textContent), ["Accept all", "Reject all", "Save choices"]);
-    assert.equal(new Set(buttons.map((b) => b.className)).size, 1);
+    assert.deepEqual(
+      buttons.map((b) => [b.className, b.textContent]),
+      [["btn alt", "Reject all"], ["btn", "Accept all"], ["btn", "Save choices"]],
+    );
     const style = root.querySelector("style")?.textContent ?? "";
     assert.match(style, /\.btn\{background:var\(--accent\);color:var\(--on-accent\)\}/);
     assert.match(style, /\.dialog \.btn:not\(:last-child\)\{[^}]*background:transparent/);
-    assert.match(style, /\.dialog \.btn:last-child\{flex-basis:100%\}/);
-    const dialogReject = buttons[1] as HTMLButtonElement;
-    dialogReject.click();
+    clickButton(root.querySelector(".dialog")!, "Reject all");
     assert.deepEqual(api.get()?.c, { analytics: false, marketing: false, preferences: false });
   });
 });
@@ -383,9 +385,12 @@ describe("cart open (D19)", () => {
   });
 
   it("hides only the banner, with visibility, so it returns as it was", async () => {
-    const { STYLES } = await import("./styles.ts");
-    assert.match(STYLES, /\.root\[data-cart-open\] \.banner\{visibility:hidden\}/);
-    assert.doesNotMatch(STYLES, /data-cart-open\] \.(overlay|dialog)/, "the settings layer is untouched");
+    const dom = setupDom();
+    const api = make();
+    await api.ready;
+    const style = shadowOf(dom.window.document)!.querySelector("style")?.textContent ?? "";
+    assert.match(style, /\.root\[data-cart-open\] \.banner\{visibility:hidden\}/);
+    assert.doesNotMatch(style, /data-cart-open\] \.(overlay|dialog)/, "the settings layer is untouched");
   });
 
   it("stops watching after destroy()", async () => {

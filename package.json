@@ -1,6 +1,6 @@
 {
   "name": "bitsnap-react",
-  "version": "1.50.0",
+  "version": "1.51.0",
   "description": "This is Bitsnap React library for easy integration with any website which is using React framework",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -71,7 +71,7 @@
     "typescript": "^5.6.3"
   },
   "dependencies": {
-    "@bitsnap/core": "^0.3.1",
+    "@bitsnap/core": "^0.4.0",
     "@bufbuild/protobuf": "^2.10.0",
     "@connectrpc/connect": "^2.1.0",
     "@connectrpc/connect-query": "^2.1.0",

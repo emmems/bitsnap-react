@@ -55,6 +55,51 @@ describe("consent embed", () => {
     assert.equal(options.position, "center");
   });
 
+  it("reads data-equal-buttons only as true or false", () => {
+    const dom = setupDom(
+      ["true", "false", "", "1", "TRUE", "yes"].map((value) => `<script data-equal-buttons="${value}"></script>`).join(""),
+    );
+    const read = Array.from(dom.window.document.querySelectorAll("script")).map(
+      (script) => readScriptOptions(script).config,
+    );
+    assert.deepEqual(read, [
+      { equalButtons: true },
+      { equalButtons: false },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("lets data-equal-buttons win over the project config, which works without the attribute", async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      for (const [remote, attribute, reject] of [
+        [undefined, "", "btn alt"],
+        [true, "", "btn"],
+        [true, `data-equal-buttons="false"`, "btn alt"],
+        [false, `data-equal-buttons="true"`, "btn"],
+        [true, `data-equal-buttons="maybe"`, "btn"],
+      ] as const) {
+        globalThis.fetch = (async () =>
+          Response.json({ enabled: true, config: { version: 1, equalButtons: remote } })) as typeof fetch;
+        const dom = setupDom(`<script id="s" data-project="pk_test" data-locale="en" ${attribute}></script>`);
+        const api = init(dom.window.document.getElementById("s"))!;
+        await api.ready;
+        const buttons = Array.from(shadowOf(dom.window.document)!.querySelectorAll(".banner .btn"));
+        assert.deepEqual(
+          buttons.map((b) => [b.className, b.textContent]),
+          [[reject, "Reject all"], ["btn", "Accept all"]],
+          `project ${remote}, ${attribute}`,
+        );
+        api.destroy();
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("parses data-branding safely into options.config.branding and preserves data-accent", () => {
     const dom = setupDom(
       `<script id="s" data-accent="#123456" data-branding='{"name":" My Shop ","logoUrl":"https://cdn.example/logo.png","darkLogoUrl":"http://insecure.example/logo.png","accentColor":"#ff0000","background":"#fff","text":"#111","border":"bad","radiusPx":12,"dark":true,"extra":"nope","__proto__":{"polluted":true}}'></script>`,
