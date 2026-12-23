@@ -1,7 +1,8 @@
 import { ChatError, createVisitorChatClient } from "../../chat/client";
 import type { ChatMessage, VisitorThread } from "../../chat/types";
 import { contrastRatio, ensure, onColor } from "../../consent/core/contrast";
-import { PROTOCOL, type ChatConfig, type Panel, type PanelOptions, type VisitorSession } from "../protocol";
+import { PROTOCOL, type ChatConfig, type Panel, type PanelHandoff, type PanelOptions, type VisitorSession } from "../protocol";
+import { avatarImage, httpsUrl, TYPING_MS, typingDots } from "../speaker";
 import { buyerSession, identityChanged, loadSession, read, sessionKey, validSession, write } from "../storage";
 import { requestSession } from "./api";
 import { challenge } from "./captcha";
@@ -13,15 +14,6 @@ const IDLE = 30 * 60_000;
 const SEND_TIMEOUT = 30_000;
 type Draft = { body: string; clientId: string };
 type Pending = { draft: Draft; message: ChatMessage; acceptedAt: number; failed?: boolean; retryable?: boolean };
-
-function httpsUrl(raw: string | null | undefined): string | undefined {
-  if (!raw) return;
-  try {
-    const url = new URL(raw);
-    if (url.protocol === "https:" && !url.username && !url.password) return url.href;
-  } catch { /* Seller URL is optional. */ }
-  return undefined;
-}
 
 export function mount(options: PanelOptions): Panel | undefined {
   if (options.protocol !== PROTOCOL) return;
@@ -106,6 +98,9 @@ export function mount(options: PanelOptions): Panel | undefined {
   const avatar = find(".avatar");
   avatar.hidden = !config.texts?.shopName;
   avatar.textContent = Array.from(shop.trim())[0]?.toLocaleUpperCase(locale) ?? "";
+  // The initial comes back when the picture does not load.
+  const picture = avatarImage([config.look?.avatarUrl], "avatar", avatar);
+  if (picture) avatar.replaceWith(picture);
   dialog.toggleAttribute("data-page", page);
   closeButton.hidden = page;
   const shopUrl = httpsUrl(options.shopUrl);
@@ -152,6 +147,11 @@ export function mount(options: PanelOptions): Panel | undefined {
   let sendFeedback = "";
   let notice = "";
   let contact = false;
+  // A clicked proactive message replaces the greeting in this panel. It is never sent or stored.
+  let greeting = config.texts?.greeting;
+  /** Timer of the dots that stand in for the greeting; 0 when it is on screen. */
+  let typing = 0;
+  let typed = false;
   let max = config.limits?.messageMax || 1000;
   const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
@@ -221,6 +221,24 @@ export function mount(options: PanelOptions): Panel | undefined {
 
   function scrollBottom() { scroll.scrollTop = scroll.scrollHeight; }
 
+  function stopTyping() {
+    window.clearTimeout(typing);
+    typing = 0;
+  }
+
+  /** The first greeting of a tab arrives after typing dots. A later opening shows it at once. */
+  function greet(seen?: boolean) {
+    if (!greeting || session || page || options.preview) return;
+    const again = read(`${key}:greeted`, true);
+    write(`${key}:greeted`, "1", true);
+    if (again || seen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    typing = window.setTimeout(() => {
+      typing = 0;
+      typed = true;
+      render();
+    }, TYPING_MS);
+  }
+
   function history() {
     const first = messages[0];
     const firstTime = Date.parse(first?.createdAt ?? "");
@@ -232,8 +250,13 @@ export function mount(options: PanelOptions): Panel | undefined {
 
   function renderMessages() {
     const nearBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 70;
-    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: string; retry?: Pending }[] = [];
-    if (config.texts?.greeting && !pageUnavailable) rows.push({ id: "greeting", body: config.texts.greeting, label: shop });
+    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: string; retry?: Pending; className?: string }[] = [];
+    // The greeting comes before the conversation, so it cannot arrive after its first message.
+    if (messages.length || pending.length) stopTyping();
+    if (greeting && !pageUnavailable) {
+      rows.push(typing ? { id: "typing", body: "", label: shop, className: "row typing" }
+        : { id: "greeting", body: greeting, label: shop, className: typed ? "row typed" : undefined });
+    }
     let previousDate: string | undefined;
     for (const message of history()) {
       if (message.deleted) continue;
@@ -283,7 +306,7 @@ export function mount(options: PanelOptions): Panel | undefined {
         continue;
       }
       node.dataset.signature = signature;
-      node.className = row.divider ?? (row.own ? "row own" : "row");
+      node.className = row.className ?? row.divider ?? (row.own ? "row own" : "row");
       if (row.divider) {
         node.textContent = row.body;
         continue;
@@ -293,7 +316,11 @@ export function mount(options: PanelOptions): Panel | undefined {
       label.textContent = row.label;
       const bubble = document.createElement("p");
       bubble.className = "bubble";
-      bubble.textContent = row.body;
+      if (row.id === "typing") {
+        // Hidden from the live region: a screen reader hears only the greeting.
+        node.setAttribute("aria-hidden", "true");
+        bubble.append(typingDots("typing-dots"));
+      } else bubble.textContent = row.body;
       node.replaceChildren(label, bubble);
       if (row.state) {
         const state = document.createElement("small");
@@ -726,9 +753,26 @@ export function mount(options: PanelOptions): Panel | undefined {
     scrollBottom();
   };
 
+  /** Prefills the composer. Text the visitor already typed wins, and nothing is sent. */
+  function applyHandoff(handoff: PanelHandoff | undefined) {
+    if (typeof handoff?.message === "string" && handoff.message.trim()) greeting = handoff.message;
+    if (handoff?.seen) stopTyping();
+    if (typeof handoff?.draft === "string" && !field.value.trim()) field.value = handoff.draft;
+  }
+
+  function focusField() {
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }
+
   return {
-    open() {
-      if (active) return;
+    open(handoff) {
+      applyHandoff(handoff);
+      if (active) {
+        render();
+        if (handoff?.draft && !field.disabled) focusField();
+        return;
+      }
       active = true;
       life = new AbortController();
       const listener = { signal: life.signal };
@@ -739,9 +783,13 @@ export function mount(options: PanelOptions): Panel | undefined {
       lastActivity = Date.now();
       setTheme();
       viewport();
+      greet(handoff?.seen);
       render();
       // The hosted /c/ page is a page, not a dialog: it opens with nothing focused, as any page does.
-      if (!page) (field.disabled || pageUnavailable ? menuButton : field).focus();
+      if (!page) {
+        if (field.disabled || pageUnavailable) menuButton.focus();
+        else focusField();
+      }
       dialog.addEventListener("input", activity, listener);
       dialog.addEventListener("click", activity, listener);
       dialog.addEventListener("focusin", activity, listener);
@@ -772,6 +820,10 @@ export function mount(options: PanelOptions): Panel | undefined {
       active = false;
       life?.abort();
       abortChallenge?.abort();
+      stopTyping();
+      // A hidden panel would play the reveal again when it opens.
+      typed = false;
+      log.querySelector(".typed")?.classList.remove("typed");
       window.clearTimeout(pollTimer);
       pollTimer = 0;
       if (scrollerLocked) document.documentElement.style.overflow = previousOverflow;
@@ -793,6 +845,7 @@ type HostedPageConfig = {
   greeting: string;
   accent: string;
   theme: ChatConfig["look"]["theme"];
+  avatarUrl?: string;
   privacyUrl: string | null;
   contactEmail: string | null;
   limits: ChatConfig["limits"];
@@ -811,7 +864,7 @@ export function mountHostedPage() {
       projectId: data.projectId,
       chatUrl: data.chatUrl,
       texts: { greeting: data.greeting, shopName: data.shopName },
-      look: { accent: data.accent, theme: data.theme, position: "bottom-right" },
+      look: { accent: data.accent, theme: data.theme, position: "bottom-right", avatarUrl: data.avatarUrl },
       privacyUrl: data.privacyUrl,
       contactEmail: data.contactEmail,
       limits: data.limits,

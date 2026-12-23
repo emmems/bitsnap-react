@@ -143,7 +143,7 @@ test("first send waits for correctly bound Turnstile, then offers and saves emai
   };
   const panel = mount(options)!;
   close = panel.close;
-  panel.open();
+  panel.open({ seen: true });
   assert.equal(target.querySelector(".bubble")?.textContent, "<em>Witaj!</em>");
   assert.equal(target.querySelector(".bubble em"), null);
   const field = target.querySelector("textarea")!;

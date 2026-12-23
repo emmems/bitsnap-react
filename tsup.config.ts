@@ -71,6 +71,7 @@ const liveChatEmbeds: Options = {
   entry: {
     "bitsnap-chat": "src/live-chat/loader.ts",
     "bitsnap-chat-panel": "src/live-chat/panel/index.ts",
+    "bitsnap-chat-message": "src/live-chat/message/index.ts",
   },
   globalName: undefined,
   define: { BITSNAP_REACT_EMBED_VERSION: JSON.stringify(version) },
@@ -92,6 +93,7 @@ export default defineConfig((overrideOptions) => {
       returns: "src/returns/index.ts",
       contact: "src/contact/index.ts",
       newsletter: "src/newsletter/index.ts",
+      "live-chat": "src/live-chat/index.ts",
       catalog: "src/catalog/index.ts",
       cart: "src/cart/index.ts",
       course: "src/course/index.ts",

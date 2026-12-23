@@ -84,6 +84,13 @@ const requiredFiles = [
   "analytics.d.ts",
   "analytics.d.mts",
   "embed/analytics.js",
+  "live-chat.js",
+  "live-chat.mjs",
+  "live-chat.d.ts",
+  "live-chat.d.mts",
+  "embed/bitsnap-chat.js",
+  "embed/bitsnap-chat-panel.js",
+  "embed/bitsnap-chat-message.js",
   "viewer3d.mjs",
   "viewer3d.d.mts",
 ];

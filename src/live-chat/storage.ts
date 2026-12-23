@@ -4,15 +4,18 @@ import type { PanelOptions, VisitorSession } from "./protocol";
 const memory = new Map<string, string | null>();
 export const sessionKey = (project: string) => `bitsnap-chat:${project}`;
 
-export function read(key: string): string | null {
+/** `tab` uses `sessionStorage`. A blocked storage falls back to memory. */
+const area = (tab?: boolean) => tab ? sessionStorage : localStorage;
+
+export function read(key: string, tab?: boolean): string | null {
   if (memory.has(key)) return memory.get(key) ?? null;
-  try { return localStorage.getItem(key); } catch { return null; }
+  try { return area(tab).getItem(key); } catch { return null; }
 }
 
-export function write(key: string, value: string | null) {
+export function write(key: string, value: string | null, tab?: boolean) {
   try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
+    if (value === null) area(tab).removeItem(key);
+    else area(tab).setItem(key, value);
     memory.delete(key);
   } catch {
     memory.set(key, value);
