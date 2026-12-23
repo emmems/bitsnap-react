@@ -5,7 +5,7 @@ import { PROTOCOL, type ChatConfig, type Panel, type PanelHandoff, type PanelOpt
 import { avatarImage, httpsUrl, TYPING_MS, typingDots } from "../speaker";
 import { buyerSession, identityChanged, loadSession, read, sessionKey, validSession, write } from "../storage";
 import { requestSession } from "./api";
-import { downloadFile, selectUpload, uploadFile, type Upload } from "./attachments";
+import { downloadFile, selectUpload, uploadFile, visitorUpload, type Upload } from "./attachments";
 import { challenge } from "./captcha";
 import { styles } from "./styles";
 import { texts } from "./texts";
@@ -159,7 +159,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   let rapidPolls = 0;
   let upload: AbortController | undefined;
   let uploadTimer = 0;
-  // Aborting a POST cannot undo delivery. Keep just its id until the thread confirms it.
+  // A lost response or aborted POST can still mean delivery. Keep just the id until the thread confirms it.
   const interruptedUploads = new Set<string>();
   let cooldownTimer = 0;
   let cooldownUntil = 0;
@@ -634,10 +634,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   function reconcileUploads() {
     if (!thread || !interruptedUploads.size) return;
     for (const message of messages) {
-      // The visitor endpoint exposes attachment keys only on the visitor's own messages.
-      if (!interruptedUploads.has(message.id) || !message.attachmentKey || message.system || message.agent ||
-        !message.authorEmail || message.authorEmail === "shop" || message.authorEmail === "system" ||
-        message.deleted || message.status === "pending") continue;
+      if (!interruptedUploads.has(message.id) || message.status === "pending" || !visitorUpload(message)) continue;
       interruptedUploads.delete(message.id);
       if (!persisted) {
         persisted = true;
@@ -784,7 +781,6 @@ export function mount(options: PanelOptions): Panel | undefined {
     restoreStoredSession();
     syncBuyer();
     render();
-    let uploadSession: VisitorSession | undefined;
     try {
       if (options.preview) {
         notice = t.preview;
@@ -813,11 +809,22 @@ export function mount(options: PanelOptions): Panel | undefined {
       if (input.upload && paused()) input.upload.analysis = false;
       let message: ChatMessage;
       if (input.upload) {
-        uploadSession = session;
+        const uploadSession = session;
         upload = new AbortController();
         uploadTimer = window.setTimeout(() => upload?.abort("timeout"), 45_000);
         render();
-        message = await uploadFile(options, session.token, input.upload, input.clientId, input.body, source, upload.signal);
+        try {
+          message = await uploadFile(options, session.token, input.upload, input.clientId, input.body, source, upload.signal);
+        } catch (error) {
+          if (uploadSession !== session) return;
+          // A definitive rejection keeps its specific error and cannot trigger reconciliation.
+          if (error instanceof ChatError && error.status >= 400 && error.status < 500 && error.status !== 408) throw error;
+          interruptedUploads.add(input.clientId);
+          sendFeedback = t.stopped;
+          void poll(true);
+          return;
+        }
+        if (uploadSession !== session) return;
         interruptedUploads.delete(input.clientId);
       } else {
         message = await transport(session.token).sendVisitorMessage({ ...input, pageUrl: source });
@@ -838,12 +845,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       else if (!pollTimer && !pollInFlight) schedule();
       requestAnimationFrame(scrollBottom);
     } catch (error) {
-      if (upload?.signal.aborted) {
-        if (!uploadSession || uploadSession !== session) return;
-        interruptedUploads.add(input.clientId);
-        sendFeedback = t.stopped;
-        void poll(true);
-      } else handleError(error);
+      handleError(error);
     } finally {
       window.clearTimeout(uploadTimer);
       upload = undefined;

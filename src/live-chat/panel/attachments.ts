@@ -1,4 +1,5 @@
 import { ChatError, mapMessage } from "../../chat/client";
+import type { ChatMessage } from "../../chat/types";
 import type { PanelOptions } from "../protocol";
 
 export type Upload = { file: File; version: number; analysis: boolean };
@@ -33,6 +34,12 @@ async function request(options: PanelOptions, token: string, query: string, body
   });
 }
 
+// The visitor endpoint exposes attachment keys only on the visitor's own messages.
+export function visitorUpload(message: ChatMessage) {
+  return !!message.authorEmail && message.authorEmail !== "shop" && message.authorEmail !== "system" &&
+    !message.system && !message.agent && !message.deleted && /^lc_[0-9a-f]{32}$/.test(message.attachmentKey ?? "");
+}
+
 export async function uploadFile(
   options: PanelOptions, token: string, upload: Upload, clientId: string, text: string, pageUrl: string | undefined, signal: AbortSignal,
 ) {
@@ -45,7 +52,7 @@ export async function uploadFile(
   data.set("analysis", String(upload.analysis));
   const result = await request(options, token, "", data, signal);
   const message = mapMessage((await result.json()).message);
-  if (!message.id || !message.attachmentKey) throw new ChatError("unavailable", 503);
+  if (message.id !== clientId || !visitorUpload(message)) throw new ChatError("unavailable", 503);
   return message;
 }
 

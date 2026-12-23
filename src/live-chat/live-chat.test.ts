@@ -563,6 +563,13 @@ const agentConfig: ChatConfig = {
   agent: { enabled: true, uploads: true, analysis: true, version: 31 },
 };
 
+function acceptedUpload(body: BodyInit) {
+  const message = body instanceof FormData
+    ? { id: body.get("client_id"), author_email: "v-6162@visitor.invalid", attachment_key: "lc_" + "a".repeat(32) }
+    : { id: "m" };
+  return Response.json({ message }, { status: 202 });
+}
+
 function agentPanel(t: { after(fn: () => void): void }, settings = agentConfig) {
   let close = () => {};
   t.after(() => close());
@@ -613,7 +620,7 @@ test("hand-off preserves the unsent draft and the visitor's attachment can no lo
   globalThis.fetch = async (url, init) => {
     if (init?.body) {
       submitted.push(init.body instanceof FormData ? init.body : JSON.parse(String(init.body)));
-      return Response.json({ message: { id: "m", attachment_key: "lc_" + "a".repeat(32) } }, { status: 202 });
+      return acceptedUpload(init.body);
     }
     return Response.json({
       thread: { id: "th", agent_paused: submitted.length > 0 },
@@ -656,7 +663,7 @@ for (const mode of ["request", "photo"] as const) {
     globalThis.fetch = async (_url, init) => {
       if (!init?.body) return Response.json({ thread: { id: "th", agent_paused: false }, messages: [] });
       count++;
-      return Response.json({ message: { id: "m", attachment_key: "lc_" + "a".repeat(32) } }, { status: 202 });
+      return acceptedUpload(init.body);
     };
     chat.open();
     await next();
@@ -701,7 +708,7 @@ for (const mode of ["staff", "paused", "photo", "ai"] as const) {
     globalThis.fetch = async (url, init) => {
       if (!init?.body) return Response.json({ thread: { id: "th", agent_paused: mode === "paused" } });
       sent = { url: String(url), init };
-      return Response.json({ message: { id: "att", attachment_key: "lc_" + "a".repeat(32) } }, { status: 202 });
+      return acceptedUpload(init.body);
     };
     chat.open();
     await next();
@@ -896,7 +903,7 @@ test("the file picker exposes limits and upload cancellation keeps a retryable d
         init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
       });
     }
-    return Response.json({ message: { id: "m", attachment_key: "lc_" + "a".repeat(32) } }, { status: 202 });
+    return acceptedUpload(init.body);
   };
   chat.open();
   await next();
@@ -919,18 +926,23 @@ test("the file picker exposes limits and upload cancellation keeps a retryable d
   assert.equal(ids[0], ids[1]);
 });
 
-for (const mode of ["cancel", "timeout", "new text", "new file"] as const) {
-  test("a confirmed first upload survives reload after interruption: " + mode, async (t) => {
+for (const mode of [
+  "cancel", "timeout", "new text", "new file", "offline", "lost JSON", "wrong id", "wrong key",
+  "server timeout", "gateway failure", "rejection",
+] as const) {
+  test("first upload persists only after confirmation: " + mode, async (t) => {
     const { chat, target, choose, send } = agentPanel(t);
     const key = "bitsnap-chat:demo";
     localStorage.removeItem(key);
     let id = "";
     let confirmed = false;
     let timeout: (() => void) | undefined;
+    let retryPoll: (() => void) | undefined;
     const schedule = window.setTimeout.bind(window);
     window.setTimeout = (run: () => void, delay = 0) => {
-      if (delay !== 45000) return schedule(run, delay);
-      timeout = run;
+      if (delay === 45000) timeout = run;
+      else if (delay === 20000) retryPoll = run;
+      else return schedule(run, delay);
       return 999;
     };
     let token: string | null = null;
@@ -938,11 +950,21 @@ for (const mode of ["cancel", "timeout", "new text", "new file"] as const) {
       if (String(url).endsWith("/sessions")) return Response.json(record, { status: 201 });
       if (init?.body instanceof FormData) {
         id = String(init.body.get("client_id"));
+        if (mode === "offline") throw new TypeError("disconnected after POST");
+        if (mode === "lost JSON") return new Response('{"message":', { status: 202 });
+        if (mode === "wrong id" || mode === "wrong key") return Response.json({
+          message: { id: mode === "wrong id" ? "another" : id, author_email: "visitor",
+            attachment_key: mode === "wrong key" ? "invalid" : "lc_" + "a".repeat(32) },
+        }, { status: 202 });
+        if (mode === "server timeout") return new Response(null, { status: 408 });
+        if (mode === "gateway failure") return new Response(null, { status: 502 });
+        if (mode === "rejection") return Response.json({ error: "invalid_file" }, { status: 422 });
         return new Promise((_resolve, reject) => {
           init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
         });
       }
       token = new Headers(init?.headers).get("Authorization");
+      if (mode === "offline" && !confirmed) throw new TypeError("still offline");
       const own = { id, author_email: "v-6162@visitor.invalid", body: "Wymiary", attachment_key: "lc_" + "a".repeat(32), attachment_name: "wymiary.txt" };
       return Response.json({
         thread: { id: "th" },
@@ -963,24 +985,44 @@ for (const mode of ["cancel", "timeout", "new text", "new file"] as const) {
     await next();
     assert.ok(id);
     if (mode === "timeout") timeout!();
-    else target.querySelector<HTMLButtonElement>(".upload button")!.click();
+    else if (mode === "cancel" || mode === "new text" || mode === "new file") {
+      target.querySelector<HTMLButtonElement>(".upload button")!.click();
+    }
     await next();
+    if (mode === "rejection") {
+      assert.equal(token, null, "an explicit rejection must not trigger polling");
+      assert.match(target.querySelector(".send-error")!.textContent!, /Nie można przesłać/);
+      confirmed = true;
+      chat.close();
+      chat.open();
+      await next();
+      assert.equal(localStorage.getItem(key), null);
+      assert.equal(target.querySelector(".attached b")!.textContent, "wymiary.txt");
+      return;
+    }
     assert.equal(token, "Bearer bvis_mock");
     assert.equal(localStorage.getItem(key), null);
     assert.equal(target.querySelector(".attached b")!.textContent, "wymiary.txt");
     assert.equal(field.value, "Wymiary");
-    if (mode === "new text") {
+    const edited = mode === "new text" || mode === "offline";
+    if (edited) {
       field.value = "Drugie pytanie";
       field.dispatchEvent(new window.Event("input", { bubbles: true }));
     }
-    if (mode === "new file") choose(new File(["next"], "nowy.txt", { type: "text/plain" }));
+    const replaced = mode === "new file" || mode === "lost JSON";
+    if (replaced) choose(new File(["next"], "nowy.txt", { type: "text/plain" }));
     confirmed = true;
-    chat.close();
-    chat.open();
+    if (mode === "offline") {
+      assert.ok(retryPoll, "network recovery must not require closing the chat");
+      retryPoll();
+    } else {
+      chat.close();
+      chat.open();
+    }
     await next();
     assert.equal(JSON.parse(localStorage.getItem(key)!).token, record.token);
-    assert.equal(field.value, mode === "new text" ? "Drugie pytanie" : mode === "new file" ? "Wymiary" : "");
-    assert.equal(target.querySelector(".attached b")!.textContent, mode === "new file" ? "nowy.txt" : "");
+    assert.equal(field.value, edited ? "Drugie pytanie" : replaced ? "Wymiary" : "");
+    assert.equal(target.querySelector(".attached b")!.textContent, replaced ? "nowy.txt" : "");
     assert.equal(target.querySelector(".send-error")!.textContent, "");
     chat.close();
 
