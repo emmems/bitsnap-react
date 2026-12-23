@@ -33,6 +33,11 @@ export const styles = `
 .chat .row{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:14px;gap:3px}
 .chat .row.own{align-items:flex-end}
 .chat .meta{font-size:12px;color:var(--muted)}
+.chat .receipt-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.chat .receipt{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.chat .receipt svg{width:16px;height:16px}
+.chat .receipt[data-state=read]{color:var(--accent-text)}
+.chat .receipt[data-state=unsent]{color:var(--warn)}
 .chat .bubble{max-width:86%;background:var(--surface);border-radius:12px 12px 12px 4px;padding:9px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .chat .typing-dots{display:flex;align-items:center;gap:4px;height:20px}
 .chat .typing-dots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.35;animation:chat-dot 1s ease-in-out infinite}
@@ -49,7 +54,8 @@ export const styles = `
 .chat .bubble a svg{flex:0 0 16px;height:16px}
 .chat .reply-status{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);padding-block:4px}
 .chat .reply-status .typing-dots{color:var(--accent-text)}
-.chat .reply-status i{width:5px;height:5px}
+.chat .reply-status i{width:5px;height:5px;opacity:.85}
+.chat button.retry{color:var(--accent-text);font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .chat button.handoff{font-size:13px;font-weight:500;margin-left:-8px;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
 .chat button.download{display:block;max-width:100%;padding:0;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;text-align:start}
 .chat button.download:hover:not(:disabled){background:transparent;text-decoration-thickness:2px}

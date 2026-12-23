@@ -48,6 +48,8 @@ export type ChatMessage = {
   system: boolean;
   /** Live chat only. Kept distinct from automated shop greetings. */
   agent?: boolean;
+  /** Visitor chat only. Absent on servers without per-message receipts. */
+  receipt?: "sent" | "delivered" | "read";
   /** `"pending"` in the answer of a send: queued, not stored yet. */
   status?: "pending";
 };
@@ -197,6 +199,7 @@ export type VisitorThread = {
     id: string;
     composerLocked: boolean;
     agentPaused?: boolean;
+    activity?: boolean;
     unread?: number;
     limitsLeft: { consecutive?: number; hour?: number; thread?: number };
   } | null;

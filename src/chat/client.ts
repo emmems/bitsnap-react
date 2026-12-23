@@ -106,6 +106,7 @@ function chatTransport(baseUrl: string, options: ChatClientOptions) {
     method: string,
     path: string,
     body?: unknown,
+    signal?: AbortSignal,
   ): Promise<{ status: number; json: unknown }> {
     let response: Response;
     try {
@@ -117,6 +118,7 @@ function chatTransport(baseUrl: string, options: ChatClientOptions) {
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
+        ...(signal && { signal, redirect: "error", credentials: "omit" }),
       });
     } catch {
       throw new ChatError("network", 0);
@@ -158,6 +160,20 @@ async function getMessagePage(
   };
 }
 
+/** Kept outside the loader's client so only the opened panel pays for activity. */
+export function visitorActivity(options: ChatClientOptions, threadId: string) {
+  const call = chatTransport((options.baseUrl || DEFAULT_CHAT_API_URL).replace(/\/+$/, ""), options);
+  return async (changes: { typing?: boolean; watch?: string[]; delivered?: string[]; read?: string[] }, signal: AbortSignal) => {
+    const { json } = await call("POST", `/v1/threads/${encodeURIComponent(threadId)}/activity`, changes, signal);
+    if (!isRecord(json)) throw new ChatError("unavailable", 503);
+    return {
+      typing: json.typing === "agent" || json.typing === "staff" ? json.typing : "",
+      statuses: isRecord(json.statuses) ? json.statuses : {},
+      latest: str(json.latest_id),
+    };
+  };
+}
+
 export function createVisitorChatClient(options: ChatClientOptions) {
   const call = chatTransport((options.baseUrl || DEFAULT_CHAT_API_URL).replace(/\/+$/, ""), options);
   return {
@@ -172,6 +188,7 @@ export function createVisitorChatClient(options: ChatClientOptions) {
           id: str(thread.id),
           composerLocked: thread.composer_locked === true,
           agentPaused: thread.agent_paused === true,
+          ...(thread.activity === true && { activity: true }),
           unread: typeof thread.unread === "number" ? thread.unread : undefined,
           limitsLeft: {
             consecutive: typeof left.consecutive === "number" ? left.consecutive : undefined,
@@ -394,6 +411,7 @@ export function mapMessage(raw: unknown): ChatMessage {
     system: m.system === true,
     ...(m.agent === true && { agent: true }),
     ...(m.status === "pending" ? { status: "pending" as const } : {}),
+    ...(m.status === "sent" || m.status === "delivered" || m.status === "read" ? { receipt: m.status } : {}),
   };
 }
 

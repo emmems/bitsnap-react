@@ -23,7 +23,7 @@ function setup(t: { after(fn: () => void): void }) {
   const dom = new JSDOM("<!doctype html><html lang=pl><body></body></html>", { url: "https://shop.test/p?tracking=a" });
   const browser = dom.window;
   browser.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
-  Object.defineProperty(browser.document, "visibilityState", { value: "visible" });
+  Object.defineProperty(browser.document, "visibilityState", { value: "visible", configurable: true });
   const globals = {
     window: browser, document: browser.document, location: browser.location, localStorage: browser.localStorage,
     AbortController: browser.AbortController, requestAnimationFrame: (fn: () => void) => fn(),
@@ -154,6 +154,7 @@ test("first send waits for correctly bound Turnstile, then offers and saves emai
   target.querySelector<HTMLButtonElement>(".composer button")!.click();
   const frame = target.querySelector("iframe")!;
   assert.ok(frame);
+  assert.ok(target.querySelector('.receipt[data-state=sending] svg circle'), "the clock starts before the challenge");
   assert.equal(field.value, "Hej");
   const attempt = new URL(frame.src).searchParams.get("attempt");
   assert.match(attempt!, /^[a-f0-9]{16}$/);
@@ -289,6 +290,7 @@ test("poll reconciles pending messages, and a late cap refusal suppresses resend
   send("Pierwsza próba");
   await next();
   assert.match(target.querySelector("[role=log]")!.textContent!, /Wysyłanie/);
+  assert.ok(target.querySelector('.receipt[data-state=sending] svg circle'));
   await tick(10_000);
   assert.doesNotMatch(target.querySelector("[role=log]")!.textContent!, /Nie wysłano/);
   await tick(21_000);
@@ -750,6 +752,9 @@ test("a changed file policy never resends the file under a different disclosure"
   send();
   await next();
   assert.match(target.querySelector(".send-error")!.textContent!, /Odśwież/);
+  assert.equal(target.querySelector(".row.own"), null);
+  assert.ok(!target.innerHTML.includes("a.txt"));
+  assert.equal(target.querySelector(".retry"), null);
   assert.equal(target.querySelector<HTMLButtonElement>(".attach")!.disabled, true);
   send();
   assert.equal(count, 1);
@@ -860,7 +865,7 @@ for (const end of ["answer", "silence", "handoff", "backoff", "late answer", "la
     }
     if (end !== "answer" && end !== "handoff") {
       await tick(4000);
-      assert.ok(status.querySelector(".typing-dots"));
+      assert.equal(status.querySelector(".typing-dots"), null, "waiting alone must not claim the AI is typing");
       await tick(45000);
       assert.equal(status.hidden, false);
       assert.match(status.textContent!, /Odpowiedź jeszcze nie dotarła/);
@@ -877,7 +882,7 @@ for (const end of ["answer", "silence", "handoff", "backoff", "late answer", "la
         send();
         await next();
         assert.match(status.textContent!, /Czekamy/);
-        assert.ok(status.querySelector(".typing-dots"));
+        assert.equal(status.querySelector(".typing-dots"), null, "waiting alone must not claim the AI is typing");
         await tick(2000);
         return;
       }
@@ -915,9 +920,11 @@ test("the file picker exposes limits and upload cancellation keeps a retryable d
   await next();
   const upload = target.querySelector<HTMLElement>(".upload")!;
   assert.equal(upload.hidden, false);
+  assert.ok(target.querySelector('.receipt[data-state=sending] svg circle'));
   upload.querySelector("button")!.click();
   await next();
   assert.equal(upload.hidden, true);
+  assert.equal(target.querySelector(".row.own"), null, "an ambiguous upload has no false failure or retry row");
   assert.match(target.querySelector(".send-error")!.textContent!, /Przerwano/);
   assert.equal(target.querySelector(".attached b")!.textContent, "wymiary.txt");
   send();
@@ -1038,5 +1045,521 @@ for (const mode of [
     assert.equal(token, "Bearer bvis_mock");
     assert.equal(fresh.querySelectorAll(".download").length, 1);
     reloaded.close();
+  });
+}
+
+const threadID = "ec565ce6-8618-4581-9e37-62f691f91d51";
+const customerID = "36e6c6d3-094e-423e-b7f2-4feb11af32bc";
+const shopID = "b9c77325-5234-4dfa-9d6d-6254d0c45fa1";
+const otherID = "2f6d6929-91ce-441a-932c-c2d70c096385";
+const stored = { id: customerID, body: "Dzień dobry", created_at: "2026-12-23T12:15:00Z", author_email: "v-1@visitor.invalid" };
+
+function activityClock() {
+  const timers = new Map<number, { run: () => void; delay: number }>();
+  let seq = 0;
+  window.setTimeout = (run: () => void, delay = 0) => {
+    timers.set(++seq, { run, delay });
+    return seq;
+  };
+  window.clearTimeout = (id: number) => { timers.delete(id); };
+  return {
+    timers,
+    async tick(delay: number) {
+      const match = [...timers.entries()].find(([, timer]) => delay === timer.delay || (delay === 3500 && Math.abs(timer.delay - delay) < 10));
+      assert.ok(match, "expected " + delay + ", got " + [...timers.values()].map(({ delay }) => delay));
+      timers.delete(match[0]);
+      match[1].run();
+      await next();
+    },
+  };
+}
+
+test("visitor receipts advance independently, survive stale snapshots and respect the sender side", async (t) => {
+  const { chat, target } = agentPanel(t, config);
+  const { tick } = activityClock();
+  const receipts: Record<string, string> = { [customerID]: "delivered" };
+  const requests: RequestInit[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/activity")) {
+      requests.push(init!);
+      return Response.json({ statuses: receipts, latest_id: shopID, typing: "staff" });
+    }
+    return Response.json({ thread: { id: threadID, activity: true }, messages: [
+      { ...stored, status: "sent" },
+      { ...stored, id: otherID, status: "read", attachment_name: "a.pdf", attachment_key: "lc_" + "a".repeat(32) },
+      { id: shopID, author_email: "shop", body: "Hej!" },
+    ] });
+  };
+  chat.open();
+  await next();
+  const state = target.querySelector<HTMLElement>(".receipt")!;
+  assert.match(state.textContent!, /Wysłano · \d\d:\d\d/);
+  assert.equal(state.dataset.state, "sent");
+  assert.equal(state.querySelector("svg")?.getAttribute("aria-hidden"), "true");
+  assert.equal(target.querySelectorAll(".receipt").length, 2);
+  const announcement = target.querySelector(".receipt-status")!.firstChild;
+  assert.match(announcement!.textContent!, /Przeczytano/);
+  assert.equal(target.querySelectorAll(".receipt")[1]!.getAttribute("data-state"), "read");
+  await tick(60);
+  assert.equal(requests[0]?.method, "POST");
+  assert.equal(new Headers(requests[0]?.headers).get("Authorization"), "Bearer " + record.token);
+  assert.equal(new Headers(requests[0]?.headers).get("X-Bitsnap-Project"), "18");
+  assert.deepEqual(JSON.parse(String(requests[0]?.body)), { delivered: [shopID], watch: [customerID] });
+  assert.match(state.textContent!, /Dostarczono/);
+  assert.equal(target.querySelector(".receipt-status")!.firstChild, announcement, "older ticks are silent");
+  assert.match(target.querySelector(".reply-status")!.textContent!, /Obsługa pisze/);
+  receipts[customerID] = "read";
+  await tick(1750);
+  assert.match(state.textContent!, /Przeczytano/);
+  assert.equal(target.querySelector(".receipt"), state);
+  receipts[customerID] = "sent";
+  await tick(10000);
+  await tick(1750);
+  assert.equal(state.dataset.state, "read");
+  assert.deepEqual(JSON.parse(String(requests.at(-1)?.body)), {});
+});
+
+test("receipts cover only received shop messages and focused visible bubbles, including earlier pages", async (t) => {
+  const { chat, target } = agentPanel(t);
+  const { tick } = activityClock();
+  const changes: Record<string, string[]>[] = [];
+  let focused = false;
+  document.hasFocus = () => focused;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/activity")) {
+      changes.push(JSON.parse(String(init?.body)));
+      return Response.json({ statuses: {}, latest_id: "" });
+    }
+    if (String(url).includes("before=")) return Response.json({ messages: [
+      { id: otherID, author_email: "shop", body: "Wcześniejsza", created_at: "2026-12-23T11:00:00Z" },
+    ] });
+    return Response.json({ thread: { id: threadID, activity: true }, has_more: true, messages: [
+      stored,
+      { id: shopID, author_email: "shop", agent: true, body: "Odpowiedź", created_at: "2026-12-23T12:30:00Z" },
+      { id: crypto.randomUUID(), author_email: "system", system: true, body: "System" },
+      { id: crypto.randomUUID(), author_email: "shop", deleted: true },
+    ] });
+  };
+  chat.open();
+  await next();
+  const scroll = target.querySelector<HTMLElement>(".scroll")!;
+  const box = (y: number) => new window.DOMRect(10, y, 150, 100);
+  scroll.getBoundingClientRect = () => box(0);
+  const shop = target.querySelector<HTMLElement>(`[data-id="${shopID}"] .bubble`)!;
+  shop.getBoundingClientRect = () => box(0);
+  await tick(60);
+  assert.deepEqual(changes[0], { delivered: [shopID], watch: [customerID] });
+  focused = true;
+  shop.getBoundingClientRect = () => box(-80);
+  window.dispatchEvent(new window.Event("focus"));
+  await tick(1750);
+  assert.deepEqual(changes[1], { watch: [customerID] });
+  shop.getBoundingClientRect = () => box(20);
+  scroll.dispatchEvent(new window.Event("scroll"));
+  await tick(60);
+  assert.deepEqual(changes[2], { read: [shopID], watch: [customerID] });
+  target.querySelector<HTMLButtonElement>(".older")!.click();
+  await next();
+  target.querySelector<HTMLElement>(`[data-id="${otherID}"] .bubble`)!.getBoundingClientRect = () => box(0);
+  await tick(60);
+  assert.deepEqual(changes[3], { read: [otherID], watch: [customerID] });
+  await tick(1750);
+  assert.deepEqual(changes[4], { watch: [customerID] });
+});
+
+test("typing transmits booleans only and clears on blur, inactivity, submit and close", async (t) => {
+  const { chat, target, send } = agentPanel(t);
+  const { tick } = activityClock();
+  const changes: unknown[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/activity")) {
+      changes.push(JSON.parse(String(init?.body)));
+      return Response.json({ statuses: {}, latest_id: customerID });
+    }
+    if (String(url).endsWith("/messages")) return Response.json({ message: { id: otherID } }, { status: 202 });
+    return Response.json({ thread: { id: threadID, activity: true }, messages: [{ ...stored, status: "read" }] });
+  };
+  chat.open();
+  await next();
+  const field = target.querySelector("textarea")!;
+  function input(value: string) {
+    field.focus();
+    field.value = value;
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  }
+  input("Pr");
+  input("Prywatna treść");
+  await tick(60);
+  field.blur();
+  await tick(60);
+  input("Przykład");
+  await tick(60);
+  await tick(2500);
+  await tick(60);
+  input("Kolejne pytanie");
+  await tick(60);
+  send();
+  await tick(60);
+  input("Ostatnia");
+  await tick(60);
+  chat.close();
+  assert.deepEqual(changes, [true, false, true, false, true, false, true, false].map(typing => ({ typing })));
+});
+
+test("AI dots need server confirmation, expire when offline, and refresh a new reply immediately", async (t) => {
+  const { chat, target } = agentPanel(t);
+  const { tick, timers } = activityClock();
+  let failed = false;
+  let answered = false;
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/activity")) {
+      if (failed) throw Error("offline");
+      return Response.json({ statuses: {}, typing: answered ? "" : "agent", latest_id: answered ? shopID : customerID });
+    }
+    return Response.json({ thread: { id: threadID, activity: true }, messages: [
+      stored, ...(answered ? [{ id: shopID, author_email: "shop", agent: true, body: "Odpowiedź" }] : []),
+    ] });
+  };
+  chat.open();
+  await next();
+  assert.equal(target.querySelector(".reply-status .typing-dots"), null);
+  await tick(60);
+  assert.ok(target.querySelector(".reply-status .typing-dots"));
+  assert.match(target.querySelector(".reply-status")!.textContent!, /Asystent AI pisze/);
+  failed = true;
+  await tick(1750);
+  await tick(5000);
+  assert.equal(target.querySelector(".reply-status .typing-dots"), null);
+  failed = false;
+  answered = true;
+  await tick(1750 * 2);
+  assert.equal(target.querySelector(`[data-id="${shopID}"] .bubble`)?.textContent, "Odpowiedź");
+  chat.close();
+  assert.equal(timers.size, 0);
+});
+
+test("closing the panel cancels activity and ignores stale statuses, typing and callbacks", async (t) => {
+  const { chat, target } = agentPanel(t);
+  const { tick, timers } = activityClock();
+  let release!: (response: Response) => void;
+  let signal: AbortSignal | undefined;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/activity")) {
+      signal = init?.signal ?? undefined;
+      return new Promise(resolve => { release = resolve; });
+    }
+    return Response.json({ thread: { id: threadID, activity: true }, messages: [stored] });
+  };
+  chat.open();
+  await next();
+  await tick(60);
+  chat.close();
+  assert.equal(signal?.aborted, true);
+  release(Response.json({ typing: "staff", statuses: { [customerID]: "read" } }));
+  await next();
+  assert.equal(target.querySelector(".receipt")?.getAttribute("data-state"), "sent");
+  assert.equal(target.querySelector(".reply-status .typing-dots"), null);
+  assert.equal(timers.size, 0);
+});
+
+test("a hidden tab stops typing, keeps confirmed ticks and waits for support before resuming activity", async (t) => {
+  const { chat, target } = agentPanel(t, config);
+  const { tick, timers } = activityClock();
+  const updates: unknown[] = [];
+  let activity = true;
+  let status: string | undefined;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/activity")) {
+      updates.push(JSON.parse(String(init?.body)));
+      return Response.json({ typing: "staff", statuses: { [customerID]: "read" } });
+    }
+    return Response.json({ thread: { id: threadID, activity }, messages: [{ ...stored, status }] });
+  };
+  chat.open();
+  await next();
+  const field = target.querySelector("textarea")!;
+  field.focus();
+  field.value = "Pytanie";
+  field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  await tick(60);
+  assert.ok(target.querySelector(".reply-status .typing-dots"));
+  function visibility(value: string) {
+    Object.defineProperty(document, "visibilityState", { value });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+  }
+  visibility("hidden");
+  assert.equal(target.querySelector(".reply-status .typing-dots"), null);
+  assert.equal(target.querySelector(".receipt")?.getAttribute("data-state"), "read");
+  assert.equal(timers.size, 0);
+  activity = false;
+  visibility("visible");
+  await tick(0);
+  assert.match(target.querySelector(".receipt")!.textContent!, /Przeczytano/);
+  field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  status = "sent";
+  await tick(10000);
+  assert.match(target.querySelector(".receipt")!.textContent!, /Przeczytano/);
+  assert.deepEqual(updates, [{ typing: true, watch: [customerID] }, { typing: false }]);
+  assert.deepEqual([...timers.values()].map(item => item.delay), [10000]);
+  chat.close();
+  activity = true;
+  status = "delivered";
+  chat.open();
+  await next();
+  assert.match(target.querySelector(".receipt")!.textContent!, /Przeczytano/);
+  await tick(60);
+  assert.deepEqual(updates.at(-1), {}, "an already read message needs no watch");
+  chat.close();
+});
+
+test("preserving confirmed receipts requires the same thread, author and visitor session", async (t) => {
+  const { chat, target } = agentPanel(t, config);
+  const { tick } = activityClock();
+  let thread = threadID;
+  let author = stored.author_email;
+  let status = "delivered";
+  let token = "";
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/identify")) {
+      return Response.json({ ...record, token: "bvis_new", identity: { email: "new@example.test" } });
+    }
+    token = new Headers(init?.headers).get("Authorization")!;
+    return Response.json({ thread: { id: thread }, messages: [{ ...stored, author_email: author, status }] });
+  };
+  const state = () => target.querySelector(".receipt")?.getAttribute("data-state");
+  chat.open();
+  await next();
+  assert.equal(state(), "delivered");
+  status = "sent";
+  await tick(10000);
+  assert.equal(state(), "delivered");
+  author = "v-2@visitor.invalid";
+  await tick(10000);
+  assert.equal(state(), "sent");
+  status = "read";
+  await tick(10000);
+  assert.equal(state(), "read");
+  thread = otherID;
+  status = "sent";
+  await tick(10000);
+  assert.equal(state(), "sent");
+  status = "read";
+  await tick(10000);
+  assert.equal(state(), "read");
+  status = "sent";
+  target.querySelector<HTMLInputElement>("#bchat-email")!.value = "new@example.test";
+  target.querySelector<HTMLButtonElement>(".email-card button")!.click();
+  await next();
+  assert.equal(token, "Bearer bvis_new");
+  assert.equal(state(), "sent");
+  chat.close();
+});
+
+test("long conversations rotate watched messages and batch deliveries within the server limit", async (t) => {
+  const { chat } = agentPanel(t, config);
+  const { tick } = activityClock();
+  const mine = Array.from({ length: 53 }, () => crypto.randomUUID());
+  const incoming = Array.from({ length: 52 }, () => crypto.randomUUID());
+  const updates: { watch: string[]; delivered: string[] }[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/activity")) {
+      updates.push(JSON.parse(String(init?.body)));
+      return Response.json({ statuses: {} });
+    }
+    return Response.json({ thread: { id: threadID, activity: true }, messages: [
+      ...mine.map(id => ({ ...stored, id })),
+      ...incoming.map(id => ({ ...stored, id, author_email: "shop" })),
+    ] });
+  };
+  chat.open();
+  await next();
+  await tick(60);
+  await tick(1750);
+  assert.deepEqual(updates.map(item => [item.watch.length, item.delivered.length]), [[50, 50], [3, 2]]);
+  assert.deepEqual(updates.flatMap(item => item.watch), [...mine].reverse());
+  assert.deepEqual(updates.flatMap(item => item.delivered), incoming);
+  chat.close();
+});
+
+test("the clock starts on click, keeps its timestamp after rejection and reuses the same row on retry", async (t) => {
+  const { chat, target, send } = agentPanel(t, config);
+  const { tick } = activityClock();
+  const now = Date.now;
+  let elapsed = 0;
+  Date.now = () => now() + elapsed;
+  t.after(() => { Date.now = now; });
+  let release!: (response: Response) => void;
+  let confirmed = false;
+  const ids: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/messages")) {
+      ids.push(JSON.parse(String(init?.body)).client_id);
+      return new Promise(resolve => { release = resolve; });
+    }
+    return Response.json({ thread: { id: threadID }, messages: confirmed ? [{ ...stored, id: ids[0] }] : [] });
+  };
+  chat.open();
+  await next();
+  const field = target.querySelector("textarea")!;
+  field.value = stored.body;
+  field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  send();
+  const row = target.querySelector<HTMLElement>(".row.own")!;
+  const bubble = row.querySelector(".bubble");
+  const receipt = row.querySelector(".receipt")!;
+  const label = receipt.firstChild;
+  assert.equal(row.dataset.id, ids[0]);
+  assert.equal(bubble!.textContent, stored.body);
+  assert.ok(receipt.querySelector("svg circle"));
+  assert.match(receipt.textContent!, /^Wysyłanie… · \d\d:\d\d$/);
+  const stamp = receipt.textContent!.slice(-5);
+  const region = target.querySelector(".receipt-status")!;
+  assert.equal(region.getAttribute("role"), "status");
+  assert.equal(region.getAttribute("aria-atomic"), "true");
+  assert.equal(target.querySelector("[role=log]")!.getAttribute("aria-relevant"), "additions");
+  assert.equal(target.querySelector("[role=log] [aria-live]"), null);
+  assert.equal(region.textContent, "Twoja ostatnia wiadomość · Wysyłanie… · " + stamp);
+  elapsed += 62_000;
+  await tick(10000);
+  assert.equal(receipt.getAttribute("data-state"), "sending", "the queue timeout starts after acceptance");
+  release(Response.json({ error: "unavailable" }, { status: 503 }));
+  await next();
+  assert.equal(field.value, stored.body);
+  assert.equal(receipt.textContent, "Nie wysłano · " + stamp);
+  assert.equal(region.textContent, "Twoja ostatnia wiadomość · Nie wysłano · " + stamp);
+  assert.equal(target.querySelectorAll(".retry").length, 1);
+  field.value = "Kolejny szkic";
+  field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  const retry = target.querySelector<HTMLButtonElement>(".retry")!;
+  retry.click();
+  retry.click();
+  assert.deepEqual(ids, [ids[0], ids[0]]);
+  assert.equal(target.querySelectorAll(".row.own").length, 1);
+  assert.equal(target.querySelector(".retry"), null);
+  assert.notEqual(receipt.textContent!.slice(-5), stamp);
+  release(Response.json({ message: { id: ids[0], status: "pending" } }, { status: 202 }));
+  await next();
+  confirmed = true;
+  await tick(10000);
+  assert.equal(field.value, "Kolejny szkic");
+  assert.equal(target.querySelector(".row.own"), row);
+  assert.equal(row.querySelector(".bubble"), bubble);
+  assert.equal(row.querySelector(".receipt")?.firstChild, label);
+  assert.equal(receipt.getAttribute("data-state"), "sent");
+  assert.match(region.textContent!, /Wysłano/);
+});
+
+for (const outcome of ["success", "failure", "other thread", "expired session", "file"] as const) {
+  test("a poll that wins the race against the POST never produces a second row: " + outcome, async (t) => {
+    const { chat, target, choose, send } = agentPanel(t);
+    const { tick } = activityClock();
+    let release!: (response: Response) => void;
+    let id = "";
+    globalThis.fetch = async (url, init) => {
+      if (init?.body) {
+        id = init.body instanceof FormData ? String(init.body.get("client_id")) : JSON.parse(String(init.body)).client_id;
+        return new Promise(resolve => { release = resolve; });
+      }
+      if (id && outcome === "expired session") return Response.json({ error: "invalid_token" }, { status: 401 });
+      if (id && outcome === "other thread") return Response.json({ thread: { id: otherID }, messages: [] });
+      const attachment = outcome === "file" ? { attachment_key: "lc_" + "a".repeat(32), attachment_name: "a.pdf" } : {};
+      return Response.json({ thread: { id: threadID }, messages: id ? [{ ...stored, ...attachment, id, status: "read" }] : [] });
+    };
+    chat.open();
+    await next();
+    const field = target.querySelector("textarea")!;
+    field.value = stored.body;
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    if (outcome === "file") choose(new File(["doc"], "a.pdf", { type: "application/pdf" }));
+    send();
+    assert.ok(target.querySelector(".receipt svg circle"));
+    field.value = "Kolejna wiadomość";
+    await tick(10000);
+    const stale = outcome === "expired session" || outcome === "other thread";
+    const receipt = target.querySelector(".receipt");
+    assert.equal(receipt?.getAttribute("data-state"), stale ? undefined : "read");
+    release(outcome === "failure" || outcome === "file" ? new Response("", { status: 503 })
+      : Response.json({ message: { id, status: "pending" } }, { status: 202 }));
+    await next();
+    assert.equal(target.querySelector(".receipt"), receipt);
+    assert.equal(target.querySelectorAll(".row.own").length, stale ? 0 : 1);
+    assert.equal(target.querySelector(".retry"), null);
+    assert.equal(target.querySelector(".send-error")!.textContent, "");
+    assert.equal(field.value, "Kolejna wiadomość");
+    if (outcome === "file") {
+      assert.equal(target.querySelectorAll(".download").length, 1);
+      assert.equal(target.querySelector(".attached b")!.textContent, "");
+    }
+    if (outcome === "expired session") assert.equal(localStorage.getItem("bitsnap-chat:demo"), null);
+  });
+}
+
+for (const mode of ["remove", "replace", "keep"] as const) {
+  test("a session failure leaves file retry solely with the visible composer: " + mode, async (t) => {
+    const { chat, target, choose, send } = agentPanel(t);
+    localStorage.removeItem("bitsnap-chat:demo");
+    let sessions = 0;
+    const posted: (FormData | string)[] = [];
+    globalThis.fetch = async (url, init) => {
+      if (String(url).endsWith("/sessions")) {
+        if (++sessions === 1) {
+          if (mode === "remove") throw new TypeError("disconnected before upload");
+          return Response.json({ error: "unavailable" }, { status: 503 });
+        }
+        return Response.json(record, { status: 201 });
+      }
+      if (init?.body instanceof FormData || typeof init?.body === "string") {
+        posted.push(init.body);
+        return acceptedUpload(init.body);
+      }
+      return Response.json({ thread: null });
+    };
+    function verify() {
+      const frame = target.querySelector("iframe")!;
+      window.dispatchEvent(new window.MessageEvent("message", {
+        source: frame.contentWindow, origin: config.challengeOrigin,
+        data: { type: "bitsnap:turnstile", action: "live_chat_start", attempt: new URL(frame.src).searchParams.get("attempt"),
+          formContext: config.captchaContext, token: "proof" },
+      }));
+    }
+    chat.open({ seen: true });
+    const field = target.querySelector("textarea")!;
+    field.value = "Proszę o pomoc";
+    choose(new File(["private"], "prywatny.pdf", { type: "application/pdf" }));
+    assert.match(target.querySelector("#bchat-disclosure")!.textContent!, /AI/);
+    send();
+    const id = target.querySelector<HTMLElement>(".row.own")!.dataset.id;
+    verify();
+    await next();
+    assert.equal(posted.length, 0);
+    assert.equal(target.querySelector(".row.own"), null);
+    assert.equal(target.querySelector(".retry"), null);
+    assert.equal(target.querySelector(".attached b")!.textContent, "prywatny.pdf");
+    assert.equal(field.value, "Proszę o pomoc");
+    if (mode !== "keep") {
+      target.querySelector<HTMLButtonElement>(".attached button")!.click();
+      assert.equal(target.querySelector("#bchat-disclosure")!.textContent, "");
+      if (mode === "replace") {
+        choose(new File(["public"], "rama.png", { type: "image/png" }));
+        assert.match(target.querySelector("#bchat-disclosure")!.textContent!, /tylko obsługa/);
+      }
+      assert.equal(target.querySelector(".retry"), null);
+      assert.ok(!target.innerHTML.includes("prywatny.pdf"));
+    }
+    send();
+    verify();
+    await next();
+    assert.equal(posted.length, 1);
+    const submitted = posted[0]!;
+    if (mode === "remove") {
+      assert.equal(typeof submitted, "string");
+      assert.equal(JSON.parse(String(submitted)).body, "Proszę o pomoc");
+      assert.notEqual(JSON.parse(String(submitted)).client_id, id);
+    } else {
+      assert.ok(submitted instanceof FormData);
+      assert.equal((submitted.get("file") as File).name, mode === "keep" ? "prywatny.pdf" : "rama.png");
+      assert.equal(submitted.get("analysis"), String(mode === "keep"));
+      assert.equal(submitted.get("client_id") === id, mode === "keep");
+    }
   });
 }

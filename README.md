@@ -3161,6 +3161,18 @@ The panel confirms a handoff only after the server pauses the assistant. While
 waiting for a reply it checks the thread more frequently for up to 45 seconds.
 A timeout or a silent moderation decision never creates a chat message.
 
+Since 1.55.0, an open chat on a compatible server displays a clock while the
+message is queued, a check once stored, two checks once received by the
+other device, and two checks in the shop colour after the message is viewed.
+Each check has a text label. The panel acknowledges only the shop messages it
+received. It reports a read when the message is visible in the focused tab.
+A background badge check does neither. Earlier servers still show **Sent**.
+
+While the chat is open, a short-lived signal tells each party when the other
+is typing. The visitor sees who is composing a reply (shop team or AI).
+The signal carries no draft content. Typing before the first message does not
+create a visitor session. The initial local greeting has a separate animation.
+
 If the shop allows attachments, visitors can send one PDF, TXT, JPEG or PNG
 up to 10 MiB per message. Attachments go to staff by default. AI can read
 the text of eligible PDFs and TXT files only when the shop enables that

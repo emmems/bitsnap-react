@@ -1,6 +1,7 @@
 const pl = {
   shop: "Czat ze sklepem", close: "Zamknij czat", menu: "Opcje czatu",
   details: "Prywatność i czas przechowywania",
+  latest: "Twoja ostatnia wiadomość", delivered: "Dostarczono", read: "Przeczytano", staffTyping: "Obsługa pisze", agentTyping: "Asystent AI pisze",
   awaiting: "Czekamy na odpowiedź asystenta AI",
   delayed: "Odpowiedź jeszcze nie dotarła. Możesz poczekać albo poprosić o pomoc obsługę.",
   received: "Rozmowa trafiła do obsługi sklepu. Odpowiedź zobaczysz tutaj.",
@@ -50,6 +51,7 @@ const pl = {
 const en: typeof pl = {
   shop: "Chat with the shop", close: "Close chat", menu: "Chat options",
   details: "Privacy and data retention",
+  latest: "Your latest message", delivered: "Delivered", read: "Read", staffTyping: "The shop team is typing", agentTyping: "The AI assistant is typing",
   awaiting: "Waiting for the AI assistant’s reply",
   delayed: "No reply yet. You can wait or ask the shop team for help.",
   received: "The shop team has your message. You’ll see their reply here.",

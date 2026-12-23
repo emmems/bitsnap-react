@@ -5,6 +5,7 @@ import { PROTOCOL, type ChatConfig, type Panel, type PanelHandoff, type PanelOpt
 import { avatarImage, httpsUrl, TYPING_MS, typingDots } from "../speaker";
 import { buyerSession, identityChanged, loadSession, read, sessionKey, validSession, write } from "../storage";
 import { requestSession } from "./api";
+import { retainReceipts, trackActivity } from "./activity";
 import { downloadFile, selectUpload, uploadFile, visitorUpload, type Upload } from "./attachments";
 import { challenge } from "./captcha";
 import { styles } from "./styles";
@@ -15,8 +16,25 @@ const REPLY_POLL = 2_000;
 const REPLY_WINDOW = 45_000;
 const IDLE = 30 * 60_000;
 const SEND_TIMEOUT = 30_000;
+type State = "sending" | "sent" | "delivered" | "read" | "unsent";
+
+function renderReceipt(element: HTMLElement, state: State, text: string) {
+  if (element.dataset.state === state && element.textContent === text) return;
+  const previous = element.dataset.state;
+  element.dataset.state = state;
+  // Mutate the label in place. The log announces additions, the separate status announces tick changes.
+  if (element.firstChild) element.firstChild.nodeValue = text;
+  else element.append(text);
+  if (previous === state || (previous === "delivered" && state === "read")) return;
+  element.querySelector("svg")?.remove();
+  if (state === "unsent") return;
+  const icon = state === "sending" ? '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+    : state === "sent" ? '<path d="M5 12l4 4L19 6"/>' : '<path d="M2 12l4 4L16 6m-5 9 2 2L23 7"/>';
+  element.insertAdjacentHTML("beforeend", `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>`);
+}
+
 type Draft = { body: string; clientId: string; upload?: Upload; requestStaff?: boolean };
-type Pending = { draft: Draft; message: ChatMessage; acceptedAt: number; failed?: boolean; retryable?: boolean };
+type Pending = { draft: Draft; id: string; clickedAt: number; acceptedAt?: number; failed?: boolean; retryable?: boolean };
 
 export function mount(options: PanelOptions): Panel | undefined {
   if (options.protocol !== PROTOCOL) return;
@@ -39,7 +57,8 @@ export function mount(options: PanelOptions): Panel | undefined {
           <small class="identity" hidden></small><button class="add" role="menuitem" hidden type="button">${t.add}</button>
         </div>
       </header>
-      <div class="scroll"><button class="older" type="button" hidden>${t.older}</button><div role="log" aria-live="polite" aria-relevant="additions text"></div>
+      <div class="scroll"><button class="older" type="button" hidden>${t.older}</button><div role="log" aria-live="polite" aria-relevant="additions"></div>
+        <div class="receipt-status" role="status" aria-live="polite" aria-atomic="true"></div>
         <div role="status" aria-atomic="true"><div class="reply-status" hidden><span></span></div></div>
         <button class="handoff" type="button" hidden>${t.handoff}</button>
         <form class="email-card" hidden><p>${t.offer}</p><label for="bchat-email">${t.email}</label><input id="bchat-email" type="email" maxlength="254" autocomplete="email" required aria-describedby="bchat-email-error">
@@ -69,6 +88,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   const menuButton = find<HTMLButtonElement>(".menu-button");
   const scroll = find(".scroll");
   const log = find("[role=log]");
+  const receiptStatus = find(".receipt-status");
   const olderButton = find<HTMLButtonElement>(".older");
   const legal = find(".legal");
   const privacyToggle = find<HTMLButtonElement>(".privacy-toggle");
@@ -143,6 +163,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   }
 
   let session: VisitorSession | undefined;
+  let signals: ReturnType<typeof trackActivity> | undefined;
   let persisted = false;
   let buyer: ReturnType<typeof buyerSession>;
   let invalidBuyer: string | undefined;
@@ -182,6 +203,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   const awaitingStaff = () => !!agent?.enabled && !paused() && pending.some(({ draft, failed }) =>
     !failed && (draft.requestStaff || (draft.upload && !draft.upload.analysis)),
   );
+  let historyToken: string | undefined;
   let messages: ChatMessage[] = [];
   let olderMessages: ChatMessage[] = [];
   let olderHasMore: boolean | undefined;
@@ -190,6 +212,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   let unreadStart: string | undefined;
   let hasRead = false;
   let pending: Pending[] = [];
+  let latestOwnId: string | undefined;
   let lock: string | undefined;
   let sendFeedback = "";
   let notice = "";
@@ -211,7 +234,34 @@ export function mount(options: PanelOptions): Panel | undefined {
     if (!options.preview && !page && persisted && session) write(key, JSON.stringify(session));
   }
 
+  function stopActivity() {
+    signals?.close();
+    signals = undefined;
+  }
+
+  function syncActivity() {
+    if (!session || !thread?.activity || !pollable()) {
+      stopActivity();
+      return;
+    }
+    const { token } = session;
+    const threadId = thread.id;
+    if (signals?.token !== token || signals.threadId !== threadId) {
+      stopActivity();
+      signals = trackActivity({
+        token, threadId, baseUrl: config.chatUrl, projectId: config.projectId, scroll, log,
+        active: () => pollable() && dialog.isConnected && validSession(session) && session.token === token && thread?.id === threadId,
+        refresh: () => {
+          if (interval === POLL && !pollInFlight) void poll();
+        },
+        changed: render,
+      });
+    }
+    signals.update(history());
+  }
+
   function resetSession() {
+    stopActivity();
     if (!options.preview && !page) {
       write(key, null);
       write(`${key}:seen`, null);
@@ -227,6 +277,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     emailAlreadySet = false;
     thread = null;
     max = config.limits?.messageMax || 1000;
+    historyToken = undefined;
     messages = [];
     olderMessages = [];
     olderHasMore = undefined;
@@ -234,6 +285,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     unreadStart = undefined;
     hasRead = false;
     pending = [];
+    latestOwnId = undefined;
     interruptedUploads.clear();
     selected = undefined;
     handoffDraft = undefined;
@@ -353,7 +405,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   }
 
   function renderMessages(nearBottom: boolean) {
-    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string }[] = [];
+    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: State; time?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string }[] = [];
     // The greeting comes before the conversation, so it cannot arrive after its first message.
     if (messages.length || pending.length) stopTyping();
     if (greeting && !pageUnavailable) {
@@ -362,7 +414,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     }
     let previousDate: string | undefined;
     for (const message of history()) {
-      if (message.deleted) continue;
+      if (message.deleted || (message.status === "pending" && pending.some(item => item.id === message.id))) continue;
       const timestamp = Date.parse(message.createdAt);
       const sentAt = Number.isFinite(timestamp) ? time.format(timestamp) : undefined;
       if (sentAt) {
@@ -381,15 +433,19 @@ export function mount(options: PanelOptions): Panel | undefined {
         id: message.id, body: message.body, own, agent: ai,
         key: fileKey, filename: fileKey ? message.attachmentName || t.download : undefined,
         label: sentAt && !own ? `${author} · ${sentAt}` : author,
-        state: own ? (sentAt ? `${t.sent} · ${sentAt}` : t.sent) : undefined,
+        state: own ? (message.status === "pending" ? "sending" : message.receipt ?? "sent") : undefined, time: sentAt,
       });
     }
     for (const item of pending) {
       rows.push({
-        id: item.message.id || item.draft.clientId, body: item.draft.body, filename: item.draft.upload?.file.name, label: t.you, own: true,
-        state: item.failed ? t.unsent : t.sending, retry: item.failed && item.retryable && !lock ? item : undefined,
+        id: item.id, body: item.draft.body, filename: item.draft.upload?.file.name, label: t.you, own: true,
+        state: item.failed ? "unsent" : "sending", time: time.format(item.clickedAt),
+        retry: item.failed && item.retryable && !lock ? item : undefined,
       });
     }
+    const latest = (pending.length && rows.find(row => row.own && row.id === latestOwnId)) || rows.filter(row => row.own).at(-1);
+    const announcement = latest?.state ? t.latest + " · " + t[latest.state] + (latest.time ? " · " + latest.time : "") : "";
+    if (receiptStatus.textContent !== announcement) receiptStatus.textContent = announcement;
     const nextIds = new Set(rows.map((row) => row.id));
     for (const child of Array.from(log.children) as HTMLElement[]) {
       if (!nextIds.has(child.dataset.id!)) child.remove();
@@ -403,58 +459,58 @@ export function mount(options: PanelOptions): Panel | undefined {
         log.insertBefore(node, cursor);
       }
       cursor = node.nextElementSibling;
-      const signature = JSON.stringify([row.body, row.label, row.own, row.agent, row.filename, row.key, !!row.state, !!row.retry]);
-      if (node.dataset.signature === signature) {
-        const state = node.querySelector("small");
-        if (state && state.textContent !== row.state) state.textContent = row.state ?? "";
-        const retry = node.querySelector<HTMLButtonElement>(".retry");
-        if (retry) retry.disabled = busy || awaitingStaff() || cooldownUntil > Date.now();
-        continue;
-      }
-      node.dataset.signature = signature;
-      node.className = row.className ?? row.divider ?? (row.own ? "row own" : "row");
-      if (row.divider) {
-        node.textContent = row.body;
-        continue;
-      }
-      const label = document.createElement("div");
-      label.className = "meta";
-      label.textContent = row.label;
-      const bubble = document.createElement("p");
-      bubble.className = "bubble";
-      if (row.id === "typing") {
-        // Hidden from the live region: a screen reader hears only the greeting.
-        node.setAttribute("aria-hidden", "true");
-        bubble.append(typingDots("typing-dots"));
-      } else if (row.agent) {
-        renderAnswer(bubble, row.body);
-      } else bubble.textContent = row.body;
-      if (row.filename) {
-        if (row.key) bubble.append(downloadButton(row.key, row.filename));
-        else {
-          const filename = document.createElement("span");
-          filename.dir = "auto";
-          filename.textContent = row.filename;
-          bubble.append(filename);
+      const signature = JSON.stringify([row.body, row.label, row.own, !!row.agent, row.filename, row.key, !!row.state]);
+      const detail = row.state ? t[row.state] + (row.time ? " · " + row.time : "") : "";
+      if (node.dataset.signature !== signature) {
+        node.dataset.signature = signature;
+        node.className = row.className ?? row.divider ?? (row.own ? "row own" : "row");
+        if (row.divider) {
+          node.textContent = row.body;
+          continue;
         }
+        const label = document.createElement("div");
+        label.className = "meta";
+        label.textContent = row.label;
+        const bubble = document.createElement("p");
+        bubble.className = "bubble";
+        if (row.id === "typing") {
+          // Hidden from the live region: a screen reader hears only the greeting.
+          node.setAttribute("aria-hidden", "true");
+          bubble.append(typingDots("typing-dots"));
+        } else if (row.agent) {
+          renderAnswer(bubble, row.body);
+        } else bubble.textContent = row.body;
+        if (row.filename) {
+          if (row.key) bubble.append(downloadButton(row.key, row.filename));
+          else {
+            const filename = document.createElement("span");
+            filename.dir = "auto";
+            filename.textContent = row.filename;
+            bubble.append(filename);
+          }
+        }
+        node.replaceChildren(label, bubble);
       }
-      node.replaceChildren(label, bubble);
       if (row.state) {
-        const state = document.createElement("small");
-        state.className = "meta";
-        state.textContent = row.state;
-        node.append(state);
+        const state = node.querySelector("small") ?? document.createElement("small");
+        if (!state.parentElement) {
+          state.className = "meta receipt";
+          node.append(state);
+        }
+        renderReceipt(state, row.state, detail);
       }
+      const retry = node.querySelector<HTMLButtonElement>(".retry");
       if (row.retry) {
-        const item = row.retry;
-        const retry = document.createElement("button");
-        retry.type = "button";
-        retry.className = "retry";
-        retry.textContent = t.retry;
-        retry.disabled = busy || awaitingStaff() || cooldownUntil > Date.now();
-        retry.onclick = () => void send(item.draft, item);
-        node.append(retry);
-      }
+        const button = retry ?? document.createElement("button");
+        if (!retry) {
+          button.type = "button";
+          button.className = "retry";
+          button.textContent = t.retry;
+          button.onclick = retryPending;
+          node.append(button);
+        }
+        button.disabled = busy || awaitingStaff() || cooldownUntil > Date.now();
+      } else retry?.remove();
     }
     if (nearBottom) scrollBottom();
   }
@@ -491,7 +547,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     field.readOnly = busy;
     const length = [...field.value].length;
     const seconds = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
-    sendButton.textContent = busy && !upload ? t.sending : seconds ? `${seconds} s` : sendFeedback === t.captchaError ? t.retry : t.send;
+    sendButton.textContent = seconds ? `${seconds} s` : sendFeedback === t.captchaError ? t.retry : t.send;
     const waiting = awaitingStaff();
     const restricted = busy || identifying || !!lock || !!seconds || waiting;
     const responder = find(".responder");
@@ -501,11 +557,12 @@ export function mount(options: PanelOptions): Panel | undefined {
     if (responder.textContent !== name) responder.textContent = name;
     const received = isPaused && messages[messages.length - 1]?.authorEmail !== "shop";
     const checking = !!replyId && !waiting && !isPaused && !lock;
-    const showDots = checking && !!replyTimer;
-    const feedback = responder.hidden ? "" : received ? t.received : showDots ? t.awaiting : checking ? t.delayed : "";
+    const peer = signals?.peer();
+    const typingLabel = peer === "staff" ? t.staffTyping : peer === "agent" && !isPaused && !waiting && agent?.enabled ? t.agentTyping : "";
+    const feedback = typingLabel || (responder.hidden ? "" : received ? t.received : checking ? (replyTimer ? t.awaiting : t.delayed) : "");
     if (replyLabel.textContent !== feedback) replyLabel.textContent = feedback;
-    if (showDots && !dots.parentElement) replyStatus.append(dots);
-    else if (!showDots) dots.remove();
+    if (typingLabel && !dots.parentElement) replyStatus.append(dots);
+    else if (!typingLabel) dots.remove();
     replyStatus.hidden = !feedback;
     if (isPaused && root.activeElement === handoffButton) field.focus();
     handoffButton.hidden = responder.hidden || isPaused;
@@ -576,6 +633,8 @@ export function mount(options: PanelOptions): Panel | undefined {
         break;
       case "policy_changed":
         policyChanged = true;
+        pending = pending.filter(item => !item.draft.upload);
+        interruptedUploads.clear();
         draft = undefined;
         selected = undefined;
         sendFeedback = t.changed;
@@ -597,7 +656,7 @@ export function mount(options: PanelOptions): Panel | undefined {
 
   function expirePending() {
     for (const item of pending) {
-      if (Date.now() - item.acceptedAt >= SEND_TIMEOUT && !item.failed) {
+      if (item.acceptedAt !== undefined && Date.now() - item.acceptedAt >= SEND_TIMEOUT && !item.failed) {
         item.failed = true;
         item.retryable = !lock;
       }
@@ -618,7 +677,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     }, REPLY_WINDOW) : 0;
   }
 
-  // Never accelerate an error backoff. The API does not expose a typing flag or a moderation verdict.
+  // Never accelerate an error backoff. Waiting alone is not evidence that the agent is typing.
   function pollDelay() {
     if (interval !== POLL || !replyTimer || lock) return interval;
     // The visitor token allows a burst of five requests, then one per three seconds.
@@ -666,6 +725,25 @@ export function mount(options: PanelOptions): Panel | undefined {
     try {
       const result = await transport(token).getVisitorThread();
       if (!active || token !== session?.token) return;
+      if (thread && result.thread && thread.id !== result.thread.id) {
+        handoffDraft = undefined;
+        draft = undefined;
+        selected = undefined;
+        pending = [];
+        latestOwnId = undefined;
+        interruptedUploads.clear();
+        awaitReply();
+      }
+      if (historyToken === token && thread && thread.id === result.thread?.id) {
+        retainReceipts(history(), result.messages);
+      } else {
+        stopActivity();
+        olderMessages = [];
+        olderHasMore = undefined;
+        hasRead = false;
+        unreadStart = undefined;
+      }
+      historyToken = token;
       thread = result.thread;
       max = result.messageMax || max;
       accepted ||= !!thread;
@@ -677,10 +755,7 @@ export function mount(options: PanelOptions): Panel | undefined {
         const unread = thread?.unread ?? (!page ? incoming.length : 0);
         if (unread) unreadStart = incoming.slice(-unread)[0]?.id;
       }
-      if (!thread) {
-        olderMessages = [];
-        olderHasMore = undefined;
-      } else if (olderMessages.length) {
+      if (olderMessages.length) {
         const returned = new Set(result.messages.map((message) => message.id));
         const first = Date.parse(result.messages[0]?.createdAt ?? "");
         olderMessages = [...olderMessages, ...messages.filter((message) =>
@@ -688,6 +763,7 @@ export function mount(options: PanelOptions): Panel | undefined {
         )];
       }
       messages = result.messages;
+      syncActivity();
       reconcileUploads();
       if (replyId) {
         const sent = messages.findIndex((message) => message.id === replyId);
@@ -709,8 +785,7 @@ export function mount(options: PanelOptions): Panel | undefined {
           contact = false;
         }
       }
-      const ids = new Set(messages.map((message) => message.id));
-      pending = pending.filter((item) => !ids.has(item.message.id));
+      reconcilePending();
       if (sendFeedback === t.network) sendFeedback = "";
       if (notice === t.rate || notice.startsWith(t.retryAt)) notice = "";
       interval = POLL;
@@ -724,7 +799,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       pollInFlight = false;
       if (active) {
         expirePending();
-        if (replyId && pending.some((item) => item.failed && item.message.id === replyId)) awaitReply();
+        if (replyId && pending.some((item) => item.failed && item.id === replyId)) awaitReply();
         render();
         const next = pollAgain;
         pollAgain = false;
@@ -735,7 +810,7 @@ export function mount(options: PanelOptions): Panel | undefined {
 
   olderButton.onclick = async () => {
     const first = history()[0];
-    if (!session || !thread || !first || loadingOlder) return;
+    if (!session || historyToken !== session.token || !thread || !first || loadingOlder) return;
     const { token } = session;
     const threadId = thread.id;
     const oldHeight = scroll.scrollHeight;
@@ -747,6 +822,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       const ids = new Set(olderMessages.map((message) => message.id));
       olderMessages = [...older.messages.reverse().filter((message) => !ids.has(message.id)), ...olderMessages];
       olderHasMore = older.hasMore;
+      syncActivity();
       render();
       scroll.scrollTop += scroll.scrollHeight - oldHeight;
     } catch (error) {
@@ -759,7 +835,11 @@ export function mount(options: PanelOptions): Panel | undefined {
 
   async function upgrade(panelToken: string) {
     try {
-      session = await requestSession(options, { panelToken }, session!.token);
+      const current = session!;
+      const identified = await requestSession(options, { panelToken }, current.token);
+      if (current !== session) return;
+      session = identified;
+      stopActivity();
       remember();
       void poll(true);
     } catch (error) {
@@ -772,79 +852,130 @@ export function mount(options: PanelOptions): Panel | undefined {
     return location.origin + location.pathname;
   }
 
+  // A poll can see the stored message before the POST finishes, including after a lost response.
+  function accept(item: Pending) {
+    if (item.acceptedAt !== undefined) return;
+    item.acceptedAt = Date.now();
+    const input = item.draft;
+    if (input === handoffDraft) handoffDraft = undefined;
+    if (input === draft) {
+      if (field.value.trim() === input.body) field.value = "";
+      if (selected === input.upload) selected = undefined;
+      draft = undefined;
+    }
+    interruptedUploads.delete(input.clientId);
+    persisted = accepted = true;
+    remember();
+    const index = messages.findIndex(message => message.id === item.id);
+    const answered = index >= 0 && messages.slice(index + 1).some(message => message.authorEmail === "shop");
+    awaitReply(agent?.enabled && !paused() && !awaitingStaff() && !answered ? item.id : undefined);
+  }
+
+  function reconcilePending() {
+    if (!pending.length || !thread) return;
+    const stored = new Map(messages.map(message => [message.id, message]));
+    pending = pending.filter(item => {
+      const message = stored.get(item.id);
+      if (!message || message.status === "pending") return true;
+      if (!message.system && !message.deleted && message.authorEmail && message.authorEmail !== "shop" &&
+        (item.draft.upload ? visitorUpload(message) : !message.agent) && (!item.failed || item.retryable)) accept(item);
+      return false;
+    });
+  }
+
+  function retryPending(event: MouseEvent) {
+    const button = event.currentTarget as HTMLButtonElement;
+    if (!button.isConnected) return;
+    const item = pending.find(candidate => candidate.id === button.parentElement?.dataset.id);
+    if (item?.failed && item.retryable) void send(item.draft, item);
+  }
+
   async function send(input: Draft, retry?: Pending) {
     if (busy || identifying || awaitingStaff() || lock || !active || cooldownUntil > Date.now()) return;
+    if (options.preview) { notice = t.preview; render(); return; }
+    restoreStoredSession();
+    const previous = session;
+    syncBuyer();
+    if (previous !== session || (retry && !pending.includes(retry)) || (page && !session)) { render(); return; }
     busy = true;
+    signals?.typing(false);
     sendFeedback = "";
     notice = "";
     contact = false;
-    restoreStoredSession();
-    syncBuyer();
+    const item: Pending = { draft: input, id: retry?.id ?? input.clientId, clickedAt: Date.now() };
+    pending = [...pending.filter(other => other.draft.clientId !== input.clientId), item];
+    latestOwnId = item.id;
     render();
+    scrollBottom();
     try {
-      if (options.preview) {
-        notice = t.preview;
-        return;
-      }
       const customer = usableBuyer();
-      if (retry && !session) {
-        field.value = input.body;
-        draft = input;
-      }
       if (session && !verified() && customer && !page) await upgrade(customer.token);
+      if (!pending.includes(item)) return;
       if (!session) {
-        if (page) return;
         abortChallenge = new AbortController();
         const proof = await challenge(options, dark ? "dark" : "light", captcha, abortChallenge.signal);
         abortChallenge = undefined;
-        if (!active) return;
+        if (!active || !pending.includes(item)) {
+          pending = pending.filter(other => other !== item);
+          return;
+        }
         const currentBuyer = getBuyer();
-        session = await requestSession(options, { ...proof, locale, panelToken: currentBuyer?.token });
+        const created = await requestSession(options, { ...proof, locale, panelToken: currentBuyer?.token });
+        if (!active || !pending.includes(item)) {
+          pending = pending.filter(other => other !== item);
+          return;
+        }
+        session = created;
         if (currentBuyer && !session.verified) invalidBuyer = currentBuyer.token;
       }
       const source = page ? undefined : pageUrl();
-      if (input.upload && (policyChanged || (retry && !pending.includes(retry)) || (!retry && input.upload !== selected))) {
+      // Only a previously accepted upload may be retried independently of the current disclosure.
+      if (input.upload && (policyChanged || (retry?.acceptedAt === undefined && input.upload !== selected))) {
         throw new ChatError("policy_changed", 409);
       }
       if (input.upload && paused()) input.upload.analysis = false;
+      const sendingSession = session;
       let message: ChatMessage;
       if (input.upload) {
-        const uploadSession = session;
         upload = new AbortController();
         uploadTimer = window.setTimeout(() => upload?.abort("timeout"), 45_000);
         render();
         try {
           message = await uploadFile(options, session.token, input.upload, input.clientId, input.body, source, upload.signal);
         } catch (error) {
-          if (uploadSession !== session) return;
+          if (sendingSession !== session || !pending.includes(item)) return;
           // A definitive rejection keeps its specific error and cannot trigger reconciliation.
           if (error instanceof ChatError && error.status >= 400 && error.status < 500 && error.status !== 408) throw error;
+          pending = pending.filter(other => other !== item);
           interruptedUploads.add(input.clientId);
           sendFeedback = t.stopped;
           void poll(true);
           return;
         }
-        if (uploadSession !== session) return;
-        interruptedUploads.delete(input.clientId);
       } else {
+        if (draft === input && field.value.trim() === input.body) field.value = "";
         message = await transport(session.token).sendVisitorMessage({ ...input, pageUrl: source });
       }
-      const next = { draft: input, message, acceptedAt: Date.now() };
-      pending = [...pending.filter((item) => item !== retry), next];
-      if (input.requestStaff) handoffDraft = undefined;
-      else if (!retry) {
-        field.value = "";
-        selected = undefined;
-        draft = undefined;
-      }
-      persisted = true;
-      accepted = true;
-      remember();
-      awaitReply(agent?.enabled && !paused() && !awaitingStaff() ? message.id : undefined);
-      if (interval === POLL && (replyId || awaitingStaff())) schedule(replyId ? REPLY_POLL : 1000);
+      syncBuyer();
+      if (sendingSession !== session || !pending.includes(item)) return;
+      item.id = message.id || input.clientId;
+      latestOwnId = item.id;
+      accept(item);
+      reconcilePending();
+      if (interval === POLL && (!thread || replyId || awaitingStaff())) schedule(thread && replyId ? REPLY_POLL : 1000);
       else if (!pollTimer && !pollInFlight) schedule();
       requestAnimationFrame(scrollBottom);
     } catch (error) {
+      syncBuyer();
+      if (!pending.includes(item)) return;
+      if (input.upload && !upload) {
+        // The request never reached multipart. Keep only the composer's removable selection.
+        pending = pending.filter(other => other !== item);
+      } else {
+        item.failed = true;
+        item.retryable = !input.upload && (!(error instanceof ChatError) || !error.status || error.status >= 500);
+      }
+      if (input === draft && !field.value) field.value = input.body;
       handleError(error);
     } finally {
       window.clearTimeout(uploadTimer);
@@ -863,6 +994,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     render();
     try {
       session = await requestSession(options, { email: emailField.value.trim().toLowerCase() }, session.token);
+      stopActivity();
       forceEmail = false;
       remember();
       void poll(true);
@@ -1001,8 +1133,10 @@ export function mount(options: PanelOptions): Panel | undefined {
     render();
     field.focus();
   };
+  field.onblur = () => signals?.typing(false);
   field.oninput = () => {
     if (!busy) {
+      signals?.typing(root.activeElement === field && !!field.value.trim() && !lock);
       sendFeedback = "";
       render();
     }
@@ -1075,6 +1209,13 @@ export function mount(options: PanelOptions): Panel | undefined {
         else focusField();
       }
       dialog.addEventListener("input", activity, listener);
+      window.addEventListener("blur", () => signals?.typing(false), listener);
+      const viewChanged = () => {
+        activity();
+        signals?.viewChanged();
+      };
+      window.addEventListener("focus", viewChanged, listener);
+      scroll.addEventListener("scroll", viewChanged, listener);
       dialog.addEventListener("click", activity, listener);
       dialog.addEventListener("focusin", activity, listener);
       motion.addEventListener("change", viewport, listener);
@@ -1096,12 +1237,17 @@ export function mount(options: PanelOptions): Panel | undefined {
         if (document.visibilityState !== "hidden") {
           lastActivity = Date.now();
           schedule(0);
-        } else schedule();
+        } else {
+          stopActivity();
+          schedule();
+          render();
+        }
       }, listener);
       if (session && !options.preview) void poll(true);
     },
     close() {
       active = false;
+      stopActivity();
       life?.abort();
       abortChallenge?.abort();
       stopTyping();
