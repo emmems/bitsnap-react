@@ -5,6 +5,7 @@ import {
   type CartDiscountContext,
   type CartDiscountRequest,
 } from "./cart-discounts";
+import type { CartDelivery } from "./cart-delivery";
 import { fetchCartProducts, type CartProductsAnswer } from "./CartProvider";
 import type { Err } from "./lib/err";
 import { normalizeLocale, getLocale } from "./locale";
@@ -99,6 +100,33 @@ export function cartPaymentMethodsQuery(
       fetchChoice().catch(() => null),
     staleTime: 60_000,
     retry: false,
+  } as const;
+}
+
+/**
+ * What the delivery of the cart costs. The key follows the project, the locale,
+ * the country, the coupon and the cart content. A failure is `null`, never
+ * retried: the next change of the key asks again. The answer of the previous
+ * content stays until the new one is there, so a quantity change does not make
+ * the note jump; the price for another country never stands in.
+ */
+export function cartDeliveryQuery(
+  projectID: string | undefined,
+  locale: string | undefined,
+  country: string | undefined,
+  couponCode: string | undefined,
+  signature: string | undefined,
+  fetchDelivery: () => Promise<CartDelivery | null>,
+) {
+  return {
+    queryKey: ["cart-delivery", projectID, locale, country, couponCode, signature],
+    queryFn: (): Promise<CartDelivery | null> => fetchDelivery().catch(() => null),
+    staleTime: 60_000,
+    retry: false,
+    placeholderData: (
+      previous: CartDelivery | null | undefined,
+      query: { queryKey: readonly unknown[] } | undefined,
+    ) => (query?.queryKey[3] === country ? previous : undefined),
   } as const;
 }
 

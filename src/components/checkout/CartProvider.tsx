@@ -28,6 +28,7 @@ import {
 } from "./cart-items";
 import { round } from "./lib/round.number";
 import type { LinkRequest } from "./link.request";
+import { fetchCartDelivery, type CartDelivery } from "./cart-delivery";
 import {
   createPaymentURL,
   getPaymentMethodChoice,
@@ -135,6 +136,12 @@ export interface CartMethods {
    * to choose.
    */
   getPaymentMethodChoice: () => Promise<PaymentMethodChoice | null>;
+
+  /**
+   * What the delivery of the current cart costs. `null` (also on any failure)
+   * means nothing certain can be said before checkout.
+   */
+  getDelivery: () => Promise<CartDelivery | null>;
 
   /**
    * Creates the order of the cart (`/buy`). `paymentMethod` is sent only when
@@ -1219,6 +1226,11 @@ export const getCheckoutMethods: (
     async getPaymentMethodChoice(): Promise<PaymentMethodChoice | null> {
       const payload = cartLinkRequest(getCheckout(), locale);
       return payload == null ? null : getPaymentMethodChoice(payload);
+    },
+
+    async getDelivery(): Promise<CartDelivery | null> {
+      const upload = buildLocalCartUpload(locale);
+      return upload == null ? null : fetchCartDelivery(projectID, upload);
     },
 
     async redirectToNextStep(args?: {

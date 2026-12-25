@@ -1144,7 +1144,7 @@ built-in styles):
 | `summary`            | Total row                                   |
 | `totalLabel`         | "Total" label                               |
 | `totalValue`         | Total amount (the products after discounts while `discounts` shows) |
-| `summaryNote`        | "Discounts, delivery and taxes in the next step"; "Delivery and taxes in the next step" while `discounts` shows |
+| `summaryNote`        | What the delivery costs (see below), then "Discounts and taxes in the next step"; without a known delivery cost "Discounts, delivery and taxes in the next step". While `discounts` shows, the note does not name the discounts |
 | `checkoutButton`     | "Go to checkout" button                     |
 | `continueShopping`   | "Continue shopping" under the checkout button (dialog only) |
 | `retryButton`        | "Try again" after a failed load             |
@@ -1169,6 +1169,20 @@ the express buttons are not shown (they would charge without it) and
 discount applies at checkout. A buyer who is not signed in, in a shop with
 customer discounts, sees `[data-bitsnap-checkout-notice="customer-discount-sign-in"]`
 under the total. On any failure the footer stays as before.
+
+**The delivery cost.** Since 1.56.0 the note under the total says what the
+delivery of the cart costs before checkout: "Delivery from PLN 12.99, 2–3
+business days", with how much is missing to the free delivery, "Free delivery",
+or "Personal pickup only". The cart asks the backend once per cart content,
+country and coupon, only when something in the cart is shipped, and nothing
+waits for the answer. The cost is `[data-bitsnap-checkout-part="delivery"]` and
+the missing amount `[data-bitsnap-checkout-part="free-delivery"]`, both in
+`summaryNote`. Change the wording with the `delivery…` keys of `texts`
+(`deliveryCost`, `deliveryFree`, `deliveryFreeMissing`, …). A shop that sets
+`texts.extrasCalculatedNext` or `texts.shippingTaxesNext` keeps its own note
+with no delivery cost; leave both out to show it. When the cost is not certain
+(the shop does not deliver to the country, a price in another currency, any
+failure) the note stays as before.
 
 The same names are rendered as `data-bitsnap-checkout-slot` attributes, and the
 checkout root carries `data-bitsnap-checkout`, so you can also target the slots

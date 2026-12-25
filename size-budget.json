@@ -9,7 +9,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 185.0
+      "jsGzipKB": 185.5
     },
     "cart-main-ns": {
       "forbidStatic": [
@@ -34,7 +34,7 @@
       "jsGzipKB": 124.0
     },
     "catalog": {
-      "jsGzipKB": 31.6
+      "jsGzipKB": 31.9
     },
     "chat": {
       "jsGzipKB": 75.4
@@ -78,7 +78,7 @@
       "jsGzipKB": 113.9
     },
     "viewer3d": {
-      "jsGzipKB": 16.9
+      "jsGzipKB": 17.2
     }
   },
   "css": {

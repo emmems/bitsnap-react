@@ -1,13 +1,16 @@
 import type { QueryClient } from "@tanstack/react-query";
 import {
   getCheckoutMethods,
+  getCheckoutSelection,
   getProjectID,
   readCheckoutCountry,
   readLocalCartLines,
   readLocalCartSignature,
+  type CartProductsAnswer,
 } from "./CartProvider";
 import {
   cartCountriesQuery,
+  cartDeliveryQuery,
   cartPaymentMethodsQuery,
   cartProductsQuery,
 } from "./cart-queries";
@@ -35,7 +38,7 @@ export function registerWarmTarget(next: Target): () => void {
 /**
  * Prefetches what the first open needs for a non-empty cart: the products and
  * the countries, and with `full` also the payment options (a POST, so only on
- * intent) and their logos. Cached and running queries are not asked again. Does nothing without
+ * intent) and their logos, and the delivery cost of a cart that is shipped. Cached and running queries are not asked again. Does nothing without
  * a mounted cart (so never on the server) or with an empty cart.
  */
 export function warmCart(full = false): void {
@@ -47,18 +50,32 @@ export function warmCart(full = false): void {
   const { queryClient: client, locale } = target;
   const methods = getCheckoutMethods(projectID, locale);
   const country = full && readCheckoutCountry();
-  void client.prefetchQuery(
-    cartProductsQuery(projectID, locale, lines.map((l) => l.productID)),
-  );
+  const products = cartProductsQuery(projectID, locale, lines.map((l) => l.productID));
+  const productsReady = client.prefetchQuery(products);
   void client.prefetchQuery(cartCountriesQuery(methods.getAvailableCountries));
   if (country) {
+    const signature = readLocalCartSignature();
     const query = cartPaymentMethodsQuery(
       projectID,
       locale,
       country,
-      readLocalCartSignature(),
+      signature,
       methods.getPaymentMethodChoice,
     );
+    const delivery = cartDeliveryQuery(
+      projectID,
+      locale,
+      country,
+      getCheckoutSelection().couponCode || undefined,
+      signature,
+      methods.getDelivery,
+    );
+    void productsReady.then(() => {
+      const answer = client.getQueryData<CartProductsAnswer>(products.queryKey);
+      if (answer?.entries.some(({ details }) => details.isDeliverable)) {
+        void client.prefetchQuery(delivery);
+      }
+    });
     // The choice's logos load before the open, so its cards paint them at once.
     void client
       .prefetchQuery(query)

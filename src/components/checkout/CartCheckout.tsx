@@ -1,5 +1,6 @@
 import React from "react";
 import { useCheckoutSlot } from "./appearance.context";
+import { cartDeliveryNote } from "./cart-delivery";
 import type { CartDiscountLine, CartDiscountsView } from "./cart-discounts";
 import { useCartController } from "./cart-controller";
 import { catalogUnitPrice } from "./cart-view";
@@ -9,7 +10,11 @@ import { AlertIcon } from "./icons";
 import { formatCurrency } from "./lib/round.number";
 import { PaymentMethodChoice } from "./PaymentMethodChoice";
 import { FooterSkeleton } from "./Skeleton";
-import { useCheckoutText } from "./texts.context";
+import {
+  useCheckoutText,
+  useCheckoutTextResolver,
+  useCheckoutTextsConfig,
+} from "./texts.context";
 
 type ExpressAreaModule = {
   default: (
@@ -230,6 +235,7 @@ export function CartFooter({
       canCheckout,
       error: shownError,
       discounts,
+      delivery,
     },
     shown,
   } = useCheckoutBlock();
@@ -248,9 +254,9 @@ export function CartFooter({
   const continueShoppingText = useCheckoutText("continueShopping");
   const nextStepText = useCheckoutText("nextStep");
   const countryRequiredText = useCheckoutText("countryRequired");
-  const extrasCalculatedNextText = useCheckoutText("extrasCalculatedNext");
   const reviewPricesText = useCheckoutText("reviewPrices");
-  const shippingTaxesNextText = useCheckoutText("shippingTaxesNext");
+  const text = useCheckoutTextResolver();
+  const { texts: ownTexts } = useCheckoutTextsConfig();
   const signInHintText = useCheckoutText("customerDiscountSignInHint");
   const discountAtCheckoutText = useCheckoutText("customerDiscountAtCheckout");
 
@@ -260,6 +266,19 @@ export function CartFooter({
   if (!shown) {
     return null;
   }
+
+  const showsDiscounts = discounts?.outcome != null;
+  // A shop with its own note (or its own language) keeps it as it wrote it.
+  const deliveryNote =
+    ownTexts?.extrasCalculatedNext != null || ownTexts?.shippingTaxesNext != null
+      ? null
+      : cartDeliveryNote(delivery, {
+          locale,
+          currency,
+          discountedTotal: showsDiscounts ? discounts.totalAfterDiscounts : undefined,
+          text,
+          money: (minor) => formatCurrency(minor, currency, locale),
+        });
 
   return (
     <div
@@ -295,13 +314,24 @@ export function CartFooter({
               ? formatCurrency(total, currency, locale)
               : "…"}
         </p>
-        <p
+        <div
           data-bitsnap-checkout-slot="summaryNote"
+          aria-live="polite"
           className={cx("bsc-note", summaryNote.className)}
           style={summaryNote.style}
         >
-          {discounts?.outcome != null ? shippingTaxesNextText : extrasCalculatedNextText}
-        </p>
+          {deliveryNote == null ? (
+            text(showsDiscounts ? "shippingTaxesNext" : "extrasCalculatedNext")
+          ) : (
+            <>
+              <div data-bitsnap-checkout-part="delivery">{deliveryNote.cost}</div>
+              {deliveryNote.missing != null && (
+                <div data-bitsnap-checkout-part="free-delivery">{deliveryNote.missing}</div>
+              )}
+              <div>{text(showsDiscounts ? "taxesNext" : "discountsTaxesNext")}</div>
+            </>
+          )}
+        </div>
         {discounts?.signInHint === true && (
           <p data-bitsnap-checkout-notice="customer-discount-sign-in" className="bsc-discount-note">
             {signInHintText}

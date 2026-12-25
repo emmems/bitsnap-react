@@ -26,8 +26,10 @@ import {
   type CartDiscountItem,
   type CartDiscountsView,
 } from "./cart-discounts";
+import type { CartDelivery } from "./cart-delivery";
 import {
   cartCountriesQuery,
+  cartDeliveryQuery,
   cartDiscountsQuery,
   cartPaymentMethodsQuery,
 } from "./cart-queries";
@@ -114,6 +116,12 @@ export type CartController = {
    * shows the footer as before.
    */
   discounts: CartDiscountsView | null;
+
+  /**
+   * What the delivery of this cart costs, for the note under the total. `null`
+   * (nothing is shipped, no answer yet, any failure) keeps the plain note.
+   */
+  delivery: CartDelivery | null;
 
   /** Express buttons (D12, N1, N2). */
   wallets: {
@@ -361,6 +369,23 @@ function useCartControllerState(
     [open, projectID],
   );
   const couponCode = getCheckoutSelection().couponCode || undefined;
+
+  // What the delivery costs, for a cart with something to ship. Asked with the
+  // same delayed key as the payment methods; nothing waits for the answer.
+  const askDelivery =
+    open !== false && cartSignature != null && view.isSomeProductDeliverable;
+  const { data: deliveryData } = useQuery({
+    ...cartDeliveryQuery(
+      projectID,
+      locale,
+      selectedCountry,
+      couponCode,
+      cartSignature,
+      provider.getDelivery,
+    ),
+    enabled: askDelivery,
+  });
+
   const discountItems: CartDiscountItem[] = view.lines.map((item) => {
     // The amount `/buy` sends: the buyer's own, else the shown suggested price.
     const amount =
@@ -812,6 +837,7 @@ function useCartControllerState(
     isRefreshing: cart.isRefreshing,
     showReviewPrices: showReviewPrices && lines.length > 0,
     discounts,
+    delivery: askDelivery ? (deliveryData ?? null) : null,
     wallets: {
       mounted: walletsMounted.current && !holdExpressButtons,
       inert: cart.walletsInert || unavailable.length > 0,

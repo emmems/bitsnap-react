@@ -91,6 +91,28 @@ export type CheckoutTexts = {
   extrasCalculatedNext: string;
   /** Note under the cart total when the discounts are already shown in the cart. */
   shippingTaxesNext: string;
+  /** The rest of the note when it already says what the delivery costs. */
+  discountsTaxesNext: string;
+  /** The same when the cart shows the discounts too. */
+  taxesNext: string;
+  /** Delivery cost in the note; `{price}` is an amount or `deliveryPriceFrom`. */
+  deliveryCost: string;
+  /** A price that depends on the delivery method, `{price}`. */
+  deliveryPriceFrom: string;
+  /** The delivery of this cart costs nothing. */
+  deliveryFree: string;
+  /** How much is missing to the free delivery, `{amount}`. */
+  deliveryFreeMissing: string;
+  /** The buyer can only collect the order, for `{price}`. */
+  deliveryPickup: string;
+  /** The buyer can only collect the order, at no cost. */
+  deliveryPickupFree: string;
+  /** Delivery time; `{days}` is a number or a range, the form follows its last number. */
+  deliveryDaysOne: string;
+  /** Delivery time, the Polish form for 2 to 4, 22 to 24 and so on. */
+  deliveryDaysFew: string;
+  /** Delivery time, every other number. */
+  deliveryDaysMany: string;
   /** Customer discount line; `{percent}` is its percentage. */
   discountCustomer: string;
   /** Customer discount line when its percentage is not known. */
@@ -208,6 +230,17 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     extrasCalculatedNext:
       "Discounts, shipping and taxes are calculated at the next step",
     shippingTaxesNext: "Shipping and taxes are calculated at the next step",
+    discountsTaxesNext: "Discounts and taxes are calculated at the next step",
+    taxesNext: "Taxes are calculated at the next step",
+    deliveryCost: "Delivery {price}",
+    deliveryPriceFrom: "from {price}",
+    deliveryFree: "Free delivery",
+    deliveryFreeMissing: "{amount} more for free delivery",
+    deliveryPickup: "Personal pickup only, {price}",
+    deliveryPickupFree: "Personal pickup only, no charge",
+    deliveryDaysOne: "{days} business day",
+    deliveryDaysFew: "{days} business days",
+    deliveryDaysMany: "{days} business days",
     discountCustomer: "Your discount −{percent}%",
     discountCustomerNoPercent: "Your discount",
     discountClub: "Club discount",
@@ -300,6 +333,17 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     coupon: "Kupon",
     extrasCalculatedNext: "Rabaty, dostawa i podatki w następnym kroku",
     shippingTaxesNext: "Dostawa i podatki w następnym kroku",
+    discountsTaxesNext: "Rabaty i podatki w następnym kroku",
+    taxesNext: "Podatki w następnym kroku",
+    deliveryCost: "Dostawa {price}",
+    deliveryPriceFrom: "od {price}",
+    deliveryFree: "Darmowa dostawa",
+    deliveryFreeMissing: "Do darmowej dostawy brakuje {amount}",
+    deliveryPickup: "Tylko odbiór osobisty, {price}",
+    deliveryPickupFree: "Tylko odbiór osobisty, bez opłat",
+    deliveryDaysOne: "{days} dzień roboczy",
+    deliveryDaysFew: "{days} dni robocze",
+    deliveryDaysMany: "{days} dni roboczych",
     discountCustomer: "Rabat dla Ciebie −{percent}%",
     discountCustomerNoPercent: "Rabat dla Ciebie",
     discountClub: "Rabat klubowy",

@@ -12,6 +12,7 @@
  */
 
 import { DEFAULT_HOST } from "./constants";
+import { postJson } from "./lib/post-json";
 import type { CheckoutTextKey } from "./texts";
 
 /** `cod` is cash on delivery: the buyer pays the courier (Poland only, shipped carts). */
@@ -272,27 +273,15 @@ export function manualPaymentTitleKey(types: ManualAccountType[]): CheckoutTextK
  * Asks the backend whether the cart offers a choice. Never throws: any
  * failure is `null`, which keeps today's plain `/buy`.
  */
-export async function fetchPaymentMethodChoice(
+export function fetchPaymentMethodChoice(
   url: string,
   init: { headers: Record<string, string>; body: string },
   timeoutMs: number = PAYMENT_METHODS_TIMEOUT_MS,
 ): Promise<PaymentMethodChoice | null> {
-  const controller = typeof AbortController === "undefined" ? undefined : new AbortController();
-  const timer = setTimeout(() => controller?.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: init.headers,
-      body: init.body,
-      signal: controller?.signal,
-    });
-    if (!response.ok) {
-      return null;
-    }
-    return parsePaymentMethodChoice(await response.json(), paymentLogoOrigins(url));
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+  return postJson(
+    url,
+    init,
+    (body) => parsePaymentMethodChoice(body, paymentLogoOrigins(url)),
+    timeoutMs,
+  );
 }
