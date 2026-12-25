@@ -33,6 +33,18 @@ function renderReceipt(element: HTMLElement, state: State, text: string) {
   element.insertAdjacentHTML("beforeend", `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>`);
 }
 
+/** The address of a call invite that can still be opened, else "". HTTP only for local development. */
+function joinUrl(invite: ChatMessage["callInvite"], now = Date.now()) {
+  if (!invite || !(Date.parse(invite.expiresAt) > now)) return "";
+  try {
+    const url = new URL(invite.joinUrl);
+    const host = url.hostname;
+    const local = host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost");
+    if (!url.username && !url.password && (url.protocol === "https:" || (url.protocol === "http:" && local))) return url.href;
+  } catch { /* Not a URL: the invite cannot be opened. */ }
+  return "";
+}
+
 type Draft = { body: string; clientId: string; upload?: Upload; requestStaff?: boolean };
 type Pending = { draft: Draft; id: string; clickedAt: number; acceptedAt?: number; failed?: boolean; retryable?: boolean };
 
@@ -404,8 +416,21 @@ export function mount(options: PanelOptions): Panel | undefined {
     bubble.append(link);
   }
 
+  function renderCall(bubble: HTMLElement, url: string) {
+    bubble.classList.add("call");
+    const title = document.createElement("b");
+    title.textContent = t.call;
+    title.insertAdjacentHTML("afterbegin", '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg>');
+    bubble.append(title, url ? t.callInvite : t.callExpired);
+    if (!url) return;
+    const link = makeLink(url, t.join);
+    link.setAttribute("aria-label", t.join + ". " + t.newTab);
+    bubble.append(link);
+  }
+
   function renderMessages(nearBottom: boolean) {
-    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: State; time?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string }[] = [];
+    // `call`: the join address while the invite can be opened, "" for an expired or unsafe one.
+    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: State; time?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string; call?: string }[] = [];
     // The greeting comes before the conversation, so it cannot arrive after its first message.
     if (messages.length || pending.length) stopTyping();
     if (greeting && !pageUnavailable) {
@@ -415,6 +440,11 @@ export function mount(options: PanelOptions): Panel | undefined {
     let previousDate: string | undefined;
     for (const message of history()) {
       if (message.deleted || (message.status === "pending" && pending.some(item => item.id === message.id))) continue;
+      const own = !message.system && message.authorEmail !== "shop";
+      const fileKey = own && /^lc_[0-9a-f]{32}$/.test(message.attachmentKey ?? "") ? message.attachmentKey : undefined;
+      const call = message.kind === "call_invite" && !own ? joinUrl(message.callInvite) : undefined;
+      // Nothing to show: no empty bubble.
+      if (call === undefined && !message.body && !fileKey) continue;
       const timestamp = Date.parse(message.createdAt);
       const sentAt = Number.isFinite(timestamp) ? time.format(timestamp) : undefined;
       if (sentAt) {
@@ -424,13 +454,11 @@ export function mount(options: PanelOptions): Panel | undefined {
           previousDate = sentOn;
         }
       }
-      const own = !message.system && message.authorEmail !== "shop";
       if (message.id === unreadStart) rows.push({ id: "unread", body: t.newReply, label: "", divider: "new-reply" });
       const ai = message.agent === true && message.authorEmail === "shop" && !message.system;
       const author = message.system ? t.system : own ? t.you : ai ? t.ai : shop;
-      const fileKey = own && /^lc_[0-9a-f]{32}$/.test(message.attachmentKey ?? "") ? message.attachmentKey : undefined;
       rows.push({
-        id: message.id, body: message.body, own, agent: ai,
+        id: message.id, body: message.body, own, agent: ai, call,
         key: fileKey, filename: fileKey ? message.attachmentName || t.download : undefined,
         label: sentAt && !own ? `${author} · ${sentAt}` : author,
         state: own ? (message.status === "pending" ? "sending" : message.receipt ?? "sent") : undefined, time: sentAt,
@@ -459,7 +487,7 @@ export function mount(options: PanelOptions): Panel | undefined {
         log.insertBefore(node, cursor);
       }
       cursor = node.nextElementSibling;
-      const signature = JSON.stringify([row.body, row.label, row.own, !!row.agent, row.filename, row.key, !!row.state]);
+      const signature = JSON.stringify([row.body, row.label, row.own, !!row.agent, row.filename, row.key, !!row.state, row.call]);
       const detail = row.state ? t[row.state] + (row.time ? " · " + row.time : "") : "";
       if (node.dataset.signature !== signature) {
         node.dataset.signature = signature;
@@ -477,6 +505,8 @@ export function mount(options: PanelOptions): Panel | undefined {
           // Hidden from the live region: a screen reader hears only the greeting.
           node.setAttribute("aria-hidden", "true");
           bubble.append(typingDots("typing-dots"));
+        } else if (row.call !== undefined) {
+          renderCall(bubble, row.call);
         } else if (row.agent) {
           renderAnswer(bubble, row.body);
         } else bubble.textContent = row.body;

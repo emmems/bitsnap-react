@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { createVisitorChatClient } from "../chat/client";
+import { createVisitorChatClient, mapMessage } from "../chat/client";
 import { ensure, contrastRatio } from "../consent/core/contrast";
 import { DEFAULT_TEXTS } from "../consent/core/texts";
 import { panelEmailKey, panelSessionKey } from "../panel/session-storage";
@@ -787,6 +787,59 @@ test("the visitor can request only their own opaque attachment through a scoped 
   assert.equal(requests[0].url.searchParams.get("key"), key);
   assert.equal(requests[0].token, "Bearer bvis_mock");
   assert.match(target.querySelector(".send-error")!.textContent!, /pobrać pliku/);
+});
+
+test("call invites parse defensively and drop a payload with missing or wrong fields", () => {
+  const future = new Date(Date.now() + 600_000).toISOString();
+  const invite = { call_id: "c1", join_url: "https://studio.bitsnap.pl/j/abc", expires_at: future };
+  const parsed = mapMessage({ id: "m", author_email: "shop", kind: "call_invite", body: "", call_invite: invite });
+  assert.equal(parsed.kind, "call_invite");
+  assert.deepEqual(parsed.callInvite, { callId: "c1", joinUrl: invite.join_url, expiresAt: future });
+  for (const bad of [null, "x", { ...invite, call_id: "" }, { ...invite, join_url: 5 }, { ...invite, expires_at: "soon" }, { call_id: "c1" }]) {
+    const message = mapMessage({ id: "m", author_email: "shop", kind: "call_invite", call_invite: bad });
+    assert.equal(message.kind, "call_invite");
+    assert.equal(message.callInvite, undefined);
+  }
+  assert.equal(mapMessage({ id: "m", kind: "text", call_invite: invite }).callInvite, undefined);
+  assert.equal(mapMessage({ id: "m", kind: "poll" }).kind, "text");
+});
+
+test("a call invite is a shop card whose join link opens only while valid and safe", async (t) => {
+  const { chat, target } = agentPanel(t);
+  const future = new Date(Date.now() + 600_000).toISOString();
+  const past = new Date(Date.now() - 1_000).toISOString();
+  const invite = (id: string, call_invite: unknown) => ({ id, author_email: "shop", kind: "call_invite", body: "", created_at: new Date().toISOString(), call_invite });
+  globalThis.fetch = async () => Response.json({
+    thread: { id: "th" },
+    messages: [
+      invite("valid", { call_id: "1", join_url: "https://studio.bitsnap.pl/j/abc", expires_at: future }),
+      invite("local", { call_id: "2", join_url: "http://studio.localhost:3000/j/abc", expires_at: future }),
+      invite("expired", { call_id: "3", join_url: "https://studio.bitsnap.pl/j/abc", expires_at: past }),
+      invite("http", { call_id: "4", join_url: "http://studio.bitsnap.pl/j/abc", expires_at: future }),
+      invite("script", { call_id: "5", join_url: "javascript:alert(1)", expires_at: future }),
+      invite("broken", { call_id: "6" }),
+      { id: "empty", author_email: "shop", body: "" },
+      { id: "future-kind", author_email: "shop", kind: "poll", body: "Ankieta" },
+    ],
+  });
+  chat.open();
+  await next();
+  const card = (id: string) => target.querySelector<HTMLElement>(`[data-id="${id}"] .bubble`)!;
+  const link = card("valid").querySelector<HTMLAnchorElement>("a")!;
+  assert.ok(card("valid").classList.contains("call"));
+  assert.match(card("valid").textContent!, /Rozmowa wideo.*Sklep zaprasza Cię do rozmowy wideo\./);
+  assert.match(target.querySelector('[data-id="valid"] .meta')!.textContent!, /^Sklep/);
+  assert.equal(link.textContent, "Dołącz do rozmowy");
+  assert.equal(link.href, "https://studio.bitsnap.pl/j/abc");
+  assert.equal(link.target, "_blank");
+  assert.equal(link.rel, "noopener noreferrer");
+  assert.equal(card("local").querySelector("a")!.getAttribute("href"), "http://studio.localhost:3000/j/abc");
+  for (const id of ["expired", "http", "script", "broken"]) {
+    assert.equal(card(id).querySelector("a"), null, id);
+    assert.match(card(id).textContent!, /To zaproszenie wygasło\./, id);
+  }
+  assert.equal(target.querySelector('[data-id="empty"]'), null);
+  assert.equal(card("future-kind").textContent, "Ankieta");
 });
 
 test("official prices are distinct, and form links name the configurator", async (t) => {

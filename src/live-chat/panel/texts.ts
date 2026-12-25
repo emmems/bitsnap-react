@@ -47,6 +47,8 @@ const pl = {
   tooLarge: "Plik jest za duży. Wybierz plik do 10 MB.",
   changed: "Sklep zmienił zasady wysyłania plików. Odśwież stronę przed dodaniem załącznika.",
   downloadFailed: "Nie udało się pobrać pliku. Spróbuj ponownie.",
+  call: "Rozmowa wideo", callInvite: "Sklep zaprasza Cię do rozmowy wideo.", join: "Dołącz do rozmowy",
+  callExpired: "To zaproszenie wygasło.",
 };
 const en: typeof pl = {
   shop: "Chat with the shop", close: "Close chat", menu: "Chat options",
@@ -97,5 +99,7 @@ const en: typeof pl = {
   tooLarge: "This file is too large. Choose a file up to 10 MB.",
   changed: "The shop changed its file policy. Refresh the page before attaching a file.",
   downloadFailed: "Couldn’t download the file. Try again.",
+  call: "Video call", callInvite: "The shop is inviting you to a video call.", join: "Join the call",
+  callExpired: "This invitation has expired.",
 };
 export const texts = { pl, en };

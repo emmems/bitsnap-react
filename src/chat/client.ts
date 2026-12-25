@@ -392,13 +392,15 @@ function time(value: unknown): string | null {
 export function mapMessage(raw: unknown): ChatMessage {
   const m = isRecord(raw) ? raw : {};
   const paymentRequest = m.kind === "payment_request" ? mapPaymentRequest(m.payment_request) : undefined;
+  const callInvite = m.kind === "call_invite" ? mapCallInvite(m.call_invite) : undefined;
   return {
     id: str(m.id),
     threadId: str(m.thread_id),
     authorEmail: str(m.author_email),
     body: str(m.body),
-    kind: m.kind === "payment_request" ? "payment_request" : "text",
+    kind: m.kind === "payment_request" || m.kind === "call_invite" ? m.kind : "text",
     ...(paymentRequest ? { paymentRequest } : {}),
+    ...(callInvite ? { callInvite } : {}),
     ...(m.kind === "payment_request" && !paymentRequest ? { paymentRequestInvalid: true } : {}),
     attachmentKey: optStr(m.attachment_key),
     attachmentKind: optStr(m.attachment_kind),
@@ -413,6 +415,15 @@ export function mapMessage(raw: unknown): ChatMessage {
     ...(m.status === "pending" ? { status: "pending" as const } : {}),
     ...(m.status === "sent" || m.status === "delivered" || m.status === "read" ? { receipt: m.status } : {}),
   };
+}
+
+function mapCallInvite(raw: unknown): ChatMessage["callInvite"] {
+  if (
+    !isRecord(raw) || typeof raw.call_id !== "string" || !raw.call_id ||
+    typeof raw.join_url !== "string" || !raw.join_url ||
+    typeof raw.expires_at !== "string" || !Number.isFinite(Date.parse(raw.expires_at))
+  ) return undefined;
+  return { callId: raw.call_id, joinUrl: raw.join_url, expiresAt: raw.expires_at };
 }
 
 function mapPaymentRequest(raw: unknown): ChatMessage["paymentRequest"] {

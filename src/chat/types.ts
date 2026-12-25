@@ -31,8 +31,10 @@ export type ChatMessage = {
   authorEmail: string;
   body: string;
   /** Missing on older servers; unknown wire kinds are rendered as text. */
-  kind: "text" | "payment_request";
+  kind: "text" | "payment_request" | "call_invite";
   paymentRequest?: ChatPaymentRequest;
+  /** Live chat only. Absent when `kind` is call_invite but the payload failed validation. */
+  callInvite?: ChatCallInvite;
   /** The wire kind was payment_request but its snapshot failed validation. */
   paymentRequestInvalid?: boolean;
   attachmentKey?: string;
@@ -52,6 +54,14 @@ export type ChatMessage = {
   receipt?: "sent" | "delivered" | "read";
   /** `"pending"` in the answer of a send: queued, not stored yet. */
   status?: "pending";
+};
+
+/** A video call the shop invites the visitor to. `joinUrl` is not checked here: the panel decides if it is safe to open. */
+export type ChatCallInvite = {
+  callId: string;
+  joinUrl: string;
+  /** RFC 3339. */
+  expiresAt: string;
 };
 
 /** Immutable buyer-visible snapshot attached to a chat payment request. */
