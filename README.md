@@ -2004,6 +2004,217 @@ success or cancel URLs, or to the allowed domains in the Bitsnap dashboard.
 Otherwise the browser blocks the response. On a Bitsnap custom domain nothing has
 to be configured.
 
+## Shop search (`bitsnap-react/search`, since 1.58.0)
+
+A search box for the shop: products, categories, pages, and short answers about
+returns, delivery, terms and contact. It needs only the public project ID, no
+key, no `setProjectID` and no stylesheet import. The browser asks Bitsnap, the
+server only renders the empty box. Three ways to use it: the component
+`ShopSearch`, the hook `useShopSearch` for your own markup, and a
+[script](#script-tag-without-react) for pages without React.
+
+A shop with its own Next.js front end searches products and categories, links to
+its own pages and adds a group of its own:
+
+```tsx
+"use client";
+
+import { useRouter } from "next/navigation";
+import { ShopSearch, type SearchGroup } from "bitsnap-react/search";
+
+const groups: SearchGroup[] = [
+  {
+    id: "designers",
+    title: "Designers",
+    items: [{ title: "Anna Kowalska", href: "/designers/anna-kowalska", snippet: "Mugs and bowls" }],
+  },
+];
+
+export function SiteSearch({ projectID }: { projectID: string }) {
+  const router = useRouter();
+  return (
+    <ShopSearch
+      projectID={projectID}
+      locale="en"
+      kinds={["product", "category"]}
+      productHref={(product) => `/shop/product/${product.slug}`}
+      categoryHref={(category) => `/shop/category/${category.slug}`}
+      resultsHref="/search"
+      groups={groups}
+      navigate={(href) => router.push(href)}
+    />
+  );
+}
+```
+
+**Before you publish**, enter the site's domain in Bitsnap settings → Branding →
+"Adres strony internetowej" (website address), or the browser blocks the answers
+(CORS). `localhost` works without it.
+
+### Search props
+
+| Prop | Meaning |
+| --- | --- |
+| `projectID` | Public project ID. Required. |
+| `host` | Origin of the API, see [Which `host`](#which-host). |
+| `locale` | Language of the answers, texts and prices. Defaults to `pl-PL`; `en*` gives English texts. |
+| `kinds` | Only these results: `product`, `category`, `site_page`, `site_section`, `faq`, `legal`, `returns`, `zip_page`, `own_result`. Defaults to all. Answer cards are separate. |
+| `category`, `sort`, `inStockOnly`, `limit` | Narrow and order the results: category slug or slugs (at most 10), `relevance` / `bestselling` / `price_asc` / `price_desc`, only products in stock, 1 to 48 results of all kinds together (10). |
+| `answerCards` | `false` leaves out the answers about returns, delivery, terms and contact. |
+| `mode` | `inline` (default): a box with a dropdown. `trigger`: a button that opens an overlay. `overlay`: only the overlay, opened with `open`. |
+| `open`, `onOpenChange` | Controlled overlay, for `trigger` and `overlay`. |
+| `defaultQuery` | Text in the box at the start. It is searched when the buyer first uses the box. |
+| `resultsHref` | Your page with all results. A string gets `?q=`, a function gets the query. Enter and "See all results" go there; without it Enter only searches. |
+| `productHref`, `categoryHref` | `(item) => string \| null`. Your own addresses. Without them, or on `null`, the shop's address on Bitsnap. |
+| `navigate` | `(href) => void`, your router. Called with a path for a plain click or Enter on a result, or "See all results", of the same origin. New tabs, other sites and links in answer cards stay with the browser. |
+| `groups` | Your own groups of results, below. |
+| `texts` | `Partial<SearchTexts>`, over the Polish or English texts. |
+| `appearance` | `{ theme, tokens, elements }`, below. |
+
+### Your own groups
+
+A group is `{ id, title, items, limit? }`, an item `{ title, href, snippet?, imageUrl? }`,
+and a group shows at most 6 items unless `limit` says otherwise. `items` is
+
+- a list, which the component filters: every word of the query must be in the
+  title or the snippet, whatever the case and accents, or
+- a function that finds the items itself, for example in your blog:
+  `async (query, signal) => (await fetch("/api/blog?q=" + encodeURIComponent(query), { signal })).json()`.
+  When it throws, only its group is hidden.
+
+Groups do not depend on Bitsnap: they show also when the shop has no search or
+the API does not answer.
+
+### Which `host`
+
+| Where the page is | `host` |
+| --- | --- |
+| Your own site | Leave it out: `https://bitsnap.pl` |
+| `bitsnap.pl` or the shop's `*.bitsnap.site` | Leave it out: the page's own origin |
+| The shop's own domain connected to Bitsnap | `""` (same origin) |
+| A website uploaded to Bitsnap as a ZIP | `"https://bitsnap.pl"`: it serves no API, also under `*.bitsnap.site` |
+
+### When something fails
+
+The search never throws and never breaks the page. When the API is down, or the
+shop has search switched off (404), the box stays, a calm line says that results
+are not available, and your own groups and "See all results" still work. After
+a 429 it waits 5 seconds and asks again by itself. A product without a readable
+price shows no price, never 0.
+
+### Your own markup: `useShopSearch`
+
+The hook does the same work and draws nothing. It takes the data props above
+(from `projectID` to `answerCards`, the links, `navigate`, `groups` and
+`defaultQuery`) and `offset` for paging. Here `defaultQuery` is searched on
+mount, which suits a results page. It is only the first text, so give the
+component a `key` with the query:
+
+```tsx
+"use client";
+
+import { useShopSearch } from "bitsnap-react/search";
+
+// In the page: <Results key={q} projectID={projectID} query={q} />
+export function Results({ projectID, query }: { projectID: string; query: string }) {
+  const search = useShopSearch({ projectID, defaultQuery: query, limit: 24, kinds: ["product"] });
+  return (
+    <>
+      <input {...search.inputProps} aria-label="Search the shop" />
+      {search.error && <p>Results are not available. <button onClick={search.retry}>Try again</button></p>}
+      {search.relaxedQuery && <p>Similar results</p>}
+      <ul>
+        {search.products.map((product) => (
+          <li key={product.id}><a {...search.getLinkProps(product)}>{product.title}</a></li>
+        ))}
+      </ul>
+    </>
+  );
+}
+```
+
+- Results: `products`, `categories`, `pages`, `ownResults`, `answerCards`, `groups`,
+  `totalCount`, `relaxedQuery`, and the raw `answer` with its `answerQuery`.
+- State: `query`, `status` (`idle` below 2 characters, `loading`, `ready`, `error`),
+  `isLoading`, `error` (`{ status, code }`; `error.status === 404` means that the shop has no search).
+- Actions: `setQuery` (searches after a 200 ms pause), `searchNow`, `retry`.
+- `getLinkProps(result)` gives an `<a>` its address, the click count and your router.
+  `resolveHref(target)` gives only a safe address, also for the links of answer
+  cards; then count the click with `trackClick(result)`.
+- `price.amountMinor` is in minor units. `price: null` means: show no price, and
+  "Get a quote" when `quoteOnly` is true.
+
+Without React there are `fetchShopSearch`, `sendShopSearchClick` and `safeSearchHref`.
+Call them from the browser too: the limits are per IP address. The fields of the
+answer are in the [Shop search API](https://docs.bitsnap.pl/en/reference/shop-search-api/).
+
+### Search appearance
+
+```tsx
+<ShopSearch
+  projectID="your-project-id"
+  mode="trigger"
+  appearance={{
+    theme: "auto", // light (default) | dark | auto (system preference)
+    tokens: { accent: "var(--brand)", radius: "6px" },
+    elements: { root: { className: "hidden md:block" }, itemTitle: { style: { fontWeight: 600 } } },
+  }}
+/>
+```
+
+Tokens: `fontFamily`, `fontSize`, `background`, `surface`, `foreground`,
+`mutedForeground`, `border`, `controlBorder`, `hoverSurface`, `activeSurface`,
+`accent`, `sale`, `overlay`, `radius`, `controlRadius`, `controlHeight`, `shadow`,
+`panelWidth`. Each is also a CSS variable (`--bitsnap-search-accent`,
+`--bitsnap-search-control-radius`, ...) that your CSS may set. Slots
+(`SEARCH_SLOT_NAMES`, also `data-bitsnap-search-slot`): `root`, `trigger`, `field`,
+`input`, `clearButton`, `closeButton`, `panel`, `dialog`, `results`, `hint`,
+`notice`, `retryButton`, `empty`, `skeleton`, `card`, `cardTitle`, `cardLink`,
+`group`, `groupTitle`, `item`, `itemImage`, `itemTitle`, `itemSnippet`,
+`itemPrice`, `itemMeta`, `allResults`.
+
+With a Content Security Policy allow the API in `connect-src`, the pictures in
+`img-src`, and `'unsafe-inline'` in `style-src` (the component writes a `<style>`).
+
+### Script tag without React
+
+```html
+<div id="search"></div>
+<script async src="https://bitsnap.pl/embed/v1/bitsnap-search.js"
+  data-project="your-project-id" data-target="#search"
+  data-kinds="product,category" data-product-href="/shop/product/{slug}"
+  data-results-href="/search"></script>
+```
+
+The same search in a Shadow DOM. Without `data-target` it stands where the tag is
+in `<body>`; from `<head>` it is a round button in a corner that opens the overlay.
+
+| Attribute | Meaning |
+| --- | --- |
+| `data-project` | Public project ID. Required. |
+| `data-target` | CSS selector of the place. A second script tag on the page needs its own. |
+| `data-position` | Corner of the round button: `bottom-left` (default) or `bottom-right`. |
+| `data-product-href`, `data-category-href` | Pattern of your addresses with `{slug}` or `{id}`. |
+| `data-mode`, `data-host`, `data-locale`, `data-kinds`, `data-category`, `data-sort`, `data-limit`, `data-in-stock-only`, `data-answer-cards`, `data-results-href` | As the props. Lists are comma separated. The locale defaults to `<html lang>`. |
+| `data-placeholder`, `data-theme`, `data-accent` | Text in the empty box, theme, accent colour. |
+
+Groups, texts and the full `appearance` go through JavaScript. The queue works
+before and after the script loads:
+
+```html
+<script>
+  (window.BitsnapSearchQueue ||= []).push(["update", {
+    groups: [{ id: "blog", title: "Blog", items: [{ title: "How to care for a mug", href: "/blog/mug" }] }],
+  }]);
+</script>
+```
+
+`window.BitsnapSearch` has `update(options)`, `open()` and `close()` for the search
+of the tag, `mount(element, options)` for another one (it returns `update`, `open`,
+`close` and `destroy`) and `version`. Options are the props of `ShopSearch`. Page
+CSS does not reach into the Shadow DOM, but the `--bitsnap-search-*` variables and
+`elements[slot].style` do. The styles take the `nonce` of the script tag.
+
 ## Shop reviews (`ShopTestimonials`, since 1.43.0)
 
 Shows a shop's published reviews: average rating and count, a responsive grid of
