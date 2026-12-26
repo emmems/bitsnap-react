@@ -11,11 +11,14 @@ import {
   InstrumentProvider,
   createTracker,
   initTracker,
+  loadAnalyticsTools,
+  reportShopEvent,
   scoreBucket,
   useAnalytics,
   useInstrument,
   type BitsnapAnalyticsProviderProps,
   type Instrument,
+  type ShopEvent,
   type ClientEvent,
   type Tracker,
   type TrackerOptions,
@@ -54,6 +57,18 @@ export const view = (
   </BitsnapAnalyticsProvider>
 );
 export { initTracker, off };
+
+/** The seller's analytics tools on the seller's own site: opt in, and a product page of one's own. */
+export const withTools = <BitsnapCheckout projectID="Ab12Cd" analyticsTools />;
+const viewed: ShopEvent = {
+  type: "product_viewed",
+  currency: "PLN",
+  items: [{ itemID: "prod1", name: "Mug", priceMinor: 1999, quantity: 1 }],
+};
+loadAnalyticsTools("Ab12Cd", { host: "https://bitsnap.pl" });
+reportShopEvent(viewed);
+// @ts-expect-error a paid order is reported by the Bitsnap server only
+reportShopEvent({ ...viewed, type: "order_paid" });
 
 /** Every component takes `analytics`: on by default, `false` to opt out, `{ onEvent }` to forward. */
 const optOut: AnalyticsOption = false;

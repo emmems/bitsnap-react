@@ -5,10 +5,17 @@ import {
   useInstrument,
   type AnalyticsOption,
 } from "@/src/analytics/instrument";
+import { loadAnalyticsTools } from "@/src/analytics/shop-tools";
 import type { CheckoutAppearance } from "./appearance";
 import type { CheckoutTexts } from "./texts";
 import CartComponent from "./CartComponent";
-import { getCheckoutMethods, getProjectID, setProjectID } from "./CartProvider";
+import {
+  getCheckoutMethods,
+  getProjectID,
+  reportDirectCheckout,
+  setProjectID,
+} from "./CartProvider";
+import { HOST } from "./constants";
 import type { CartPresentation } from "./presentation";
 import { warmCart } from "./cart-warmup";
 import { sendAnalyticEvent } from "./frontent.analytics";
@@ -55,6 +62,13 @@ export type BitsnapCartProps = {
    */
   analytics?: AnalyticsOption;
   /**
+   * Runs the analytics tools connected in your Bitsnap dashboard (Google
+   * Analytics and others) on this page, after the visitor's consent. Off by
+   * default: turn it on only when the page does not report to the same tool
+   * already, or every event counts twice. See "Analytics tools" in the README.
+   */
+  analyticsTools?: boolean;
+  /**
    * Loads the products and the payment options of a non-empty cart before the
    * buyer opens it: at the first idle moment after the page loads, and when
    * the pointer or the focus reaches the cart button. On by default; `false`
@@ -91,6 +105,7 @@ function BitsnapCart({
   appearance,
   texts,
   analytics,
+  analyticsTools,
   prefetch,
   presentation,
 }: BitsnapCartProps) {
@@ -135,6 +150,10 @@ function BitsnapCart({
   }, [projectID]);
 
   useEffect(() => {
+    if (analyticsTools === true) loadAnalyticsTools(projectID, { host: HOST });
+  }, [analyticsTools, projectID]);
+
+  useEffect(() => {
     setLocale(locale);
   }, [locale]);
 
@@ -168,6 +187,7 @@ function BitsnapCart({
               }
             } catch (e) {}
 
+            reportDirectCheckout(projectID, payload.productID);
             const result = await methods.justRedirectToPayment(payload);
 
             if (isErr(result) == false) {

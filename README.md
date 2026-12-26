@@ -75,6 +75,16 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.57.0
+
+- **Your analytics tools on your own site.** `<BitsnapCheckout analyticsTools>` runs the tools you connected in the
+  Bitsnap dashboard (Google Analytics and others) after the visitor's consent. Off by default: turn it on only when
+  your site does not report to the same tool itself. `loadAnalyticsTools` and `reportShopEvent` in
+  `bitsnap-react/analytics` cover pages without the cart and your own product page. See
+  [Your analytics tools](#your-analytics-tools-google-analytics-and-others-since-1570).
+- After an analytics consent, order requests carry `X-Bitsnap-Analytics`, so a paid order reaches your tools as the
+  same visitor.
+
 ## 1.54.0
 
 - **AI in live chat.** Visitors see who is replying, can open a verified offer
@@ -3085,6 +3095,85 @@ Declare the cookie in your banner's cookie list (category `analytics`, purpose "
 - **Update the consent script too.** The tracker only sets `bs_vid_<projectKey>` for a banner that reports its `scope` and `projectKey` (1.10.0 and later); an older consent script is treated as not speaking for the project, so the tracker stays cookieless.
 - **Update `analytics.js` and the npm package together.** Both share one page-wide registry to send a single `page_view` per path change; an older copy of either does not know about it, and the page is counted twice while both run.
 - New consented first-party cookie `bs_vid_<projectKey>` and `client_id` on events (see above); declare it in your banner's cookie list by its exact name.
+
+## Your analytics tools (Google Analytics and others, since 1.57.0)
+
+Tools you connect in the Bitsnap dashboard also work on your own website. The package knows none of them by
+name: it loads one script from Bitsnap, and that script runs what you connected. A tool that Bitsnap adds later
+works without an update of this package.
+
+```tsx
+<BitsnapConsent projectKey="pk_…" />
+<BitsnapCheckout projectID="…" analyticsTools />
+```
+
+**Off by default. Do not turn it on when your site already reports to the same tool** (your own `gtag.js`, Google
+Tag Manager or a plugin): every event would count twice. Keep one of the two. The cart also still pushes its
+`dataLayer`, Meta and TikTok events for your own tags, as before.
+
+| Event | When |
+| --- | --- |
+| `cart_added`, `cart_removed` | the cart and `Bitsnap.addProductToCart`, with the price from Bitsnap |
+| `cart_viewed` | the cart opens with products in it |
+| `checkout_started` | the buyer goes to the payment page, or pays with a wallet or an express button |
+| `product_viewed` | you report it, see below |
+
+Paid orders, refunds and renewals go to your tools from the Bitsnap server.
+
+### Pages without the cart, and your own product page
+
+```tsx
+import { loadAnalyticsTools, reportShopEvent } from "bitsnap-react/analytics";
+
+useEffect(() => {
+  loadAnalyticsTools(projectID); // once per page; not needed next to <BitsnapCheckout analyticsTools>
+  reportShopEvent({
+    type: "product_viewed",
+    currency: "PLN",
+    items: [{ itemID: product.id, name: product.name, priceMinor: 1999, quantity: 1 }],
+  });
+}, [projectID, product.id]);
+```
+
+Prices are in minor units (1999 = 19.99). `reportShopEvent` also takes `cart_added`, `cart_removed`, `cart_viewed`
+and `checkout_started`, for a cart you draw yourself. Never put personal data in an event. Without React, load the
+script yourself and push the same events, with `valueMinor` (what the items are worth together):
+
+```html
+<script src="https://bitsnap.pl/embed/v1/analytics-tools.js" data-project="pk_…" async></script>
+<script>
+  (window.__bitsnapEvents ??= []).push({
+    type: "product_viewed", valueMinor: 1999, currency: "PLN",
+    items: [{ itemID: "prodv2_…", name: "Mug", priceMinor: 1999, quantity: 1 }],
+  });
+</script>
+```
+
+### Consent
+
+Nothing of a tool loads before the visitor agrees to analytics, and at most 200 events wait for the answer.
+
+- **The Bitsnap banner.** Give it your project (`projectKey` or `data-project`), so that it names the connected
+  tools. Do not replace `services` or `version` in its `config`. A consent given before you connected a tool does
+  not cover it: the banner asks again.
+- **Your own consent tool.** Connect it with `connectConsentManager` or `setAnalyticsConsent` (see
+  [Merchant analytics](#merchant-analytics-bitsnap-reactanalytics)). Your text has to name the tools. Orders are then not tied to the visitor on the server,
+  because Bitsnap cannot tell what the visitor accepted: your tools get the events of the page, but not the paid
+  orders.
+- **No consent tool, or Global Privacy Control:** the tools do not start.
+
+After a withdrawal the tools stop, their cookies and `bs_an_<projectKey>` are removed, and Bitsnap is told to send
+nothing more for that consent. The cookie `bs_an_<projectKey>` keeps the ids the tools gave the visitor (one year);
+the requests that create an order carry it with the consent in `X-Bitsnap-Analytics`.
+
+### Your website
+
+- Its address must be known to the project, like for [the product list](#embedding-on-your-own-site-cors). On
+  another address, `localhost` included, the script says so once in the console and runs nothing.
+- With a Content Security Policy allow `https://bitsnap.pl` in `script-src` and `connect-src`, and the addresses of
+  the tools you connected.
+- The payment page is on Bitsnap's address. There the visitor is asked again and counts as a new one, so
+  `checkout_started` can come from both.
 
 ## Cookie consent (Bitsnap Consent)
 

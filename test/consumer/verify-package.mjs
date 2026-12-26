@@ -635,6 +635,8 @@ assert.ok(
     "useInstrument",
     "useInstrumentContext",
     "scoreBucket",
+    "loadAnalyticsTools",
+    "reportShopEvent",
   ];
   const esmAnalytics = await import(join(dist, "analytics.mjs"));
   const cjsAnalytics = require(join(dist, "analytics.js"));

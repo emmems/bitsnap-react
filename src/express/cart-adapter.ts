@@ -1,3 +1,4 @@
+import { reportCheckoutStarted } from "@/src/analytics/shop-tools";
 import {
   appendLocalCartLines,
   buildLocalCartUpload,
@@ -142,7 +143,7 @@ export async function startProviderForCart(
       };
     }
   }
-  return session.start(provider, {
+  const result = await session.start(provider, {
     locale: options.locale,
     ...(options.environment != null
       ? { environment: options.environment }
@@ -162,6 +163,23 @@ export async function startProviderForCart(
         request,
       ),
   });
+  // The buyer pays in the provider's own window: no page of Bitsnap reports it.
+  if (result.ok) {
+    const { currency, lines } = result.value.snapshot;
+    reportCheckoutStarted(
+      {
+        currency,
+        items: lines.map((line) => ({
+          itemID: line.productId,
+          name: line.name,
+          priceMinor: line.unitPriceMinor,
+          quantity: line.quantity,
+        })),
+      },
+      { hosted: false },
+    );
+  }
+  return result;
 }
 
 export function getRevolutStatus(

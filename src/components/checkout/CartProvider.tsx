@@ -13,6 +13,12 @@ import {
 } from "src/gen/proto/public/v1/public_api_pb";
 import { PublicApiClient } from "src/public.api.client";
 import { getCartInstrument, type Instrument } from "@/src/analytics/instrument";
+import {
+  hasForeignTools,
+  reportCheckoutStarted,
+  reportShopEvent,
+} from "@/src/analytics/shop-tools";
+import { analyticsVisitorHeaders } from "@/src/analytics/tools-identity";
 import type { ExpressCartUpload } from "@/src/express/contracts";
 import { withClientParam } from "@/src/lib/client-header";
 import { HOST, setCustomHost } from "./constants";
@@ -29,6 +35,7 @@ import {
 import { round } from "./lib/round.number";
 import type { LinkRequest } from "./link.request";
 import { fetchCartDelivery, type CartDelivery } from "./cart-delivery";
+import { catalogUnitPrice, payWhatYouWantKind } from "./cart-view";
 import {
   createPaymentURL,
   getPaymentMethodChoice,
@@ -855,8 +862,60 @@ function trackCartAdd(
         { qty: item.quantity, value_minor: Math.round(price * item.quantity), currency },
         { product_id: productID, variant_id: productID !== item.productID ? item.productID : null },
       );
+      reportShopEvent({
+        type: "cart_added",
+        currency,
+        items: [
+          {
+            itemID: item.productID,
+            name: found?.details?.name ?? item.name ?? "",
+            priceMinor: buyersPrice(item, found?.details) ?? price,
+            quantity: item.quantity,
+          },
+        ],
+      });
     } catch {}
   }
+}
+
+/** The amount the buyer chose, for a product that takes one (`payWhatYouWantKind`). */
+function buyersPrice(
+  item: { amount?: number },
+  details: SingleProduct | undefined,
+): number | undefined {
+  return payWhatYouWantKind(item, details) === "amount" ? item.amount : undefined;
+}
+
+/**
+ * `checkout_started` for one product bought without the cart, with the price the backend gives. Nobody waits
+ * for it: the payment page must not open later because of statistics.
+ */
+export function reportDirectCheckout(projectID: string, productID: string): void {
+  if (!hasForeignTools()) return;
+  void getProducts(projectID, {
+    items: [{ id: "direct-checkout", productID, quantity: 1 }],
+    writeSnapshot: false,
+  })
+    .then((products) => {
+      if (isErr(products)) return;
+      const details = products[0]?.details;
+      if (details == null) return;
+      reportCheckoutStarted(
+        {
+          currency: details.currency,
+          items: [
+            {
+              itemID: products[0].productID,
+              name: details.name,
+              priceMinor: catalogUnitPrice(details),
+              quantity: 1,
+            },
+          ],
+        },
+        { hosted: true },
+      );
+    })
+    .catch(() => {});
 }
 
 function removeProductFromCheckout(ids: string[]) {
@@ -1449,6 +1508,7 @@ export const getCheckoutMethods: (
                 ? JSON.stringify(metadata)
                 : undefined,
           },
+          { headers: analyticsVisitorHeaders(projectID) },
         );
 
         return {
@@ -1540,6 +1600,7 @@ export const getCheckoutMethods: (
                 ? JSON.stringify(metadata)
                 : undefined,
           },
+          { headers: analyticsVisitorHeaders(projectID) },
         );
 
         return {

@@ -1,3 +1,4 @@
+import { analyticsVisitorHeaders } from "@/src/analytics/tools-identity";
 import { clientHeaders } from "@/src/lib/client-header";
 import type {
   CartLineConflict,
@@ -67,6 +68,7 @@ async function request(
   path: string,
   body: unknown,
   cartToken?: string,
+  headers: Record<string, string> = {},
 ): Promise<RawResponse | { transportError: unknown }> {
   const fetchImpl: FetchLike =
     options.fetch ??
@@ -78,6 +80,7 @@ async function request(
         method: "POST",
         headers: {
           ...clientHeaders,
+          ...headers,
           "Content-Type": "application/json",
           ...(cartToken != null ? { [CART_TOKEN_HEADER]: cartToken } : {}),
         },
@@ -293,6 +296,7 @@ export async function startExpressProvider(
       ...(args.embedOrigin != null ? { embedOrigin: args.embedOrigin } : {}),
     },
     args.cartToken,
+    analyticsVisitorHeaders(options.projectID),
   );
   if ("transportError" in raw) {
     return networkFailure(raw.transportError);

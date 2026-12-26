@@ -1,5 +1,6 @@
 import type { Instrument } from "@/src/analytics/instrument";
 import { visitorHeaders } from "@/src/analytics/core";
+import { analyticsVisitorHeaders } from "@/src/analytics/tools-identity";
 import { clientHeaders } from "@/src/lib/client-header";
 import { getCheckoutMethods, getLocale, getProjectID } from "./CartProvider";
 import { HOST } from "./constants";
@@ -97,6 +98,7 @@ function cartRequestInit(projectID: string, request: LinkRequest) {
     headers: {
       ...clientHeaders,
       ...visitorHeaders(projectID),
+      ...analyticsVisitorHeaders(projectID),
       "Content-Type": "application/json",
     },
     body: JSON.stringify(request),
@@ -190,6 +192,7 @@ export async function createCheckout(
   const headers = {
     ...clientHeaders,
     ...visitorHeaders(projectID),
+    ...analyticsVisitorHeaders(projectID),
     "Content-Type": "application/json",
     ...(request.apiKey != null
       ? { Authorization: `Bearer ${request.apiKey}` }

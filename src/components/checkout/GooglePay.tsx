@@ -3,6 +3,10 @@ import CartProvider, { useCartProvider } from "./CartProvider";
 import { isErr } from "./lib/err";
 import { currentProjectID } from "./project-id";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import {
+  reportCheckoutStarted,
+  walletEventItems,
+} from "@/src/analytics/shop-tools";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutText } from "./texts.context";
 import {
@@ -131,6 +135,14 @@ function GooglePayButtonComponent({
               currency: "PLN",
             })),
           });
+          reportCheckoutStarted(
+            {
+              currency:
+                googlePayConfiguration.config.transactionInfo.currencyCode,
+              items: walletEventItems(items),
+            },
+            { hosted: false },
+          );
           console.log("payment data changed", paymentData);
           if (paymentData.shippingAddress?.postalCode != null) {
             await setPostalCode(paymentData.shippingAddress?.postalCode);

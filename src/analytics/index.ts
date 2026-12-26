@@ -10,6 +10,8 @@ export {
 } from "./core";
 export type { Tracker, TrackerOptions, TrackExtra, BrowserEventName, ConsentSource } from "./core";
 export { BitsnapAnalyticsProvider, useAnalytics } from "./react";
+export { loadAnalyticsTools, reportShopEvent } from "./shop-tools";
+export type { ShopEvent, ShopEventItem } from "./shop-tools";
 export type { AnalyticsApi, BitsnapAnalyticsProviderProps } from "./react";
 export type {
   AppEventName,

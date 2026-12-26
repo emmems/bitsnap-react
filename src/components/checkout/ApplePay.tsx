@@ -10,6 +10,10 @@ import { isErr } from "./lib/err";
 import { currentProjectID } from "./project-id";
 import { round } from "./lib/round.number";
 import { useQuery } from "@tanstack/react-query";
+import {
+  reportCheckoutStarted,
+  walletEventItems,
+} from "@/src/analytics/shop-tools";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutText } from "./texts.context";
 import {
@@ -174,6 +178,10 @@ function ApplePayButtonComponent({
         currency: loadedPreview.currencyCode,
       })),
     });
+    reportCheckoutStarted(
+      { currency: loadedPreview.currencyCode, items: walletEventItems(items) },
+      { hosted: false },
+    );
     const requiresShipping =
       items.find((el) => el.isDeliverable === true) != null;
     // The session has to be created inside the click, so country, currency

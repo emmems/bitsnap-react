@@ -41,6 +41,11 @@ import {
   type WalletItem,
 } from "./cart-view";
 import { HOST } from "./constants";
+import {
+  reportCheckoutStarted,
+  reportShopEvent,
+  type ShopEventItem,
+} from "@/src/analytics/shop-tools";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { isErr } from "./lib/err";
 import { getLocale } from "./locale";
@@ -203,6 +208,21 @@ export function CartControllerProvider({
 const PAYMENT_METHODS_DEBOUNCE_MS = 300;
 /** `cart_opened` waits this long for the server before it reports what it has. */
 const CART_OPENED_FALLBACK_MS = 2000;
+
+/** The lines with a known price, for the analytics tools of the shop. */
+const shopEventItems = (lines: CartViewLine[]): ShopEventItem[] =>
+  lines.flatMap(({ line, details, unitPrice }) =>
+    details == null || unitPrice == null
+      ? []
+      : [
+          {
+            itemID: line.productID,
+            name: details.name,
+            priceMinor: unitPrice,
+            quantity: line.quantity,
+          },
+        ],
+  );
 
 /** What `/buy` prices per line: id, quantity, amount, stored version (N5). */
 const contentOf = (lines: LocalCartLine[]) =>
@@ -508,6 +528,10 @@ function useCartControllerState(
       value_minor: current.sum,
       currency: current.currency,
     });
+    const items = shopEventItems(current.lines);
+    if (items.length > 0) {
+      reportShopEvent({ type: "cart_viewed", currency: current.currency, items });
+    }
   }, [instrument]);
   React.useEffect(() => {
     if (view.status === "fresh" || view.status === "empty") {
@@ -545,6 +569,18 @@ function useCartControllerState(
         variant_id: productID !== item.line.productID ? item.line.productID : null,
       },
     );
+    reportShopEvent({
+      type: delta > 0 ? "cart_added" : "cart_removed",
+      currency: details.currency,
+      items: [
+        {
+          itemID: item.line.productID,
+          name: details.name,
+          priceMinor: price,
+          quantity: Math.abs(delta),
+        },
+      ],
+    });
   }
 
   const startedCheckout = React.useRef(false);
@@ -699,6 +735,10 @@ function useCartControllerState(
             })),
           });
         } catch (e) {}
+        reportCheckoutStarted(
+          { currency: view.currency, items: shopEventItems(lines) },
+          { hosted: true },
+        );
       }
 
       // Closed since the click (S3).

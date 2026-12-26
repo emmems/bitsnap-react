@@ -73,4 +73,25 @@ describe("X-Bitsnap-Visitor on checkout requests", () => {
   }
 });
 
+describe("X-Bitsnap-Analytics on checkout requests", () => {
+  it("goes with a cart and with a direct checkout, only after a yes", async () => {
+    stubFetch();
+    page.win.document.cookie = `bs_an_${TEST_KEY}=abc; Path=/`;
+    const answer = (analytics: boolean) => {
+      (page.win as unknown as { BitsnapConsent: unknown }).BitsnapConsent = {
+        scope: "project",
+        projectKey: TEST_KEY,
+        get: () => ({ id: "consent-id-0000001", ts: 1_798_000_000, bv: 3, c: { analytics } }),
+      };
+    };
+    for (const analytics of [true, false]) {
+      answer(analytics);
+      await createPaymentURL({ items: [{ id: "p", quantity: 1 }] } as never);
+      await createCheckout({ items: [{ id: "p", quantity: 1 }] } as never);
+    }
+    const yes = "1.consent-id-0000001.1798000000.3.1.0.abc";
+    assert.deepEqual(requests.map(({ headers }) => headers["X-Bitsnap-Analytics"]), [yes, yes, undefined, undefined]);
+  });
+});
+
 process.on("exit", teardownReactPage);

@@ -9,7 +9,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 185.5
+      "jsGzipKB": 187.1
     },
     "cart-main-ns": {
       "forbidStatic": [
@@ -31,7 +31,7 @@
         "node_modules/react-phone-number-input/",
         "node_modules/input-otp/"
       ],
-      "jsGzipKB": 124.0
+      "jsGzipKB": 125.1
     },
     "catalog": {
       "jsGzipKB": 31.9
