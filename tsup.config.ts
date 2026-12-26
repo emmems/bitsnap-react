@@ -77,6 +77,16 @@ const liveChatEmbeds: Options = {
   define: { BITSNAP_REACT_EMBED_VERSION: JSON.stringify(version) },
 };
 
+/**
+ * Shop search for pages without React (`src/search/embed.ts`): the same engine,
+ * markup and styles as `bitsnap-react/search`, in a Shadow DOM.
+ */
+const searchEmbed: Options = {
+  ...consentEmbed,
+  entry: { "bitsnap-search": "src/search/embed.ts" },
+  globalName: undefined,
+};
+
 /** One watcher for each hand-written stylesheet per watch session. */
 let cartCssWatcher: { close(): void } | undefined;
 
@@ -93,6 +103,7 @@ export default defineConfig((overrideOptions) => {
       returns: "src/returns/index.ts",
       contact: "src/contact/index.ts",
       newsletter: "src/newsletter/index.ts",
+      search: "src/search/index.ts",
       "live-chat": "src/live-chat/index.ts",
       catalog: "src/catalog/index.ts",
       cart: "src/cart/index.ts",
@@ -148,5 +159,5 @@ export default defineConfig((overrideOptions) => {
     },
   };
 
-  return [library, consentEmbed, analyticsEmbed, liveChatEmbeds];
+  return [library, consentEmbed, analyticsEmbed, liveChatEmbeds, searchEmbed];
 });
