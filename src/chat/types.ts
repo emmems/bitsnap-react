@@ -62,6 +62,7 @@ export type ChatCallInvite = {
   joinUrl: string;
   /** RFC 3339. */
   expiresAt: string;
+  mode?: "ring";
 };
 
 /** Immutable buyer-visible snapshot attached to a chat payment request. */

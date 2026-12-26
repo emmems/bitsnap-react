@@ -423,7 +423,7 @@ function mapCallInvite(raw: unknown): ChatMessage["callInvite"] {
     typeof raw.join_url !== "string" || !raw.join_url ||
     typeof raw.expires_at !== "string" || !Number.isFinite(Date.parse(raw.expires_at))
   ) return undefined;
-  return { callId: raw.call_id, joinUrl: raw.join_url, expiresAt: raw.expires_at };
+  return { callId: raw.call_id, joinUrl: raw.join_url, expiresAt: raw.expires_at, ...(raw.mode === "ring" ? { mode: "ring" as const } : {}) };
 }
 
 function mapPaymentRequest(raw: unknown): ChatMessage["paymentRequest"] {

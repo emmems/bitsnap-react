@@ -800,6 +800,10 @@ test("call invites parse defensively and drop a payload with missing or wrong fi
     assert.equal(message.kind, "call_invite");
     assert.equal(message.callInvite, undefined);
   }
+  assert.equal(mapMessage({ id: "m", kind: "call_invite", call_invite: { ...invite, mode: "ring" } }).callInvite!.mode, "ring");
+  for (const mode of ["join", "video", 1]) {
+    assert.equal("mode" in mapMessage({ id: "m", kind: "call_invite", call_invite: { ...invite, mode } }).callInvite!, false);
+  }
   assert.equal(mapMessage({ id: "m", kind: "text", call_invite: invite }).callInvite, undefined);
   assert.equal(mapMessage({ id: "m", kind: "poll" }).kind, "text");
 });
@@ -840,6 +844,34 @@ test("a call invite is a shop card whose join link opens only while valid and sa
   }
   assert.equal(target.querySelector('[data-id="empty"]'), null);
   assert.equal(card("future-kind").textContent, "Ankieta");
+});
+
+test("a ring card calls the seller through the same safe link and expires like a join card", async (t) => {
+  const { chat, target } = agentPanel(t);
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const invite = (id: string, join_url: string, expires_at: string) => ({ id, author_email: "shop", kind: "call_invite", body: "", created_at: at(0), call_invite: { call_id: id, join_url, expires_at, mode: "ring" } });
+  globalThis.fetch = async () => Response.json({
+    thread: { id: "th" },
+    messages: [
+      invite("ring", "https://studio.bitsnap.pl/j/abc", at(600_000)),
+      invite("expired", "https://studio.bitsnap.pl/j/abc", at(-1_000)),
+      invite("http", "http://studio.bitsnap.pl/j/abc", at(600_000)),
+    ],
+  });
+  chat.open();
+  await next();
+  const card = (id: string) => target.querySelector<HTMLElement>(`[data-id="${id}"] .bubble`)!;
+  const link = card("ring").querySelector<HTMLAnchorElement>("a")!;
+  assert.match(card("ring").textContent!, /Rozmowa wideo.*Sprzedawca dostanie sygnał\./);
+  assert.equal(link.textContent, "Zadzwoń");
+  assert.equal(link.getAttribute("aria-label"), "Zadzwoń. Otwiera się w nowej karcie");
+  assert.equal(link.href, "https://studio.bitsnap.pl/j/abc");
+  assert.equal(link.target, "_blank");
+  assert.equal(link.rel, "noopener noreferrer");
+  for (const id of ["expired", "http"]) {
+    assert.equal(card(id).querySelector("a"), null, id);
+    assert.match(card(id).textContent!, /To zaproszenie wygasło\./, id);
+  }
 });
 
 test("official prices are distinct, and form links name the configurator", async (t) => {

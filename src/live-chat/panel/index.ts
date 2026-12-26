@@ -416,21 +416,22 @@ export function mount(options: PanelOptions): Panel | undefined {
     bubble.append(link);
   }
 
-  function renderCall(bubble: HTMLElement, url: string) {
+  function renderCall(bubble: HTMLElement, url: string, ring?: boolean) {
     bubble.classList.add("call");
     const title = document.createElement("b");
     title.textContent = t.call;
     title.insertAdjacentHTML("afterbegin", '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3"/></svg>');
-    bubble.append(title, url ? t.callInvite : t.callExpired);
+    bubble.append(title, url ? ring ? t.ringHint : t.callInvite : t.callExpired);
     if (!url) return;
-    const link = makeLink(url, t.join);
-    link.setAttribute("aria-label", t.join + ". " + t.newTab);
+    const label = ring ? t.ring : t.join;
+    const link = makeLink(url, label);
+    link.setAttribute("aria-label", label + ". " + t.newTab);
     bubble.append(link);
   }
 
   function renderMessages(nearBottom: boolean) {
     // `call`: the join address while the invite can be opened, "" for an expired or unsafe one.
-    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: State; time?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string; call?: string }[] = [];
+    const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: State; time?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string; call?: string; ring?: boolean }[] = [];
     // The greeting comes before the conversation, so it cannot arrive after its first message.
     if (messages.length || pending.length) stopTyping();
     if (greeting && !pageUnavailable) {
@@ -458,7 +459,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       const ai = message.agent === true && message.authorEmail === "shop" && !message.system;
       const author = message.system ? t.system : own ? t.you : ai ? t.ai : shop;
       rows.push({
-        id: message.id, body: message.body, own, agent: ai, call,
+        id: message.id, body: message.body, own, agent: ai, call, ring: message.callInvite?.mode === "ring",
         key: fileKey, filename: fileKey ? message.attachmentName || t.download : undefined,
         label: sentAt && !own ? `${author} · ${sentAt}` : author,
         state: own ? (message.status === "pending" ? "sending" : message.receipt ?? "sent") : undefined, time: sentAt,
@@ -506,7 +507,7 @@ export function mount(options: PanelOptions): Panel | undefined {
           node.setAttribute("aria-hidden", "true");
           bubble.append(typingDots("typing-dots"));
         } else if (row.call !== undefined) {
-          renderCall(bubble, row.call);
+          renderCall(bubble, row.call, row.ring);
         } else if (row.agent) {
           renderAnswer(bubble, row.body);
         } else bubble.textContent = row.body;
