@@ -58,7 +58,7 @@ export function renderSearch<N>(
   const look = resolveSearchAppearance(props.appearance);
   const slot = (name: SearchSlotName | InnerSlot, own?: Record<string, unknown>) => ({
     "data-bitsnap-search-slot": name,
-    ...look.elements[name as SearchSlotName],
+    style: look.elements[name as SearchSlotName]?.style,
     ...own,
   });
   const el = (
@@ -389,11 +389,13 @@ export function renderSearch<N>(
       el("button", "clearButton", { type: "button", "aria-label": texts.clear, onClick: widget.clear }, icon("close")),
   );
 
-  const root = slot("root");
+  // Beside the results, but inside the dialog: a modal one hides the rest of the page from screen readers.
+  const live = el("div", "live", { key: "live", role: "status" }, state.announcement);
   return h(
     "div",
     {
-      ...root,
+      ...slot("root"),
+      className: look.elements.root?.className,
       "data-bitsnap-search": "",
       "data-bitsnap-search-mode": mode,
       "data-bitsnap-search-theme": look.theme,
@@ -405,7 +407,9 @@ export function renderSearch<N>(
       "surface",
       null,
       !overlay && box,
-      !overlay && popup && el("div", "panel", { popover: "manual" }, results()),
+      // Before the dropdown, so it stays where it is when that comes and goes.
+      !overlay && live,
+      !overlay && popup && el("div", "panel", { key: "panel", popover: "manual" }, results()),
       mode === "trigger" &&
         el(
           "button",
@@ -436,9 +440,9 @@ export function renderSearch<N>(
               texts.close,
             ),
           ),
+          live,
           results(),
         ),
-      el("div", "live", { role: "status" }, state.announcement),
     ),
   );
 }

@@ -206,10 +206,59 @@ test("leaving the search closes the dropdown, moving inside it does not", withUI
   page.document.body.append(outside);
   await ui.focus(outside);
   assert.ok(!ui.slot("panel"));
-  await ui.focus(ui.input());
+  await ui.click(ui.input());
   assert.ok(ui.slot("panel"));
   await act(async () => outside.dispatchEvent(new page.window.MouseEvent("pointerdown", { bubbles: true, composed: true })));
   assert.ok(!ui.slot("panel"));
+}));
+
+test("a focus alone does not open the dropdown: a press, typing or an arrow does", withUI(async (ui, page) => {
+  await ui.search("kubek");
+  await ui.key("Escape");
+  await act(async () => ui.input().blur());
+  await ui.focus(ui.input());
+  assert.ok(!ui.slot("panel"), "back to the browser tab");
+  await ui.key("ArrowUp");
+  assert.ok(ui.slot("panel"));
+  await ui.key("Escape");
+  await ui.click(ui.input());
+  assert.ok(ui.slot("panel"));
+  await ui.key("Escape");
+  await ui.type("kubek g");
+  assert.ok(ui.slot("panel"));
+  assert.equal(page.searches.length, 1);
+}));
+
+test("a press on the icon or the padding goes to the box", withUI(async (ui, page) => {
+  await ui.search("kubek");
+  await ui.key("Escape");
+  for (const place of [ui.slot("field")!, ui.container.querySelector<HTMLElement>("[data-bitsnap-search-icon]")!]) {
+    await act(async () => ui.input().blur());
+    await ui.click(place);
+    assert.ok(page.document.activeElement === ui.input());
+    assert.ok(ui.slot("panel"));
+    await ui.key("Escape");
+    const press = new page.window.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    place.dispatchEvent(press);
+    assert.ok(press.defaultPrevented, "it does not take the focus away");
+  }
+  const press = new page.window.MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  ui.input().dispatchEvent(press);
+  assert.ok(!press.defaultPrevented, "text can be selected");
+}));
+
+test("after a 429 it asks again only while it is open", withUI(async (ui, page) => {
+  await ui.search("kubek", { error: "rate_limited" }, 429);
+  await ui.key("Escape");
+  await ui.wait(120_000);
+  assert.equal(page.searches.length, 1);
+  await ui.click(ui.input());
+  assert.equal(page.searches.length, 2);
+  await act(() => page.searches[1].respond({ error: "rate_limited" }, 429));
+  await ui.click(ui.input());
+  assert.equal(page.searches.length, 2, "a press does not end the pause");
+  await ui.wait(13_000);
+  assert.equal(page.searches.length, 3);
 }));
 
 test("clicks: counted once with their place, not on cards and own groups", onPage(async (page) => {
@@ -380,6 +429,39 @@ test("the overlay closes on its backdrop and its button, and keeps the results",
   assert.equal(ui.slot("dialog")!.hasAttribute("open"), false);
 }, { mode: "trigger" }));
 
+test("in the overlay the live region is inside the dialog", withUI(async (ui) => {
+  await ui.click(ui.slot("trigger")!);
+  await ui.search("rower", EMPTY_ANSWER);
+  await ui.wait(600);
+  const lives = [...ui.container.querySelectorAll("[role=status]")];
+  assert.equal(lives.length, 1);
+  assert.ok(ui.slot("dialog")!.contains(lives[0]));
+  assert.equal(lives[0].textContent, "Brak wyników dla „rower”");
+}, { mode: "trigger" }));
+
+test("an overlay mounted open stays open in Strict Mode", onPage(async (page) => {
+  // As in a browser: the `close` event comes after the call.
+  Object.assign(page.window.HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    },
+    close(this: HTMLDialogElement) {
+      this.removeAttribute("open");
+      setImmediate(() => this.dispatchEvent(new page.window.Event("close")));
+    },
+  });
+  const changes: boolean[] = [];
+  const ui = await mount(page, { mode: "overlay", open: true, onOpenChange: (open) => void changes.push(open) });
+  await ui.wait(1);
+  assert.deepEqual(changes, []);
+  assert.ok(ui.slot("dialog")!.hasAttribute("open"));
+  // The browser closes it on its own.
+  await act(async () => (ui.slot("dialog") as HTMLDialogElement).close());
+  await ui.wait(1);
+  assert.deepEqual(changes, [false]);
+  await ui.unmount();
+}));
+
 test("the page can hold the overlay itself", onPage(async (page) => {
   const changes: boolean[] = [];
   const ui = await mount(page, { mode: "overlay", open: false, onOpenChange: (open) => void changes.push(open) });
@@ -401,7 +483,8 @@ test("appearance: theme, tokens, slots; texts and locale", withUI(async (ui) => 
   assert.equal(root.getAttribute("data-bitsnap-search-theme"), "dark");
   assert.equal(root.style.getPropertyValue("--bitsnap-search-accent"), "var(--brand)");
   assert.ok(root.classList.contains("hidden"));
-  assert.ok(ui.input().classList.contains("mine"));
+  assert.equal(ui.input().style.color, "red");
+  assert.equal(ui.input().className, "", "a class would lose to the styles of the search");
   assert.equal(ui.input().placeholder, "Find a mug");
   assert.equal(ui.input().getAttribute("aria-label"), "Search the shop");
   await ui.search("kubek");
@@ -410,8 +493,14 @@ test("appearance: theme, tokens, slots; texts and locale", withUI(async (ui) => 
 }, {
   locale: "en",
   texts: { placeholder: "Find a mug" },
-  appearance: { theme: "dark", tokens: { accent: "var(--brand)" }, elements: { root: { className: "hidden" }, input: { className: "mine" } } },
+  appearance: { theme: "dark", tokens: { accent: "var(--brand)" }, elements: { root: { className: "hidden" }, input: { style: { color: "red" }, className: "mine" } as { style: object } } },
 }));
+
+test("a list that loads after the search shows for the same query", withUI(async (ui) => {
+  await ui.search("kub");
+  await ui.render({ groups: [{ id: "designers", title: "Projektanci", items: [{ title: "Kuba Nowicki", href: "/p/kuba" }] }] });
+  assert.ok(ui.texts("groupTitle").includes("Projektanci"));
+}, { groups: [{ id: "designers", title: "Projektanci", items: [] }] }));
 
 test("inline props on every render do not loop or search again", withUI(async (ui, page) => {
   const inline = () => ({ groups: [{ id: "a", title: "A", items: [{ title: "Kubek", href: "/a" }] }], kinds: ["product" as const], category: ["kubki"] });

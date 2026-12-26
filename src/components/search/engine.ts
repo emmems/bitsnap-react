@@ -2,8 +2,10 @@ import {
   buildShopSearchURL,
   fetchShopSearch,
   normalizeSearchQuery,
+  resolveSearchHost,
   safeSearchHref,
   sendShopSearchClick,
+  serverPosition,
   type ShopSearchAnswer,
   type ShopSearchCategory,
   type ShopSearchFailure,
@@ -24,17 +26,24 @@ import {
 /** Wait after the last key, as the API asks. */
 export const SEARCH_DEBOUNCE_MS = 200;
 export const MIN_QUERY_LENGTH = 2;
-/** `Retry-After` cannot be read cross-origin, so a fixed pause after a 429. */
-const RATE_LIMIT_PAUSE_MS = 5_000;
+/**
+ * `Retry-After` cannot be read cross-origin, so after a 429 the pause grows with
+ * every further one: 5, 10, 20, 40, then 48 s. Up to a quarter more, or all
+ * the open tabs behind one address would ask again together.
+ */
+const rateLimitPause = (strikes: number) => Math.min(48_000, 5_000 * 2 ** strikes) * (1 + Math.random() / 4);
 /** The shop has no search: do not ask again with every key. */
 const NOT_FOUND_PAUSE_MS = 60_000;
 /** After this a server or an own group that never answers counts as failed. */
 const TIMEOUT_MS = 10_000;
 
 export type SearchLinkOptions = {
-  /** Your own product page, e.g. `(p) => "/sklep/product/" + p.slug`. */
+  /**
+   * Your own product page, e.g. `(p) => "/sklep/product/" + p.slug`. `null`: show
+   * this product without a link. `undefined`: its address on Bitsnap.
+   */
   productHref?: (product: ShopSearchProduct) => string | null | undefined;
-  /** Your own category page. */
+  /** Your own category page, with `null` and `undefined` as in `productHref`. */
   categoryHref?: (category: ShopSearchCategory) => string | null | undefined;
   /**
    * Your router, e.g. `router.push`. Called with a path for a plain click or
@@ -103,7 +112,11 @@ export function createSearchEngine(initial: SearchEngineOptions) {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let resume: ReturnType<typeof setTimeout> | undefined;
   /** No requests to this shop until then, and what to show meanwhile. */
-  let paused: { until: number; projectID: string; error: ShopSearchFailure } | null = null;
+  let paused: { until: number; shop: string; error: ShopSearchFailure } | null = null;
+  /** 429 answers in a row. */
+  let strikes = 0;
+  /** Somebody looks at the results. Only the widget knows better than "always". */
+  let active = true;
   /** Items of each group; kept while the next ones load, so the list does not jump. */
   let found = new Map<string, SearchGroupItem[]>();
 
@@ -118,8 +131,19 @@ export function createSearchEngine(initial: SearchEngineOptions) {
       return items?.length ? [{ id, title, items }] : [];
     });
   const isLoading = () => !!run && (run.server || run.pending.size > 0);
+  const shopOf = ({ projectID, host }: SearchEngineOptions) => `${resolveSearchHost(host)} ${projectID}`;
+  const isPaused = () => !!paused && paused.until > Date.now() && paused.shop === shopOf(options);
+
+  /** After a 429: asks again when the pause is over, the results are open and the tab is seen. */
+  function tryResume() {
+    if (state.status !== "error" || state.error?.status !== 429 || !paused) return;
+    clearTimeout(resume);
+    if (isPaused()) resume = setTimeout(tryResume, paused.until - Date.now());
+    else if (active && !document.hidden) start();
+  }
 
   function halt() {
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", tryResume);
     clearTimeout(debounce);
     clearTimeout(timeout);
     clearTimeout(resume);
@@ -157,13 +181,14 @@ export function createSearchEngine(initial: SearchEngineOptions) {
     current.server = false;
     if (response.ok) {
       paused = null;
+      strikes = 0;
       set({ status: "ready", answer: response.answer, answerQuery: current.query, error: null, isLoading: isLoading() });
       return;
     }
     const { error } = response;
     if (error.status === 429 || error.status === 404) {
-      const pause = error.status === 429 ? RATE_LIMIT_PAUSE_MS : NOT_FOUND_PAUSE_MS;
-      paused = { until: Date.now() + pause, projectID: options.projectID, error };
+      const pause = error.status === 429 ? rateLimitPause(strikes++) : NOT_FOUND_PAUSE_MS;
+      paused = { until: Date.now() + pause, shop: shopOf(options), error };
     }
     fail(error);
   }
@@ -171,9 +196,9 @@ export function createSearchEngine(initial: SearchEngineOptions) {
   function fail(error: ShopSearchFailure) {
     set({ status: "error", error, answer: null, answerQuery: "", isLoading: isLoading() });
     // Only a 429 passes by itself: ask again with whatever is in the box then.
-    if (error.status === 429 && paused) {
-      clearTimeout(resume);
-      resume = setTimeout(start, paused.until - Date.now());
+    if (error.status === 429) {
+      document.addEventListener("visibilitychange", tryResume);
+      tryResume();
     }
   }
 
@@ -199,7 +224,7 @@ export function createSearchEngine(initial: SearchEngineOptions) {
       set({ groups: visibleGroups(), isLoading: false });
     }, TIMEOUT_MS);
 
-    if (paused && paused.until > Date.now() && paused.projectID === options.projectID) {
+    if (paused && isPaused()) {
       current.server = false;
       set({ groups: visibleGroups() });
       fail(paused.error);
@@ -211,8 +236,12 @@ export function createSearchEngine(initial: SearchEngineOptions) {
     );
   }
 
+  /** The question in the box is answered or being answered. In a pause the error is the answer. */
   const isCurrent = () =>
-    !!run && run.query === normalizeSearchQuery(state.query) && state.status !== "error" && state.status !== "idle";
+    !!run &&
+    run.query === normalizeSearchQuery(state.query) &&
+    state.status !== "idle" &&
+    (state.status !== "error" || isPaused());
 
   function setQuery(query: string, composing = false) {
     if (query !== state.query) set({ query });
@@ -234,20 +263,19 @@ export function createSearchEngine(initial: SearchEngineOptions) {
     if (typeof target === "string") return safeSearchHref(target, base);
     if ("href" in target) return safeSearchHref(target.href);
     const { productHref, categoryHref } = links;
-    const own =
-      "kind" in target &&
-      (target.kind === "product"
-        ? productHref?.(target)
-        : target.kind === "category" && categoryHref?.(target));
-    return (own && safeSearchHref(own)) || safeSearchHref(target.url, base);
+    let own: string | null | undefined;
+    if ("kind" in target && target.kind === "product") own = productHref?.(target);
+    if ("kind" in target && target.kind === "category") own = categoryHref?.(target);
+    return own === undefined ? safeSearchHref(target.url, base) : safeSearchHref(own);
   }
 
   function trackClick(target: SearchTarget) {
     const { answer, answerQuery } = state;
     if (!answer) return;
     for (const list of [answer.products, answer.categories, answer.pages, answer.ownResults]) {
-      const position = (list as SearchTarget[]).indexOf(target);
-      if (position < 0) continue;
+      const index = (list as SearchTarget[]).indexOf(target);
+      if (index < 0) continue;
+      const position = serverPosition(target) ?? index;
       const kind: ShopSearchKind = "kind" in target ? target.kind : "own_result";
       sendShopSearchClick(options, { query: answerQuery, position, kind });
     }
@@ -280,6 +308,10 @@ export function createSearchEngine(initial: SearchEngineOptions) {
     setOptions(next: SearchEngineOptions) {
       const previous = options;
       options = next;
+      if (shopOf(previous) !== shopOf(next) && state.status !== "idle") {
+        // The results of another shop: gone at once, and no click on them counts for this one.
+        set({ status: "idle", answer: null, answerQuery: "", error: null });
+      }
       if (!run) return;
       const url = (value: SearchEngineOptions) => buildShopSearchURL({ ...value, query: "" });
       if (url(previous) !== url(next)) {
@@ -305,7 +337,13 @@ export function createSearchEngine(initial: SearchEngineOptions) {
     /** Asks again after an error, also when the shop had no search a moment ago. */
     retry() {
       if (paused?.error.status === 404) paused = null;
-      start();
+      if (!isPaused()) start();
+    },
+    /** Nobody looks at the results: a pause after a 429 then ends without a request. */
+    setActive(next: boolean) {
+      if (next === active) return;
+      active = next;
+      if (active) tryResume();
     },
     /** Stops the timers and requests. The text and the last answer stay. */
     stop() {

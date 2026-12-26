@@ -232,11 +232,17 @@ const image = (value: unknown) => {
   return url && /^https?:\/\//i.test(url) ? url : null;
 };
 
+/** Place of each result in the list of the server, which may be longer than the parsed one. */
+const positions = new WeakMap<object, number>();
+export const serverPosition = (result: object) => positions.get(result);
+
 /** Parses each entry alone: one that is not usable (`null`) is dropped. */
-function listOf<T>(value: unknown, parse: (raw: Raw) => T | null): T[] {
-  return (Array.isArray(value) ? value : []).flatMap((entry) => {
+function listOf<T extends object>(value: unknown, parse: (raw: Raw) => T | null): T[] {
+  return (Array.isArray(value) ? value : []).flatMap((entry, index) => {
     const parsed = isRaw(entry) ? parse(entry) : null;
-    return parsed ? [parsed] : [];
+    if (!parsed) return [];
+    positions.set(parsed, index);
+    return [parsed];
   });
 }
 
@@ -409,7 +415,7 @@ export async function fetchShopSearch(
 export type ShopSearchClick = {
   /** The query of the answer the result was in. */
   query: string;
-  /** Place of the result in its own list, the first one is 0. */
+  /** Place of the result in its own list of the server's answer, the first one is 0. */
   position: number;
   kind: ShopSearchKind;
 };

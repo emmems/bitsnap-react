@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { SearchEmbedOptions } from "../../../src/search/embed";
 import embedUrl from "../../../dist/embed/bitsnap-search.js?url";
 import { App, searchProps } from "./App";
-import { installSearchMocks } from "./mocks";
+import { installSearchMocks, watchLiveSearch } from "./mocks";
 import "./styles.css";
 
 // See README.md for the URL parameters.
@@ -30,19 +30,22 @@ document.getElementById("root")!.innerHTML = `
 const log = (line: string) => {
   document.getElementById("log")!.append(`${line}\n`);
 };
-installSearchMocks(params.get("state"), Number(params.get("latency") ?? 120), log);
+if (params.get("state") === "live") watchLiveSearch(params.get("clicks") === "1", log);
+else installSearchMocks(params.get("state"), Number(params.get("latency") ?? 120), log);
 const mountPoint = document.getElementById("search")!;
 const navigate = (href: string) => log(`navigate ${href}`);
 
 if (params.get("view") === "embed") {
   // The embed takes what it can from `data-*`; functions go through the queue.
-  const { groups, theme } = { ...searchProps(params), theme: params.get("theme") ?? "light" };
+  const { groups, projectID: project, locale } = searchProps(params);
+  const theme = params.get("theme") ?? "light";
   const change: Partial<SearchEmbedOptions> = { groups, navigate };
   (window.BitsnapSearchQueue ??= []).push(["update", change]);
   const script = document.createElement("script");
   script.src = embedUrl;
   Object.assign(script.dataset, {
-    project: "Rz8K",
+    project,
+    locale,
     target: "#search",
     mode: params.get("mode") ?? "inline",
     resultsHref: "/szukaj",

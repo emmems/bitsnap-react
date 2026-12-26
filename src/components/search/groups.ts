@@ -22,6 +22,8 @@ export type SearchGroup = {
   /**
    * A list, filtered here by the query (every word, in the title or snippet,
    * whatever the case and accents), or a function that finds the items itself.
+   * The function runs once per query. Data that you load yourself belongs in a
+   * list: a list that changes is filtered again for the query in the box.
    * A function that throws or rejects hides only its group.
    */
   items: readonly SearchGroupItem[] | SearchGroupSource;

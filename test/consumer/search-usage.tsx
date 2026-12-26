@@ -33,7 +33,8 @@ const props: ShopSearchProps = {
   answerCards: false,
   mode: 'trigger',
   resultsHref: (query) => `/search/${encodeURIComponent(query)}`,
-  productHref: (product) => `/shop/product/${product.slug}`,
+  // null: no link. undefined: the address on Bitsnap.
+  productHref: (product) => (product.inStock ? `/shop/product/${product.slug}` : undefined),
   categoryHref: (category) => (category.slug === 'sale' ? null : `/shop/${category.slug}`),
   navigate: (href) => history.pushState(null, '', href),
   groups,
@@ -75,5 +76,7 @@ export async function onTheServer() {
 
 // @ts-expect-error the project is needed
 export const noProject = <ShopSearch />;
+// @ts-expect-error only the root takes a class
+export const slotClass: SearchAppearance = { elements: { item: { className: 'mine' } } };
 // @ts-expect-error paging is for the hook
 export const paged = <ShopSearch projectID="project" offset={10} />;

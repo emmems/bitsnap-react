@@ -309,6 +309,14 @@ For a shop with its own front end:
 />
 ```
 
+- `productHref` / `categoryHref`: `null` shows the result without a link, `undefined`
+  gives its address on Bitsnap.
+- A group function runs once per query. Data that you load yourself (`useEffect`,
+  React Query) goes in as a list, which updates when it changes; a function that
+  closes over it stays empty until the buyer types something else.
+- Look: `appearance.tokens`, then `elements[slot].style`. `className` works only on
+  `root`; in CSS use `.my-search[data-bitsnap-search] [data-bitsnap-search-slot="itemTitle"]`
+  (`my-search`: the class of the root). A weaker selector loses.
 - Render it in a client component or island and let the browser ask: the API
   limits count per IP address, so a server would share one limit among all buyers.
 - Domain: the site must be in the project's website address, success or cancel
@@ -330,11 +338,13 @@ Contributors, code in `src/components/search/` (entry `src/search/index.ts`):
   request, the parser, the link rule and the click count. The parser stays
   tolerant: unknown keys, kinds and card types are ignored and one bad item is
   dropped, not the answer.
-- `engine.ts` is the data work without a framework (debounce, abort, pauses after
-  429 and 404, own groups from `groups.ts`, links, clicks). `widget.ts` adds dropdown,
-  overlay, keyboard, focus and the live region. `view.ts` is the one markup for both
-  adapters: `ShopSearch.tsx` passes React's `createElement`, `src/search/embed.ts`
-  the small one of `dom.ts`. Change behaviour there, never in one adapter.
+- `engine.ts` is the data work without a framework (debounce, abort, pauses after 429
+  and 404, own groups from `groups.ts`, links, clicks). A 429 pause grows and ends with
+  a request only while `setActive` is true (the widget: open) and the tab is seen.
+  `widget.ts` adds dropdown, overlay, keyboard, focus and the live region. `view.ts` is
+  the one markup for both adapters: `ShopSearch.tsx` passes React's `createElement`,
+  `src/search/embed.ts` the small one of `dom.ts`. Change behaviour there, never in one
+  adapter.
 - `useShopSearch.ts` sits on the engine alone.
 - Every link from the API or a group goes through `safeSearchHref` (`http`, `https`,
   relative). `resolveSearchHost` reads `location`, so call it for a request, never in
@@ -342,9 +352,14 @@ Contributors, code in `src/components/search/` (entry `src/search/index.ts`):
 - A row (`role="option"`) is one link with plain content. Anything interactive
   belongs in an answer card, before the listbox, where Tab reaches it.
 - `styles.ts`: rules only under `[data-bitsnap-search]`, no quotes and no `>` (React
-  writes the text of `<style>` as it is). The root gets no layout, so `hidden md:block`
-  works on it. Slots in `SEARCH_SLOT_NAMES` and tokens are public; inner names are not.
-- Clicks: only results of the API, with the position in their own list and the
+  writes the text of `<style>` as it is). At most as strong as two attributes, states in
+  `:where()`, so the documented selector wins (tested). The root gets no layout, so
+  `hidden md:block` works on it. Slots in `SEARCH_SLOT_NAMES` and tokens are public;
+  inner names are not.
+- The live region is beside the box, in the overlay inside the `<dialog>`: a modal
+  dialog hides everything outside it from screen readers.
+- Clicks: only results of the API, with the position in their own list of the
+  server's answer (`serverPosition`, also when the parser dropped an item) and the
   query of the shown answer. Own groups and answer cards send none.
 - Limits: 17.5 KB gzip for the script (`test/search-build.test.cjs`), `search` in
   `size-budget.json`. The Bitsnap app must serve the script too (see the last points
@@ -352,7 +367,7 @@ Contributors, code in `src/components/search/` (entry `src/search/index.ts`):
 - Tests: `src/components/search/*.test.ts(x)` and `src/search/embed.test.ts` in
   `npm test`, `pnpm test:search-ssr`, `pnpm test:search-build` (after a build),
   types in `test/consumer/search-usage.tsx`. See every state with a mocked API in
-  `example/search` (repository only).
+  `example/search` (repository only), and the real one with `?state=live&project=<id>`.
 
 ## Cart checkout (`BitsnapCheckout`)
 

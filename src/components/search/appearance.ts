@@ -1,6 +1,5 @@
 import {
   resolveAppearanceCore,
-  type AppearanceElements,
   type SlotAppearance,
 } from "../../lib/appearance-core";
 
@@ -75,8 +74,17 @@ export const SEARCH_SLOT_NAMES = [
 ] as const;
 
 export type SearchSlotName = (typeof SEARCH_SLOT_NAMES)[number];
-export type SearchSlotAppearance = SlotAppearance;
-export type SearchAppearanceElements = AppearanceElements<SearchSlotName>;
+/** Inline styles of a slot. */
+export type SearchSlotAppearance = Pick<SlotAppearance, "style">;
+/**
+ * Only `root` takes a `className`: the styles of the search are stronger than a
+ * single class, so on another slot it would do nothing. In CSS, start from the
+ * class of the root, which always wins:
+ * `.my-search[data-bitsnap-search] [data-bitsnap-search-slot="itemTitle"] {}`.
+ */
+export type SearchAppearanceElements = { root?: SlotAppearance } & Partial<
+  Record<Exclude<SearchSlotName, "root">, SearchSlotAppearance>
+>;
 
 export type SearchAppearance = {
   /** Default `light`, like `ProductList`. */

@@ -91,6 +91,16 @@ test("inputProps and getLinkProps wire an own markup", onPage(async (page) => {
   await unmount();
 }));
 
+test("a link function can take the link away", onPage(async (page) => {
+  const { seen, container, unmount } = await mount(page, () => ({ defaultQuery: "kubek", productHref: ({ id }) => (id === "prodv2_Rz8K" ? null : undefined) }));
+  await act(() => page.searches[0].respond(EXAMPLE_ANSWER));
+  const [first, second] = container.querySelectorAll("a");
+  assert.equal(first.hasAttribute("href"), false);
+  assert.match(second.getAttribute("href")!, /^https:\/\/kubkarnia\.bitsnap\.site\//);
+  assert.equal(seen.search.resolveHref(seen.search.products[0]), null);
+  await unmount();
+}));
+
 test("unmounting aborts", onPage(async (page) => {
   const { unmount } = await mount(page, () => ({ defaultQuery: "kubek" }));
   await unmount();

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { createSearchEngine, type SearchEngineOptions } from "./engine";
 import { filterGroupItems, usableGroupItems, type SearchGroup } from "./groups";
 import { EMPTY_ANSWER, EXAMPLE_ANSWER } from "./testing";
@@ -146,6 +146,7 @@ test("an error clears the answer of the query before it", onPage(async (page) =>
 }));
 
 test("a 429 stops the requests for 5 seconds and then asks by itself", onPage(async ({ searches, wait }) => {
+  mock.method(Math, "random", () => 0);
   const engine = engineWith({ groups: [blog] });
   engine.setQuery("kub");
   await wait(200);
@@ -163,6 +164,68 @@ test("a 429 stops the requests for 5 seconds and then asks by itself", onPage(as
   await searches[1].respond(EXAMPLE_ANSWER);
   assert.equal(engine.getState().status, "ready");
   assert.equal(engine.getState().error, null);
+}));
+
+test("every further 429 makes the pause longer, up to a minute, and an answer resets it", onPage(async ({ searches, wait }) => {
+  const random = mock.method(Math, "random", () => 0);
+  const engine = engineWith();
+  engine.setQuery("kub");
+  await wait(200);
+  const limited = () => searches.at(-1)!.respond({ error: "rate_limited" }, 429);
+  /** Seconds until the next request. */
+  const pause = async () => {
+    const before = searches.length;
+    let seconds = 0;
+    while (searches.length === before && seconds < 100) {
+      await wait(1000);
+      seconds++;
+    }
+    return seconds;
+  };
+  const pauses: number[] = [];
+  for (let strike = 0; strike < 6; strike++) {
+    await limited();
+    pauses.push(await pause());
+  }
+  assert.deepEqual(pauses, [5, 10, 20, 40, 48, 48]);
+  random.mock.mockImplementation(() => 0.9999);
+  await limited();
+  assert.equal(await pause(), 60, "the jitter stays within a minute");
+  random.mock.mockImplementation(() => 0);
+  await searches.at(-1)!.respond(EXAMPLE_ANSWER);
+  engine.setQuery("kubek");
+  await wait(200);
+  await limited();
+  assert.equal(await pause(), 5);
+  engine.stop();
+}));
+
+test("after a 429 a hidden tab asks nothing until it is seen again", onPage(async ({ document, window, searches, wait }) => {
+  const see = (hidden: boolean) => {
+    Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+  };
+  const engine = engineWith();
+  engine.setQuery("kubek");
+  await wait(200);
+  see(true);
+  await searches[0].respond({ error: "rate_limited" }, 429);
+  see(false);
+  see(true);
+  await wait(120_000);
+  assert.equal(searches.length, 1);
+  see(false);
+  await flush();
+  assert.equal(searches.length, 2);
+  see(false);
+  await flush();
+  assert.equal(searches.length, 2, "one question at a time");
+  await searches[1].respond({ error: "rate_limited" }, 429);
+  engine.stop();
+  await wait(120_000);
+  see(false);
+  await flush();
+  assert.equal(searches.length, 2, "nothing after the end");
 }));
 
 test("a shop without the search is not asked with every key", onPage(async ({ searches, wait }) => {
@@ -189,6 +252,52 @@ test("another shop is not paused by the first one's 404", onPage(async ({ search
   engine.setOptions({ projectID: "other" });
   await flush();
   assert.match(searches[1].url.pathname, /\/other\//);
+}));
+
+test("another shop or host takes the old results away, with their clicks", onPage(async (page) => {
+  for (const change of [{ projectID: "other" }, { host: "https://api.example" }]) {
+    const engine = await searched(page);
+    const [product] = engine.getState().answer!.products;
+    engine.setOptions({ projectID: "p", ...change });
+    const { answer, answerQuery, status } = engine.getState();
+    assert.deepEqual([answer, answerQuery, status], [null, "", "loading"]);
+    engine.trackClick(product);
+    assert.equal(page.clicks.length, 0);
+    engine.stop();
+  }
+}));
+
+test("in a pause the same query is not a new question for the own groups", onPage(async ({ searches, wait }) => {
+  let calls = 0;
+  const engine = engineWith({ groups: [{ id: "fn", title: "Fn", items: () => (calls++, []) }] });
+  engine.setQuery("kubek");
+  await wait(200);
+  await searches[0].respond({ error: "not_found" }, 404);
+  for (let click = 0; click < 3; click++) engine.searchNow();
+  assert.equal(calls, 1);
+  engine.setQuery("kubki");
+  await wait(200);
+  assert.equal(calls, 2);
+  await wait(60_000);
+  engine.searchNow();
+  await flush();
+  assert.equal(searches.length, 2, "after the pause it asks");
+  engine.stop();
+}));
+
+test("a list that arrives later shows for the query in the box, a function is not called again", onPage(async (page) => {
+  let calls = 0;
+  let loaded: { title: string; href: string }[] = [];
+  const groups = (): SearchGroup[] => [
+    { id: "list", title: "List", items: loaded },
+    { id: "fn", title: "Fn", items: () => (calls++, loaded) },
+  ];
+  const engine = await searched(page, { groups: groups() });
+  assert.deepEqual(engine.getState().groups, []);
+  loaded = [{ title: "Kubek z bloga", href: "/blog" }, { title: "Miska", href: "/miska" }];
+  engine.setOptions({ projectID: "p", groups: groups() });
+  assert.deepEqual(engine.getState().groups, [{ id: "list", title: "List", items: [loaded[0]] }]);
+  assert.deepEqual([calls, page.searches.length], [1, 1]);
 }));
 
 test("a server that never answers fails after 10 seconds, a hanging group is hidden", onPage(async ({ searches, wait }) => {
@@ -302,9 +411,12 @@ test("links: the shop's own page, else the answer's origin, else none", onPage(a
   engine.setOptions({ projectID: "p", productHref: (p) => `/sklep/${p.slug}`, categoryHref: (c) => `/kategoria/${c.slug}` });
   assert.equal(engine.resolveHref(product), "/sklep/kubek-gliniany");
   assert.equal(engine.resolveHref({ ...category, url: null }), "/kategoria/kubki");
-  engine.setOptions({ projectID: "p", productHref: () => null, categoryHref: () => "javascript:alert(1)" });
+  engine.setOptions({ projectID: "p", productHref: () => undefined, categoryHref: () => undefined });
   assert.equal(engine.resolveHref(product), "https://kubkarnia.bitsnap.site/p/kubek-gliniany");
   assert.equal(engine.resolveHref(category), "https://kubkarnia.bitsnap.site/?category=kubki");
+  engine.setOptions({ projectID: "p", productHref: () => null, categoryHref: () => "javascript:alert(1)" });
+  assert.equal(engine.resolveHref(product), null, "null: no link");
+  assert.equal(engine.resolveHref(category), null);
 }));
 
 test("a click counts the query of the answer and the place in its own list", onPage(async (page) => {
@@ -320,6 +432,18 @@ test("a click counts the query of the answer and the place in its own list", onP
     { q: "kubek", position: 0, result_kind: "category" },
     { q: "kubek", position: 1, result_kind: "legal" },
   ]);
+}));
+
+test("results that were left out keep their place in the count", onPage(async (page) => {
+  const engine = engineWith();
+  engine.setQuery("zwrot");
+  await page.wait(200);
+  const [faq] = EXAMPLE_ANSWER.pages;
+  await page.searches[0].respond({ ...EXAMPLE_ANSWER, pages: [{ ...faq, kind: "video" }, faq], products: [null, EXAMPLE_ANSWER.products[0]] });
+  const { pages, products } = engine.getState().answer!;
+  engine.trackClick(pages[0]);
+  engine.trackClick(products[0]);
+  assert.deepEqual(page.clicks.map(({ init }) => JSON.parse(init.body as string).position), [1, 1]);
 }));
 
 test("the router gets plain clicks of the same origin only", onPage(async (page) => {

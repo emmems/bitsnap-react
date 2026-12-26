@@ -20,6 +20,21 @@ test("every rule is under [data-bitsnap-search], every keyframe has its prefix",
   }
 });
 
+test("a rule from the class of the root beats every rule for a slot", () => {
+  // `.my-search[data-bitsnap-search] [data-bitsnap-search-slot="item"]` counts 3 and the page's sheet comes first.
+  const forced = /@media\(forced-colors:active\)\{(?:[^{}]*\{[^{}]*\})*\}/;
+  assert.match(searchCSS, forced);
+  const preludes = [...searchCSS.replace(forced, "").matchAll(/([^{}]+)\{/g)].map(([, prelude]) => prelude.trim());
+  const strong = preludes
+    .filter((prelude) => !prelude.startsWith("@"))
+    .flatMap(splitSelectors)
+    // Icons are no slots, and a closed dialog must stay closed.
+    .filter((selector) => !/search-icon[^ ]*$/.test(selector) && !selector.endsWith("dialog:not([open])"))
+    .filter((selector) => (selector.replace(/:where\((?:[^()]|\([^()]*(?:\([^()]*\))?[^()]*\))*\)/g, "").match(/\[|:(?!:)[a-z]/g) ?? []).length > 2)
+    .filter((selector) => !/::[\w-]+$/.test(selector));
+  assert.deepEqual(strong, []);
+});
+
 test("the sheet needs no escaping in server HTML and is balanced", () => {
   assert.doesNotMatch(searchCSS, /["'<>&]/);
   assert.equal(searchCSS.split("{").length, searchCSS.split("}").length);

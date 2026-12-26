@@ -57,6 +57,58 @@ test("the keyboard works inside the shadow root", onPage(async (page) => {
   assert.ok(!slot(page, "panel"));
 }));
 
+test("keys for the box do not reach the shortcuts of the page, shortcuts do", onPage((page) => {
+  init(scriptTag(page, { project: "p", target: "#root" }));
+  const seen: string[] = [];
+  page.document.addEventListener("keydown", ({ key }) => void seen.push(key));
+  const press = (key: string, more: KeyboardEventInit = {}, target = slot(page, "input")!) =>
+    target.dispatchEvent(new page.window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, composed: true, ...more }));
+  for (const key of ["/", "j", "K", " ", "ArrowDown", "ArrowLeft", "Enter", "Backspace", "Home"]) press(key);
+  press("ł", { altKey: true });
+  press("@", { ctrlKey: true, altKey: true, modifierAltGraph: true });
+  press("a", { isComposing: true });
+  assert.deepEqual(seen, []);
+  press("k", { ctrlKey: true });
+  press("k", { metaKey: true });
+  press("s", { altKey: true });
+  press("F5");
+  press("Tab");
+  press("Escape");
+  press("j", {}, page.document.body);
+  assert.deepEqual(seen, ["k", "k", "s", "F5", "Tab", "Escape", "j"]);
+}));
+
+test("the live region takes nothing over from the dropdown", onPage(async (page) => {
+  init(scriptTag(page, { project: "p", target: "#root" }));
+  const live = slot(page, "live")!;
+  await type(page, "kubek");
+  await page.searches[0].respond(EXAMPLE_ANSWER);
+  assert.ok(slot(page, "panel")!.style.width);
+  window.BitsnapSearch!.close();
+  assert.ok(!slot(page, "panel"));
+  assert.ok(slot(page, "live") === live, "the same element, or screen readers miss it");
+  assert.equal(live.getAttribute("style"), null);
+}));
+
+test("update merges tokens one by one and slots one by one", onPage((page) => {
+  init(scriptTag(page, { project: "p", accent: "green" }));
+  const api = window.BitsnapSearch!;
+  const trigger = slot(page, "trigger")!;
+  assert.ok(trigger.style.boxShadow);
+  api.update({ appearance: { tokens: { border: "red" }, elements: { root: { style: { margin: "4px" } } } } });
+  const { style } = slot(page, "root")!;
+  assert.deepEqual(
+    ["--bitsnap-search-accent", "--bitsnap-search-border", "--bitsnap-search-control-height"].map((name) => style.getPropertyValue(name)),
+    ["green", "red", "52px"],
+  );
+  assert.equal(style.margin, "4px");
+  assert.ok(trigger.style.boxShadow, "the round button keeps its look");
+  api.update({ appearance: { tokens: { border: undefined }, elements: { root: { style: { padding: "2px" } }, trigger: undefined } } });
+  assert.equal(style.getPropertyValue("--bitsnap-search-border"), "");
+  assert.deepEqual([style.margin, style.padding], ["", "2px"], "a style that is gone goes");
+  assert.equal(trigger.style.boxShadow, "");
+}));
+
 test("texts and attributes of the seller stay text", onPage(async (page) => {
   init(scriptTag(page, {
     project: "p",
@@ -93,6 +145,13 @@ test("attributes that make no sense count as absent", onPage((page) => {
     [good.mode, good.category, good.sort, good.limit, good.inStockOnly, good.answerCards, good.appearance?.theme, good.locale],
     ["overlay", ["a", "b"], "bestselling", 48, true, false, "auto", "en"],
   );
+  const flags = (value?: string) => {
+    const { inStockOnly, answerCards } = read(value === undefined ? {} : { inStockOnly: value, answerCards: value });
+    return [inStockOnly, answerCards];
+  };
+  for (const on of ["1", "true", "TRUE", ""]) assert.deepEqual(flags(on), [true, true], on);
+  for (const off of ["0", "false"]) assert.deepEqual(flags(off), [false, false], off);
+  for (const absent of ["maybe", undefined]) assert.deepEqual(flags(absent), [undefined, undefined]);
 }));
 
 test("a second copy of the script adds nothing twice", onPage((page) => {

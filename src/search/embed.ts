@@ -14,7 +14,10 @@ import { createSearchWidget, type SearchMode, type SearchWidgetProps } from "../
 export type SearchEmbedOptions = Omit<SearchWidgetProps, "offset">;
 
 export type SearchEmbedInstance = {
-  /** Merges over the options so far, for example `{ groups }`, `{ texts }` or `{ appearance }`. */
+  /**
+   * Merges over the options so far, for example `{ groups }`. `texts` merge by
+   * text, `appearance` by token and by slot; `undefined` takes one away.
+   */
   update(options: Partial<SearchEmbedOptions>): void;
   /** Opens the overlay, or puts the cursor in the box. */
   open(): void;
@@ -52,6 +55,10 @@ let ids = 0;
 const template = (pattern: string) => (item: { id: string; slug: string }) =>
   pattern.replace(/\{(slug|id)\}/g, (_, key: "slug" | "id") => encodeURIComponent(item[key]));
 
+/** `data-x`, `data-x="1"` and `"true"` are on, `"0"` and `"false"` are off. */
+const flag = (value?: string) =>
+  /^(1|true|)$/i.test(value ?? "-") ? true : /^(0|false)$/i.test(value ?? "-") ? false : undefined;
+
 /** Reads the `data-*` attributes of the script tag. A value that makes no sense counts as absent. */
 export function readSearchOptions(script: HTMLElement): SearchEmbedOptions {
   const { dataset } = script;
@@ -70,9 +77,9 @@ export function readSearchOptions(script: HTMLElement): SearchEmbedOptions {
     kinds,
     category: words(dataset.category),
     sort: SHOP_SEARCH_SORT_KEYS.find((sort: ShopSearchSort) => sort === dataset.sort),
-    inStockOnly: dataset.inStockOnly === "true",
+    inStockOnly: flag(dataset.inStockOnly),
     limit: limit >= 1 ? Math.min(48, Math.floor(limit)) : undefined,
-    answerCards: dataset.answerCards !== "false",
+    answerCards: flag(dataset.answerCards),
     resultsHref: dataset.resultsHref,
     productHref: dataset.productHref ? template(dataset.productHref) : undefined,
     categoryHref: dataset.categoryHref ? template(dataset.categoryHref) : undefined,
@@ -82,6 +89,24 @@ export function readSearchOptions(script: HTMLElement): SearchEmbedOptions {
       tokens: dataset.accent ? { accent: dataset.accent } : undefined,
     },
   };
+}
+
+const EDITING_KEYS = /^(Enter|Backspace|Delete|Arrow\w+|Home|End|Page\w+|Dead|Process|Unidentified)$/;
+
+/**
+ * Outside the Shadow DOM a key typed in the box seems to come from a plain
+ * element, so shortcuts of the page ("/", "j", arrows of a gallery) would answer
+ * to it. Shortcuts with Ctrl, Meta or Alt go through; letters typed with AltGr
+ * or Option ("ł", "@") are text.
+ */
+function keepTyping(event: KeyboardEvent) {
+  const { key, ctrlKey, metaKey, altKey } = event;
+  const [source] = event.composedPath();
+  if ((source as Element).tagName !== "INPUT") return;
+  const text = key.length === 1;
+  const modified = ctrlKey || metaKey || altKey;
+  const special = event.getModifierState("AltGraph") || (altKey && !ctrlKey && !metaKey && /[^a-z0-9]/i.test(key));
+  if (event.isComposing || (modified ? text && special : text || EDITING_KEYS.test(key))) event.stopPropagation();
 }
 
 /** One search in a Shadow DOM inside `parent`. */
@@ -95,6 +120,7 @@ function createInstance(parent: Element, options: SearchEmbedOptions, nonce?: st
   style.textContent = searchCSS;
   const container = document.createElement("div");
   shadow.append(style, container);
+  for (const type of ["keydown", "keypress", "keyup"] as const) host.addEventListener(type, keepTyping);
   parent.append(host);
 
   const id = `bitsnap-search-${++ids}`;
@@ -122,6 +148,7 @@ function createInstance(parent: Element, options: SearchEmbedOptions, nonce?: st
           ...appearance,
           ...change.appearance,
           tokens: { ...appearance?.tokens, ...change.appearance?.tokens },
+          elements: { ...appearance?.elements, ...change.appearance?.elements },
         },
       });
       render();

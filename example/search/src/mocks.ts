@@ -87,6 +87,27 @@ const byWords: [RegExp, string][] = [
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/**
+ * `state=live`: the real API answers. Clicks are only written to the log, so
+ * trying things out does not change the seller's statistics.
+ */
+export function watchLiveSearch(sendClicks: boolean, onRequest: (line: string) => void) {
+  const original = window.fetch;
+  window.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    if (url.pathname.endsWith("/public-commerce/search-click")) {
+      onRequest(`click ${sendClicks ? "sent" : "not sent"} ${init?.body}`);
+      return sendClicks ? original(input, init) : new Response(null, { status: 204 });
+    }
+    if (!url.pathname.endsWith("/public-commerce/search")) return original(input, init);
+    const q = url.searchParams.get("q") ?? "";
+    onRequest(`search ${q}`);
+    const response = await original(input, init);
+    onRequest(`answer ${response.status} ${q}`);
+    return response;
+  };
+}
+
 /** Answers the search API from memory. `state` fixes the answer, else the words of the query choose it. */
 export function installSearchMocks(state: string | null, latency: number, onRequest: (line: string) => void) {
   const original = window.fetch;

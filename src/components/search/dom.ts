@@ -12,7 +12,7 @@ export const vnode: SearchElementFactory<VNode> = (tag, props, ...children) => (
 const SVG = "http://www.w3.org/2000/svg";
 const applied = new WeakMap<Node, VNode>();
 
-function setProp(element: HTMLElement, name: string, value: unknown) {
+function setProp(element: HTMLElement, name: string, value: unknown, previous: unknown) {
   if (name === "key") return;
   if (name === "value") {
     // Only when it differs: writing it moves the caret.
@@ -23,7 +23,10 @@ function setProp(element: HTMLElement, name: string, value: unknown) {
     const event = name === "onChange" ? "oninput" : name.toLowerCase();
     (element as unknown as Record<string, unknown>)[event] = value ?? null;
   } else if (name === "style") {
-    for (const [key, entry] of Object.entries((value ?? {}) as Record<string, string>)) {
+    const next = (value ?? {}) as Record<string, string>;
+    // One by one, not the whole attribute: the widget places the dropdown with styles of its own.
+    for (const key of new Set([...Object.keys(previous ?? {}), ...Object.keys(next)])) {
+      const entry = next[key] ?? "";
       if (key.startsWith("--")) element.style.setProperty(key, entry);
       else (element.style as unknown as Record<string, string>)[key] = entry;
     }
@@ -55,7 +58,9 @@ export function patch(parent: Element, next: (VNode | string)[]): void {
       previous = {};
     }
     for (const name of new Set([...Object.keys(previous), ...Object.keys(child.props)])) {
-      if (previous[name] !== child.props[name]) setProp(element, name, child.props[name]);
+      if (previous[name] !== child.props[name]) {
+        setProp(element, name, child.props[name], previous[name]);
+      }
     }
     applied.set(element, child);
     patch(element, child.children);

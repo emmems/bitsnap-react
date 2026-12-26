@@ -109,9 +109,11 @@ export function createSearchWidget(initial: SearchWidgetProps) {
   function set(change: Partial<SearchWidgetState>) {
     if (Object.entries(change).every(([key, value]) => state[key as keyof SearchWidgetState] === value)) return;
     state = { ...state, ...change };
+    engine.setActive(isOpen());
     listeners.forEach((listener) => listener());
   }
 
+  engine.setActive(false);
   engine.subscribe(() => {
     const search = engine.getState();
     // New text starts the choice again; new results keep it.
@@ -146,7 +148,7 @@ export function createSearchWidget(initial: SearchWidgetProps) {
   }
 
   function setPopup(popup: boolean) {
-    // A box filled in advance (`defaultQuery`) searches when it is first used.
+    // A box filled in advance (`defaultQuery`) searches when it is first opened.
     if (popup && normalizeSearchQuery(state.search.query).length >= MIN_QUERY_LENGTH) engine.searchNow();
     if (popup !== state.popup) announceLater();
     set(popup ? { popup } : { popup, active: null });
@@ -336,6 +338,7 @@ export function createSearchWidget(initial: SearchWidgetProps) {
     setProps(next: SearchWidgetProps) {
       props = next;
       engine.setOptions(next);
+      engine.setActive(isOpen());
       syncOverlay();
     },
     /** Starts listening. Returns the end, after which it can connect again. */
@@ -348,11 +351,20 @@ export function createSearchWidget(initial: SearchWidgetProps) {
       on(root, "compositionend", (event: CompositionEvent) => {
         if (event.target === input()) engine.setQuery((event.target as HTMLInputElement).value);
       });
-      const wake = (event: Event) => {
-        if (event.target === input()) setPopup(true);
-      };
-      on(root, "focusin", wake);
-      on(root, "click", wake);
+      /** The box with its icon and padding, without its button. */
+      const inField = ({ target }: Event) =>
+        !!part("field")?.contains(target as Node) && !(target as Element).closest("button");
+      on(root, "mousedown", (event: MouseEvent) => {
+        // The icon and the padding must not take the focus away from the box.
+        if (inField(event) && event.target !== input()) event.preventDefault();
+      });
+      // A press opens the dropdown, a focus alone does not: it also comes back
+      // after Escape and with the browser tab.
+      on(root, "click", (event: MouseEvent) => {
+        if (!inField(event)) return;
+        input()?.focus();
+        setPopup(true);
+      });
       on(root, "focusout", (event: FocusEvent) => {
         // Without a target it is a tap on nothing or another window: a press outside closes it.
         if (event.relatedTarget && !root?.contains(event.relatedTarget as Node)) setPopup(false);
@@ -369,9 +381,10 @@ export function createSearchWidget(initial: SearchWidgetProps) {
         event.preventDefault();
         close();
       });
-      // The browser may close a dialog on its own the second time it is asked.
+      // The browser may close a dialog on its own the second time it is asked. The
+      // event comes late: a dialog that is open again (Strict Mode) is not closed.
       on(dialog, "close", () => {
-        if (isOpen()) setOpen(false);
+        if (isOpen() && !dialog?.open) setOpen(false);
       });
       on(window, "resize", place);
       on(window, "scroll", place);

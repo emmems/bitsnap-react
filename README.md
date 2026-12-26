@@ -2063,9 +2063,9 @@ export function SiteSearch({ projectID }: { projectID: string }) {
 | `answerCards` | `false` leaves out the answers about returns, delivery, terms and contact. |
 | `mode` | `inline` (default): a box with a dropdown. `trigger`: a button that opens an overlay. `overlay`: only the overlay, opened with `open`. |
 | `open`, `onOpenChange` | Controlled overlay, for `trigger` and `overlay`. |
-| `defaultQuery` | Text in the box at the start. It is searched when the buyer first uses the box. |
+| `defaultQuery` | Text in the box at the start. It is searched when the buyer first opens the search: a press in the box, typing or an arrow key. |
 | `resultsHref` | Your page with all results. A string gets `?q=`, a function gets the query. Enter and "See all results" go there; without it Enter only searches. |
-| `productHref`, `categoryHref` | `(item) => string \| null`. Your own addresses. Without them, or on `null`, the shop's address on Bitsnap. |
+| `productHref`, `categoryHref` | `(item) => string \| null \| undefined`. Your own addresses. `null`: this result is shown without a link. `undefined`, or no function: the shop's address on Bitsnap. |
 | `navigate` | `(href) => void`, your router. Called with a path for a plain click or Enter on a result, or "See all results", of the same origin. New tabs, other sites and links in answer cards stay with the browser. |
 | `groups` | Your own groups of results, below. |
 | `texts` | `Partial<SearchTexts>`, over the Polish or English texts. |
@@ -2077,10 +2077,15 @@ A group is `{ id, title, items, limit? }`, an item `{ title, href, snippet?, ima
 and a group shows at most 6 items unless `limit` says otherwise. `items` is
 
 - a list, which the component filters: every word of the query must be in the
-  title or the snippet, whatever the case and accents, or
+  title or the snippet, whatever the case and accents. A new list shows at once,
+  also for the query already in the box, or
 - a function that finds the items itself, for example in your blog:
   `async (query, signal) => (await fetch("/api/blog?q=" + encodeURIComponent(query), { signal })).json()`.
   When it throws, only its group is hidden.
+
+A function runs once per query, not when the data it reads changes. So data that you load
+yourself belongs in a list: `items: posts ?? []`, not `items: () => posts ?? []`,
+which would stay empty until the buyer types something else.
 
 Groups do not depend on Bitsnap: they show also when the shop has no search or
 the API does not answer.
@@ -2099,8 +2104,9 @@ the API does not answer.
 The search never throws and never breaks the page. When the API is down, or the
 shop has search switched off (404), the box stays, a calm line says that results
 are not available, and your own groups and "See all results" still work. After
-a 429 it waits 5 seconds and asks again by itself. A product without a readable
-price shows no price, never 0.
+a 429 it waits 5 seconds, longer after every further one (up to a minute), and
+asks again by itself while the search is open and the tab is visible; the hook asks
+while the tab is visible. A product without a readable price shows no price, never 0.
 
 ### Your own markup: `useShopSearch`
 
@@ -2166,8 +2172,20 @@ Tokens: `fontFamily`, `fontSize`, `background`, `surface`, `foreground`,
 `mutedForeground`, `border`, `controlBorder`, `hoverSurface`, `activeSurface`,
 `accent`, `sale`, `overlay`, `radius`, `controlRadius`, `controlHeight`, `shadow`,
 `panelWidth`. Each is also a CSS variable (`--bitsnap-search-accent`,
-`--bitsnap-search-control-radius`, ...) that your CSS may set. Slots
-(`SEARCH_SLOT_NAMES`, also `data-bitsnap-search-slot`): `root`, `trigger`, `field`,
+`--bitsnap-search-control-radius`, ...) that your CSS may set.
+
+`elements` takes a `style` for every slot, and a `className` only for `root`: a
+single class on another slot would lose to the component's own styles. In your
+CSS start from the class of the root. This selector always wins:
+
+```css
+/* elements: { root: { className: "my-search" } } */
+.my-search[data-bitsnap-search] [data-bitsnap-search-slot="itemTitle"] {
+  font-weight: 700;
+}
+```
+
+Slots (`SEARCH_SLOT_NAMES`): `root`, `trigger`, `field`,
 `input`, `clearButton`, `closeButton`, `panel`, `dialog`, `results`, `hint`,
 `notice`, `retryButton`, `empty`, `skeleton`, `card`, `cardTitle`, `cardLink`,
 `group`, `groupTitle`, `item`, `itemImage`, `itemTitle`, `itemSnippet`,
@@ -2195,7 +2213,7 @@ in `<body>`; from `<head>` it is a round button in a corner that opens the overl
 | `data-target` | CSS selector of the place. A second script tag on the page needs its own. |
 | `data-position` | Corner of the round button: `bottom-left` (default) or `bottom-right`. |
 | `data-product-href`, `data-category-href` | Pattern of your addresses with `{slug}` or `{id}`. |
-| `data-mode`, `data-host`, `data-locale`, `data-kinds`, `data-category`, `data-sort`, `data-limit`, `data-in-stock-only`, `data-answer-cards`, `data-results-href` | As the props. Lists are comma separated. The locale defaults to `<html lang>`. |
+| `data-mode`, `data-host`, `data-locale`, `data-kinds`, `data-category`, `data-sort`, `data-limit`, `data-in-stock-only`, `data-answer-cards`, `data-results-href` | As the props. Lists are comma separated. `true`, `1` or an empty value is on, `false` or `0` is off. The locale defaults to `<html lang>`. |
 | `data-placeholder`, `data-theme`, `data-accent` | Text in the empty box, theme, accent colour. |
 
 Groups, texts and the full `appearance` go through JavaScript. The queue works
@@ -2211,9 +2229,12 @@ before and after the script loads:
 
 `window.BitsnapSearch` has `update(options)`, `open()` and `close()` for the search
 of the tag, `mount(element, options)` for another one (it returns `update`, `open`,
-`close` and `destroy`) and `version`. Options are the props of `ShopSearch`. Page
-CSS does not reach into the Shadow DOM, but the `--bitsnap-search-*` variables and
-`elements[slot].style` do. The styles take the `nonce` of the script tag.
+`close` and `destroy`) and `version`. Options are the props of `ShopSearch`. `update`
+merges: `texts` by text, `appearance.tokens` by token, `appearance.elements` by slot;
+`undefined` takes one away. Page CSS does not reach into the Shadow DOM, but the
+`--bitsnap-search-*` variables and `elements[slot].style` do (give lengths a unit:
+`"4px"`, not `4`). The styles take the `nonce` of the script tag. Keys typed in the
+box do not trigger the shortcuts of your page.
 
 ## Shop reviews (`ShopTestimonials`, since 1.43.0)
 

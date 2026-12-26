@@ -37,13 +37,14 @@ const brand: ShopSearchProps["appearance"] = {
     controlRadius: "0px",
     radius: "0px",
   },
+  elements: { root: { className: "site-search" } },
 };
 
 export function searchProps(params: URLSearchParams): ShopSearchProps {
   const own = params.get("own") === "1";
   const look = params.get("tokens") === "brand" ? brand : undefined;
   return {
-    projectID: "Rz8K",
+    projectID: params.get("project") ?? "Rz8K",
     locale: params.get("locale") ?? "pl-PL",
     mode: (params.get("mode") as ShopSearchProps["mode"]) ?? "inline",
     resultsHref: params.get("results") === "0" ? undefined : "/szukaj",
@@ -58,7 +59,7 @@ export function searchProps(params: URLSearchParams): ShopSearchProps {
 }
 
 export function App({ params, onNavigate }: { params: URLSearchParams; onNavigate: (href: string) => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(params.get("open") === "mounted");
   const props = searchProps(params);
   const overlay = props.mode === "overlay";
   return (
