@@ -3157,9 +3157,10 @@ Nothing of a tool loads before the visitor agrees to analytics, and at most 200 
   tools. Do not replace `services` or `version` in its `config`. A consent given before you connected a tool does
   not cover it: the banner asks again.
 - **Your own consent tool.** Connect it with `connectConsentManager` or `setAnalyticsConsent` (see
-  [Merchant analytics](#merchant-analytics-bitsnap-reactanalytics)). Your text has to name the tools. Orders are then not tied to the visitor on the server,
-  because Bitsnap cannot tell what the visitor accepted: your tools get the events of the page, but not the paid
-  orders.
+  [Merchant analytics](#merchant-analytics-bitsnap-reactanalytics)). Your text has to name the tools. Orders are then
+  not tied to the visitor on the server, because Bitsnap cannot tell what the visitor accepted: your tools get the
+  events of the page, but not the paid orders. A tool that also needs marketing consent (Google Tag Manager) runs only
+  with the Bitsnap banner.
 - **No consent tool, or Global Privacy Control:** the tools do not start.
 
 After a withdrawal the tools stop, their cookies and `bs_an_<projectKey>` are removed, and Bitsnap is told to send
