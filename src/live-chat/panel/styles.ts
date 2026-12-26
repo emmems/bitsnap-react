@@ -52,6 +52,11 @@ export const styles = `
 .chat .bubble a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:10px;padding:8px 12px;border:1px solid currentColor;border-radius:8px;font-weight:600;text-decoration:none}
 .chat .bubble a:hover{background:var(--bg)}
 .chat .bubble a svg{flex:0 0 16px;height:16px}
+.chat .call{min-width:min(240px,100%);white-space:normal}
+.chat .call b{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.chat .call b svg{flex:0 0 20px;color:var(--accent-text)}
+.chat .call a{justify-content:center;background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.chat .call a:hover{background:var(--accent);filter:brightness(.93)}
 .chat .reply-status{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);padding-block:4px}
 .chat .reply-status .typing-dots{color:var(--accent-text)}
 .chat .reply-status i{width:5px;height:5px;opacity:.85}
