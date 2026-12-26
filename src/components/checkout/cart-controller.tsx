@@ -46,6 +46,7 @@ import {
   reportShopEvent,
   type ShopEventItem,
 } from "@/src/analytics/shop-tools";
+import { reportsHostedCheckout } from "@/src/analytics/tools-identity";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { isErr } from "./lib/err";
 import { getLocale } from "./locale";
@@ -735,10 +736,11 @@ function useCartControllerState(
             })),
           });
         } catch (e) {}
-        reportCheckoutStarted(
-          { currency: view.currency, items: shopEventItems(lines) },
-          { hosted: true },
-        );
+        if (projectID != null && reportsHostedCheckout(projectID))
+          reportCheckoutStarted({
+            currency: view.currency,
+            items: shopEventItems(lines),
+          });
       }
 
       // Closed since the click (S3).

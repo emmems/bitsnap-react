@@ -156,7 +156,7 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
 - Check the error object returned by `addProductToCart`. Do not show a successful
   cart state when adding the item failed.
 - Mount one cart per page/project. Project configuration is global.
-- `<BitsnapCheckout analyticsTools>` (since 1.57.0) runs the analytics tools connected in the dashboard. Set it only
+- `<BitsnapCheckout analyticsTools>` (since 1.58.0) runs the analytics tools connected in the dashboard. Set it only
   when the site does not report to the same tool itself (own `gtag.js`, Google Tag Manager, a plugin), or every event
   counts twice. It needs a consent source: `<BitsnapConsent projectKey>` or the site's own tool through
   `setAnalyticsConsent`. Report `product_viewed` from the product page with `reportShopEvent` (`bitsnap-react/analytics`).

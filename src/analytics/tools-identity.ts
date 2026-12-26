@@ -46,6 +46,14 @@ export function analyticsVisitorHeaders(projectID: string): Record<string, strin
   }
 }
 
+/**
+ * Whether this page tells the tools that a checkout started which goes on to Bitsnap's payment page. Exactly when
+ * the order carries the header: Bitsnap marks such an order, and its payment page then leaves the event out. In
+ * any other case that page reports it, if the buyer agrees there.
+ */
+export const reportsHostedCheckout = (projectID: string): boolean =>
+  Object.keys(analyticsVisitorHeaders(projectID)).length > 0;
+
 const isPositiveInteger = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
 
 function readCookie(name: string): string | undefined {

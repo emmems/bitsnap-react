@@ -3,8 +3,14 @@ import { afterEach, describe, it } from "node:test";
 import { setCustomHost } from "@/src/components/checkout/constants";
 import { setExternalAnalyticsConsent } from "./visitor";
 import { setupPage, teardownPage } from "./testing";
-import { loadAnalyticsTools, reportCheckoutStarted, reportShopEvent, type ShopEvent } from "./shop-tools";
-import { analyticsVisitorHeaders } from "./tools-identity";
+import {
+  forgetCheckoutStarted,
+  loadAnalyticsTools,
+  reportCheckoutStarted,
+  reportShopEvent,
+  type ShopEvent,
+} from "./shop-tools";
+import { analyticsVisitorHeaders, reportsHostedCheckout } from "./tools-identity";
 
 const KEY = "tstProj123";
 
@@ -68,9 +74,10 @@ describe("reportShopEvent", () => {
   it("does nothing on the server", () => {
     assert.equal(typeof window, "undefined");
     reportShopEvent({ type: "cart_viewed", currency: "PLN", items: [mug] });
-    reportCheckoutStarted({ currency: "PLN", items: [mug] }, { hosted: false });
+    reportCheckoutStarted({ currency: "PLN", items: [mug] });
     loadAnalyticsTools(KEY);
     assert.deepEqual(analyticsVisitorHeaders(KEY), {});
+    assert.equal(reportsHostedCheckout(KEY), false);
   });
 });
 
@@ -78,20 +85,13 @@ describe("reportCheckoutStarted", () => {
   it("counts the same cart once, whatever way to pay is tried", () => {
     const { events } = open();
     const checkout = { currency: "PLN", items: [mug] };
-    reportCheckoutStarted(checkout, { hosted: false });
-    reportCheckoutStarted(checkout, { hosted: false });
-    reportCheckoutStarted({ currency: "PLN", items: [{ ...mug, quantity: 3 }] }, { hosted: false });
+    reportCheckoutStarted(checkout);
+    reportCheckoutStarted(checkout);
+    reportCheckoutStarted({ currency: "PLN", items: [{ ...mug, quantity: 3 }] });
     assert.deepEqual(events()!.map((event) => event.items[0].quantity), [2, 3]);
-  });
-
-  it("leaves the payment page of Bitsnap to report itself, except on an address with its own tools", () => {
-    const { win, events } = open();
-    const checkout = { currency: "PLN", items: [{ ...mug, quantity: 7 }] };
-    reportCheckoutStarted(checkout, { hosted: true });
-    assert.equal(events(), undefined);
-    win.__bitsnapAnalyticsTools = KEY;
-    reportCheckoutStarted(checkout, { hosted: true });
-    assert.equal(events()!.length, 1);
+    forgetCheckoutStarted();
+    reportCheckoutStarted({ currency: "PLN", items: [{ ...mug, quantity: 3 }] });
+    assert.equal(events()!.length, 3);
   });
 });
 
@@ -157,8 +157,9 @@ describe("X-Bitsnap-Analytics", () => {
     return { win, headers: () => analyticsVisitorHeaders(`pk_${KEY}`) };
   }
 
-  it("is the text the server reads", () => {
+  it("is the text the server reads, and then this page reports the checkout, not the payment page", () => {
     assert.deepEqual(visit().headers(), { "X-Bitsnap-Analytics": HEADER });
+    assert.equal(reportsHostedCheckout(`pk_${KEY}`), true);
   });
 
   it("carries the marketing choice", () => {
@@ -185,7 +186,10 @@ describe("X-Bitsnap-Analytics", () => {
     "a too long identity": { cookie: "a".repeat(2049) },
     "Global Privacy Control": { gpc: true },
   })) {
-    it(`is not sent with ${name}`, () => assert.deepEqual(visit(change).headers(), {}));
+    it(`is not sent with ${name}, and the payment page reports the checkout`, () => {
+      assert.deepEqual(visit(change).headers(), {});
+      assert.equal(reportsHostedCheckout(KEY), false);
+    });
   }
 
   it("is not sent under the seller's own consent tool, not even after a yes", () => {

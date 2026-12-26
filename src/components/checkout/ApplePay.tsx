@@ -178,10 +178,10 @@ function ApplePayButtonComponent({
         currency: loadedPreview.currencyCode,
       })),
     });
-    reportCheckoutStarted(
-      { currency: loadedPreview.currencyCode, items: walletEventItems(items) },
-      { hosted: false },
-    );
+    reportCheckoutStarted({
+      currency: loadedPreview.currencyCode,
+      items: walletEventItems(items),
+    });
     const requiresShipping =
       items.find((el) => el.isDeliverable === true) != null;
     // The session has to be created inside the click, so country, currency

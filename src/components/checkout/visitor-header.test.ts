@@ -90,7 +90,8 @@ describe("X-Bitsnap-Analytics on checkout requests", () => {
       await createCheckout({ items: [{ id: "p", quantity: 1 }] } as never);
     }
     const yes = "1.consent-id-0000001.1798000000.3.1.0.abc";
-    assert.deepEqual(requests.map(({ headers }) => headers["X-Bitsnap-Analytics"]), [yes, yes, undefined, undefined]);
+    const orders = requests.filter(({ url }) => !url.includes("/products?"));
+    assert.deepEqual(orders.map(({ headers }) => headers["X-Bitsnap-Analytics"]), [yes, yes, undefined, undefined]);
   });
 });
 

@@ -5,14 +5,16 @@ import {
   useInstrument,
   type AnalyticsOption,
 } from "@/src/analytics/instrument";
-import { loadAnalyticsTools } from "@/src/analytics/shop-tools";
+import {
+  forgetCheckoutStarted,
+  loadAnalyticsTools,
+} from "@/src/analytics/shop-tools";
 import type { CheckoutAppearance } from "./appearance";
 import type { CheckoutTexts } from "./texts";
 import CartComponent from "./CartComponent";
 import {
   getCheckoutMethods,
   getProjectID,
-  reportDirectCheckout,
   setProjectID,
 } from "./CartProvider";
 import { HOST } from "./constants";
@@ -142,6 +144,8 @@ function BitsnapCart({
       sendAnalyticEvent({
         event: "viewCart",
       });
+    } else {
+      forgetCheckoutStarted();
     }
   }, [isCartVisible]);
 
@@ -187,7 +191,6 @@ function BitsnapCart({
               }
             } catch (e) {}
 
-            reportDirectCheckout(projectID, payload.productID);
             const result = await methods.justRedirectToPayment(payload);
 
             if (isErr(result) == false) {

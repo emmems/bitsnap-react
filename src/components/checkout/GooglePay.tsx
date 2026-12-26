@@ -135,14 +135,11 @@ function GooglePayButtonComponent({
               currency: "PLN",
             })),
           });
-          reportCheckoutStarted(
-            {
-              currency:
-                googlePayConfiguration.config.transactionInfo.currencyCode,
-              items: walletEventItems(items),
-            },
-            { hosted: false },
-          );
+          reportCheckoutStarted({
+            currency:
+              googlePayConfiguration.config.transactionInfo.currencyCode,
+            items: walletEventItems(items),
+          });
           console.log("payment data changed", paymentData);
           if (paymentData.shippingAddress?.postalCode != null) {
             await setPostalCode(paymentData.shippingAddress?.postalCode);

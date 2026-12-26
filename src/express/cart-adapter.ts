@@ -166,18 +166,15 @@ export async function startProviderForCart(
   // The buyer pays in the provider's own window: no page of Bitsnap reports it.
   if (result.ok) {
     const { currency, lines } = result.value.snapshot;
-    reportCheckoutStarted(
-      {
-        currency,
-        items: lines.map((line) => ({
-          itemID: line.productId,
-          name: line.name,
-          priceMinor: line.unitPriceMinor,
-          quantity: line.quantity,
-        })),
-      },
-      { hosted: false },
-    );
+    reportCheckoutStarted({
+      currency,
+      items: lines.map((line) => ({
+        itemID: line.productId,
+        name: line.name,
+        priceMinor: line.unitPriceMinor,
+        quantity: line.quantity,
+      })),
+    });
   }
   return result;
 }

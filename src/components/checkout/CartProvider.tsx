@@ -14,16 +14,20 @@ import {
 import { PublicApiClient } from "src/public.api.client";
 import { getCartInstrument, type Instrument } from "@/src/analytics/instrument";
 import {
-  hasForeignTools,
+  forgetCheckoutStarted,
   reportCheckoutStarted,
   reportShopEvent,
 } from "@/src/analytics/shop-tools";
-import { analyticsVisitorHeaders } from "@/src/analytics/tools-identity";
+import {
+  analyticsVisitorHeaders,
+  reportsHostedCheckout,
+} from "@/src/analytics/tools-identity";
 import type { ExpressCartUpload } from "@/src/express/contracts";
 import { withClientParam } from "@/src/lib/client-header";
 import { HOST, setCustomHost } from "./constants";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { mapGooglePayConfiguration } from "./google.pay.mapper";
+import { requestPaymentURL } from "./buy-request";
 import { buildURL } from "./helper.methods";
 import { Err, isErr } from "./lib/err";
 import {
@@ -53,6 +57,7 @@ import {
 } from "./validate";
 import { getLocale, normalizeLocale } from "./locale";
 import {
+  readSnapshot as readCartSnapshot,
   toLineDetails,
   writeSnapshot as writeCartSnapshot,
   type CartLineDetails,
@@ -881,41 +886,53 @@ function trackCartAdd(
 /** The amount the buyer chose, for a product that takes one (`payWhatYouWantKind`). */
 function buyersPrice(
   item: { amount?: number },
-  details: SingleProduct | undefined,
+  details: CartLineDetails | undefined,
 ): number | undefined {
   return payWhatYouWantKind(item, details) === "amount" ? item.amount : undefined;
 }
 
 /**
- * `checkout_started` for one product bought without the cart, with the price the backend gives. Nobody waits
- * for it: the payment page must not open later because of statistics.
+ * `checkout_started` for items sent to the payment page without the cart, at the prices the backend gives. Call it
+ * next to the request for that page, and what it returns once the page is there. The buyer never waits for
+ * statistics: what is not known by then goes without a name and a price.
  */
-export function reportDirectCheckout(projectID: string, productID: string): void {
-  if (!hasForeignTools()) return;
+export function prepareCheckoutReport(
+  projectID: string,
+  items: LinkRequest["items"],
+): () => void {
+  if (items.length === 0 || !reportsHostedCheckout(projectID)) return () => {};
+  const known = new Map<string, CartLineDetails>();
   void getProducts(projectID, {
-    items: [{ id: "direct-checkout", productID, quantity: 1 }],
+    items: items.map(({ id, quantity }) => ({ id, productID: id, quantity })),
     writeSnapshot: false,
   })
-    .then((products) => {
-      if (isErr(products)) return;
-      const details = products[0]?.details;
-      if (details == null) return;
-      reportCheckoutStarted(
-        {
-          currency: details.currency,
-          items: [
-            {
-              itemID: products[0].productID,
-              name: details.name,
-              priceMinor: catalogUnitPrice(details),
-              quantity: 1,
-            },
-          ],
-        },
-        { hosted: true },
-      );
+    .then((lines) => {
+      if (isErr(lines)) return;
+      for (const { id, details } of lines)
+        if (details != null) known.set(id, details);
     })
     .catch(() => {});
+  return () => {
+    // What the drawer kept of a product that is in the cart too.
+    const kept = readCartSnapshot(undefined, { projectID });
+    const lines = items.map((item) => ({
+      item,
+      details: known.get(item.id) ?? kept[item.id]?.details,
+    }));
+    reportCheckoutStarted({
+      currency:
+        lines.find(({ details }) => details != null)?.details?.currency ??
+        "PLN",
+      items: lines.map(({ item, details }) => ({
+        itemID: item.id,
+        name: details?.name ?? item.name ?? "",
+        priceMinor:
+          buyersPrice(item, details) ??
+          (details != null ? catalogUnitPrice(details) : (item.amount ?? 0)),
+        quantity: item.quantity,
+      })),
+    });
+  };
 }
 
 function removeProductFromCheckout(ids: string[]) {
@@ -942,7 +959,10 @@ function removeProductFromCheckout(ids: string[]) {
 }
 
 function saveCheckout(model: Checkout) {
+  const before = readLocalCartSignature();
   localStorage.setItem(checkoutKey, JSON.stringify(model));
+  // Other lines only: a wallet saves the address here while the buyer pays.
+  if (readLocalCartSignature() !== before) forgetCheckoutStarted();
   notifyLocalCartChanged();
 }
 
@@ -1310,7 +1330,7 @@ export const getCheckoutMethods: (
         payload.paymentMethod = args.paymentMethod;
       }
 
-      const paymentResponse = await createPaymentURL(payload);
+      const paymentResponse = await requestPaymentURL(payload);
 
       if (isErr(paymentResponse)) {
         console.warn("cannot create payment URL", paymentResponse.error);

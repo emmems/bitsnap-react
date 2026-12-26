@@ -75,13 +75,13 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
-## 1.57.0
+## 1.58.0
 
 - **Your analytics tools on your own site.** `<BitsnapCheckout analyticsTools>` runs the tools you connected in the
   Bitsnap dashboard (Google Analytics and others) after the visitor's consent. Off by default: turn it on only when
   your site does not report to the same tool itself. `loadAnalyticsTools` and `reportShopEvent` in
   `bitsnap-react/analytics` cover pages without the cart and your own product page. See
-  [Your analytics tools](#your-analytics-tools-google-analytics-and-others-since-1570).
+  [Your analytics tools](#your-analytics-tools-google-analytics-and-others-since-1580).
 - After an analytics consent, order requests carry `X-Bitsnap-Analytics`, so a paid order reaches your tools as the
   same visitor.
 
@@ -3096,7 +3096,7 @@ Declare the cookie in your banner's cookie list (category `analytics`, purpose "
 - **Update `analytics.js` and the npm package together.** Both share one page-wide registry to send a single `page_view` per path change; an older copy of either does not know about it, and the page is counted twice while both run.
 - New consented first-party cookie `bs_vid_<projectKey>` and `client_id` on events (see above); declare it in your banner's cookie list by its exact name.
 
-## Your analytics tools (Google Analytics and others, since 1.57.0)
+## Your analytics tools (Google Analytics and others, since 1.58.0)
 
 Tools you connect in the Bitsnap dashboard also work on your own website. The package knows none of them by
 name: it loads one script from Bitsnap, and that script runs what you connected. A tool that Bitsnap adds later
@@ -3115,7 +3115,7 @@ Tag Manager or a plugin): every event would count twice. Keep one of the two. Th
 | --- | --- |
 | `cart_added`, `cart_removed` | the cart and `Bitsnap.addProductToCart`, with the price from Bitsnap |
 | `cart_viewed` | the cart opens with products in it |
-| `checkout_started` | the buyer goes to the payment page, or pays with a wallet or an express button |
+| `checkout_started` | the buyer goes to the payment page (see [Your website](#your-website)), or pays with a wallet or an express button |
 | `product_viewed` | you report it, see below |
 
 Paid orders, refunds and renewals go to your tools from the Bitsnap server.
@@ -3136,8 +3136,9 @@ useEffect(() => {
 ```
 
 Prices are in minor units (1999 = 19.99). `reportShopEvent` also takes `cart_added`, `cart_removed`, `cart_viewed`
-and `checkout_started`, for a cart you draw yourself. Never put personal data in an event. Without React, load the
-script yourself and push the same events, with `valueMinor` (what the items are worth together):
+and `checkout_started`, for a cart you draw yourself. `createPaymentURL` and `createCheckout` called in the browser
+report `checkout_started` themselves, so do not report it next to them. Never put personal data in an event. Without
+React, load the script yourself and push the same events, with `valueMinor` (what the items are worth together):
 
 ```html
 <script src="https://bitsnap.pl/embed/v1/analytics-tools.js" data-project="pk_…" async></script>
@@ -3173,8 +3174,10 @@ the requests that create an order carry it with the consent in `X-Bitsnap-Analyt
   another address, `localhost` included, the script says so once in the console and runs nothing.
 - With a Content Security Policy allow `https://bitsnap.pl` in `script-src` and `connect-src`, and the addresses of
   the tools you connected.
-- The payment page is on Bitsnap's address. There the visitor is asked again and counts as a new one, so
-  `checkout_started` can come from both.
+- The payment page is on Bitsnap's address, where the visitor is asked again and counts as a new one. Each
+  `checkout_started` still comes from one page only: from yours when the visitor agreed in the Bitsnap banner there
+  (the order then carries `X-Bitsnap-Analytics`), otherwise from the payment page. With your own consent tool the
+  order carries no such header, so the payment page reports it.
 
 ## Cookie consent (Bitsnap Consent)
 

@@ -2,12 +2,18 @@ import type { Instrument } from "@/src/analytics/instrument";
 import { visitorHeaders } from "@/src/analytics/core";
 import { analyticsVisitorHeaders } from "@/src/analytics/tools-identity";
 import { clientHeaders } from "@/src/lib/client-header";
-import { getCheckoutMethods, getLocale, getProjectID } from "./CartProvider";
+import {
+  getCheckoutMethods,
+  getLocale,
+  getProjectID,
+  prepareCheckoutReport,
+} from "./CartProvider";
 import { HOST } from "./constants";
 import { warmCart } from "./cart-warmup";
 import { buyErrorFromResponse } from "./buy-error";
+import { cartRequestInit, readBody, requestPaymentURL } from "./buy-request";
 import { buildURL } from "./helper.methods";
-import { Err } from "./lib/err";
+import { Err, isErr } from "./lib/err";
 import type { LinkRequest } from "./link.request";
 import {
   fetchPaymentMethodChoice,
@@ -82,29 +88,6 @@ export namespace Bitsnap {
   }
 }
 
-async function readBody(response: Response): Promise<string> {
-  try {
-    return await response.text();
-  } catch {
-    return "";
-  }
-}
-
-/** Headers and body of a cart request, as `/buy` and `/payment-methods` send them. */
-function cartRequestInit(projectID: string, request: LinkRequest) {
-  request = injectReferenceToRequestIfNeeded(request);
-  request.locale ??= getLocale();
-  return {
-    headers: {
-      ...clientHeaders,
-      ...visitorHeaders(projectID),
-      ...analyticsVisitorHeaders(projectID),
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(request),
-  };
-}
-
 /**
  * Whether the buyer may choose between paying online, paying the seller by
  * transfer / BLIK to a phone number and paying on delivery, for the cart
@@ -124,38 +107,16 @@ export async function getPaymentMethodChoice(
   );
 }
 
+/** The payment page for these items. It also tells the connected analytics tools that the checkout started. */
 export async function createPaymentURL(request: LinkRequest) {
   const projectID = getProjectID();
-  if (projectID == null) {
-    throw new Error("No project ID found");
-  }
-
-  const result = await fetch(buildURL(projectID, "/buy"), {
-    method: "POST",
-    ...cartRequestInit(projectID, request),
-  });
-
-  if (result.status != 200) {
-    const err = buyErrorFromResponse(result.status, await readBody(result), {
-      projectID,
-      productId: request.items[0]?.id,
-    });
-    console.warn("cannot create payment URL", result.status, err.error);
-    return err;
-  }
-
-  const response: {
-    url: string;
-    sessionID: string;
-    orderId?: string;
-    projectId?: string;
-  } = await result.json();
-
-  return {
-    url: response.url,
-    ...(response.orderId != null ? { orderId: response.orderId } : {}),
-    ...(response.projectId != null ? { projectId: response.projectId } : {}),
-  };
+  const report =
+    projectID == null
+      ? undefined
+      : prepareCheckoutReport(projectID, request.items);
+  const result = await requestPaymentURL(request);
+  if (!isErr(result)) report?.();
+  return result;
 }
 
 /**
@@ -199,6 +160,11 @@ export async function createCheckout(
       : {}),
   };
 
+  // A key means a server, and a test order is no visit of a buyer.
+  const report =
+    request.apiKey != null || request.testMode
+      ? undefined
+      : prepareCheckoutReport(projectID, request.items);
   const path = request.testMode
     ? `/api/payment/link/auto/${projectID}/test`
     : `/api/payment/link/auto/${projectID}`;
@@ -224,6 +190,7 @@ export async function createCheckout(
   const payload: {
     url: string;
   } = await response.json();
+  report?.();
 
   return {
     status: "ok" as const,

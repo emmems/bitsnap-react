@@ -75,21 +75,20 @@ let lastCheckout: string | undefined;
 
 /**
  * The buyer goes on to pay. The same content counts once: a wallet asks again on every change of the address,
- * and a buyer can try one method after another.
- *
- * `hosted`: the next page is Bitsnap's payment page, which reports the start itself. Then only a page with the
- * tools of a foreign address says it too: that visitor is not the one the payment page knows.
+ * and a buyer can try one method after another. Before Bitsnap's payment page ask `reportsHostedCheckout`
+ * (`tools-identity.ts`) first: that page reports the start too.
  */
-export function reportCheckoutStarted(
-  checkout: Pick<ShopEvent, "currency" | "items">,
-  { hosted }: { hosted: boolean },
-): void {
+export function reportCheckoutStarted(checkout: Pick<ShopEvent, "currency" | "items">): void {
   if (typeof window === "undefined" || checkout.items.length === 0) return;
-  if (hosted && !hasForeignTools()) return;
   const content = JSON.stringify([checkout.currency, checkout.items]);
   if (content === lastCheckout) return;
   lastCheckout = content;
   reportShopEvent({ type: "checkout_started", ...checkout });
+}
+
+/** The cart has other lines, or was closed: the next way to the payment is a new one. */
+export function forgetCheckoutStarted(): void {
+  lastCheckout = undefined;
 }
 
 /** The lines of a wallet button (`ApplePayButton`, `GooglePayButton`) as event items. */
