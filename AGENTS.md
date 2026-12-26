@@ -311,9 +311,10 @@ For a shop with its own front end:
 
 - `productHref` / `categoryHref`: `null` shows the result without a link, `undefined`
   gives its address on Bitsnap.
-- A group function runs once per query. Data that you load yourself (`useEffect`,
-  React Query) goes in as a list, which updates when it changes; a function that
-  closes over it stays empty until the buyer types something else.
+- A group function runs once per query (again when the search is repeated after a 429
+  or an error). Data that you load yourself (`useEffect`, React Query) goes in as a
+  list, which updates when it changes; a function that closes over it stays empty
+  until the buyer types something else.
 - Look: `appearance.tokens`, then `elements[slot].style`. `className` works only on
   `root`; in CSS use `.my-search[data-bitsnap-search] [data-bitsnap-search-slot="itemTitle"]`
   (`my-search`: the class of the root). A weaker selector loses.
@@ -331,6 +332,7 @@ For a shop with its own front end:
   click and uses the router. `defaultQuery` is only the first text, so a results
   page passes `key={q}`. `price: null` means no price, or "Get a quote" with
   `quoteOnly`; never print 0. Say "similar results" when `relaxedQuery` is true.
+  Show a button for `retry` only when `error.status !== 429`: that pause ends by itself.
 
 Contributors, code in `src/components/search/` (entry `src/search/index.ts`):
 

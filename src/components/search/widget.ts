@@ -151,7 +151,8 @@ export function createSearchWidget(initial: SearchWidgetProps) {
     // A box filled in advance (`defaultQuery`) searches when it is first opened.
     if (popup && normalizeSearchQuery(state.search.query).length >= MIN_QUERY_LENGTH) engine.searchNow();
     if (popup !== state.popup) announceLater();
-    set(popup ? { popup } : { popup, active: null });
+    // Closed, it says nothing, so that the next opening is news to a screen reader again.
+    set(popup ? { popup } : { popup, active: null, announcement: "" });
   }
 
   function setOpen(open: boolean) {
@@ -192,7 +193,7 @@ export function createSearchWidget(initial: SearchWidgetProps) {
       else dialog.removeAttribute("open");
       // Safari does not focus a tapped button, so `before` may be the page.
       (trigger ?? before)?.focus?.();
-      set({ active: null });
+      setPopup(false);
     };
     if (dialog.showModal) dialog.showModal();
     else dialog.setAttribute("open", "");
@@ -393,9 +394,9 @@ export function createSearchWidget(initial: SearchWidgetProps) {
       syncOverlay();
       return () => {
         ending.abort();
-        clearTimeout(announceTimer);
         engine.stop();
         releaseOverlay?.();
+        clearTimeout(announceTimer);
         root = null;
       };
     },

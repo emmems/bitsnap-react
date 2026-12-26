@@ -382,6 +382,31 @@ test("new options search again only when the question changes", onPage(async (pa
   assert.equal(page.searches[1].url.searchParams.get("sort"), "price_asc");
 }));
 
+test("a group that turns from a list into a function asks it for the query in the box", onPage(async (page) => {
+  const calls: string[] = [];
+  let finish: (items: { title: string; href: string }[]) => void = () => {};
+  const asked = (): SearchGroup[] => [{ ...blog, items: (query) => (calls.push(query), new Promise((resolve) => (finish = resolve))) }];
+  const engine = await searched(page, { groups: [blog] });
+  engine.setOptions({ projectID: "p", groups: asked() });
+  assert.deepEqual(calls, ["kubek"]);
+  assert.equal(engine.getState().isLoading, true);
+  assert.equal(engine.getState().groups[0].items[0].title, "Kubek w kuchni", "the old list stays until then");
+  engine.setOptions({ projectID: "p", groups: asked() });
+  finish([{ title: "Nowy", href: "/n" }]);
+  await flush();
+  assert.equal(engine.getState().groups[0].items[0].title, "Nowy");
+  assert.equal(engine.getState().isLoading, false);
+  assert.deepEqual(calls, ["kubek"], "from one function to another is no new question");
+
+  engine.setOptions({ projectID: "p", groups: [blog] });
+  assert.equal(engine.getState().groups[0].items[0].title, "Kubek w kuchni");
+  await page.wait(60_000);
+  engine.setOptions({ projectID: "p", groups: asked() });
+  await page.wait(10_000);
+  assert.deepEqual([engine.getState().isLoading, engine.getState().groups], [false, []], "a hanging one ends too");
+  assert.equal(page.searches.length, 1);
+}));
+
 test("searchNow skips the wait and does not ask twice", onPage(async (page) => {
   const engine = engineWith();
   engine.setQuery("kubek");

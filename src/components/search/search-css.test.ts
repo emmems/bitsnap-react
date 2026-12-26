@@ -35,6 +35,23 @@ test("a rule from the class of the root beats every rule for a slot", () => {
   assert.deepEqual(strong, []);
 });
 
+test("the states of a slot come after its plain rules", () => {
+  // They are equally strong, so a plain rule further down would take the hover or the choice away.
+  const sheet = searchCSS.slice(0, searchCSS.indexOf("@media(pointer:coarse)"));
+  const selectors = [...sheet.matchAll(/([^{}]+)\{/g)].map(([, prelude]) => prelude.trim()).filter((prelude) => !prelude.startsWith("@")).flatMap(splitSelectors);
+  const last = (test: (selector: string) => boolean) => selectors.findLastIndex(test);
+  let states = 0;
+  for (const slot of new Set(selectors.flatMap((selector) => /search-slot=(\w+)\](?::where.*)?$/.exec(selector)?.[1] ?? []))) {
+    const name = `[data-bitsnap-search-slot=${slot}]`;
+    const state = selectors.findIndex((selector) => selector.includes(`${name}:where(`) || (selector.endsWith(name) && selector.includes("[data-unavailable]")));
+    if (state < 0) continue;
+    states++;
+    const plain = last((selector) => selector === `[data-bitsnap-search] ${name}`);
+    assert.ok(plain < state, `${slot}: ${selectors[state]} comes before a plain rule`);
+  }
+  assert.ok(states >= 14, `${states} slots with states`);
+});
+
 test("the sheet needs no escaping in server HTML and is balanced", () => {
   assert.doesNotMatch(searchCSS, /["'<>&]/);
   assert.equal(searchCSS.split("{").length, searchCSS.split("}").length);

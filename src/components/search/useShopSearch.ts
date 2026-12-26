@@ -30,7 +30,10 @@ export type UseShopSearchResult = SearchState & {
   setQuery: (query: string) => void;
   /** Searches at once, for example on Enter. */
   searchNow: () => void;
-  /** Asks again after an error. */
+  /**
+   * Asks again after an error. Offer it only when `error.status !== 429`: in the
+   * pause after a 429 it does nothing, and the search asks again by itself.
+   */
   retry: () => void;
   /** Spread on your `<input>`. It also waits for the end of an IME composition. */
   inputProps: {

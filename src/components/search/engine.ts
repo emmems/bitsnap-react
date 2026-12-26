@@ -202,6 +202,18 @@ export function createSearchEngine(initial: SearchEngineOptions) {
     }
   }
 
+  function limitWait(current: Run) {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => {
+      if (!isLoading()) return;
+      current.pending.forEach((id) => found.set(id, []));
+      current.pending.clear();
+      current.abort.abort();
+      settleServer(current, { ok: false, error: { status: null, code: "network" } });
+      set({ groups: visibleGroups(), isLoading: false });
+    }, TIMEOUT_MS);
+  }
+
   /** Searches now for the text in the box. */
   function start() {
     halt();
@@ -215,14 +227,7 @@ export function createSearchEngine(initial: SearchEngineOptions) {
     run = current;
     const { groups = [] } = options;
     groups.forEach((group) => searchGroup(current, group));
-    timeout = setTimeout(() => {
-      if (!isLoading()) return;
-      current.pending.forEach((id) => found.set(id, []));
-      current.pending.clear();
-      current.abort.abort();
-      settleServer(current, { ok: false, error: { status: null, code: "network" } });
-      set({ groups: visibleGroups(), isLoading: false });
-    }, TIMEOUT_MS);
+    limitWait(current);
 
     if (paused && isPaused()) {
       current.server = false;
@@ -320,21 +325,28 @@ export function createSearchEngine(initial: SearchEngineOptions) {
       }
       if (previous.groups === next.groups) return;
       // An inline `groups={[...]}` is new on every render: filter lists again,
-      // but call a function only when its group is new.
+      // but call a function only when its group had none before.
       const current = run;
-      const known = new Set(previous.groups?.map((group) => group.id));
+      const asked = new Set(previous.groups?.flatMap(({ id, items }) => (typeof items === "function" ? [id] : [])));
+      const waiting = current.pending.size;
       next.groups?.forEach((group) => {
-        if (typeof group.items !== "function" || !known.has(group.id)) searchGroup(current, group);
+        if (typeof group.items !== "function" || !asked.has(group.id)) searchGroup(current, group);
       });
+      if (current.pending.size > waiting) limitWait(current);
       const groups = visibleGroups();
-      if (JSON.stringify(groups) !== JSON.stringify(state.groups)) set({ groups, isLoading: isLoading() });
+      if (isLoading() !== state.isLoading || JSON.stringify(groups) !== JSON.stringify(state.groups)) {
+        set({ groups, isLoading: isLoading() });
+      }
     },
     setQuery,
     /** Skips the wait (Enter). Does nothing when the answer is already there. */
     searchNow() {
       if (!isCurrent()) start();
     },
-    /** Asks again after an error, also when the shop had no search a moment ago. */
+    /**
+     * Asks again after an error, also when the shop had no search a moment ago.
+     * In the pause after a 429 it does nothing: the search then asks by itself.
+     */
     retry() {
       if (paused?.error.status === 404) paused = null;
       if (!isPaused()) start();

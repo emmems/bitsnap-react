@@ -1,5 +1,9 @@
+// @ts-expect-error node has no types here; only tests import this file.
 import { mock } from "node:test";
+// @ts-expect-error jsdom has none either.
 import { JSDOM } from "jsdom";
+
+const { setImmediate } = globalThis as unknown as { setImmediate: (run: (value?: unknown) => void) => void };
 
 /** One request of the search, answered by the test when it wants. */
 export type ApiCall = {

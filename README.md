@@ -2083,8 +2083,9 @@ and a group shows at most 6 items unless `limit` says otherwise. `items` is
   `async (query, signal) => (await fetch("/api/blog?q=" + encodeURIComponent(query), { signal })).json()`.
   When it throws, only its group is hidden.
 
-A function runs once per query, not when the data it reads changes. So data that you load
-yourself belongs in a list: `items: posts ?? []`, not `items: () => posts ?? []`,
+A function runs once per query (and again when the search is repeated after a 429
+or an error), not when the data it reads changes. So data that you load yourself
+belongs in a list: `items: posts ?? []`, not `items: () => posts ?? []`,
 which would stay empty until the buyer types something else.
 
 Groups do not depend on Bitsnap: they show also when the shop has no search or
@@ -2127,7 +2128,13 @@ export function Results({ projectID, query }: { projectID: string; query: string
   return (
     <>
       <input {...search.inputProps} aria-label="Search the shop" />
-      {search.error && <p>Results are not available. <button onClick={search.retry}>Try again</button></p>}
+      {search.error && (
+        <p>
+          Results are not available.{" "}
+          {/* After a 429 the search asks again by itself. */}
+          {search.error.status !== 429 && <button onClick={search.retry}>Try again</button>}
+        </p>
+      )}
       {search.relaxedQuery && <p>Similar results</p>}
       <ul>
         {search.products.map((product) => (
@@ -2143,7 +2150,8 @@ export function Results({ projectID, query }: { projectID: string; query: string
   `totalCount`, `relaxedQuery`, and the raw `answer` with its `answerQuery`.
 - State: `query`, `status` (`idle` below 2 characters, `loading`, `ready`, `error`),
   `isLoading`, `error` (`{ status, code }`; `error.status === 404` means that the shop has no search).
-- Actions: `setQuery` (searches after a 200 ms pause), `searchNow`, `retry`.
+- Actions: `setQuery` (searches after a 200 ms pause), `searchNow`, `retry`. During the
+  pause after a 429 `retry` does nothing, so do not show its button then.
 - `getLinkProps(result)` gives an `<a>` its address, the click count and your router.
   `resolveHref(target)` gives only a safe address, also for the links of answer
   cards; then count the click with `trackClick(result)`.
@@ -2231,7 +2239,8 @@ before and after the script loads:
 of the tag, `mount(element, options)` for another one (it returns `update`, `open`,
 `close` and `destroy`) and `version`. Options are the props of `ShopSearch`. `update`
 merges: `texts` by text, `appearance.tokens` by token, `appearance.elements` by slot;
-`undefined` takes one away. Page CSS does not reach into the Shadow DOM, but the
+`undefined` takes away a single text, token, slot or plain option (not `texts` or
+`appearance` as a whole). Page CSS does not reach into the Shadow DOM, but the
 `--bitsnap-search-*` variables and `elements[slot].style` do (give lengths a unit:
 `"4px"`, not `4`). The styles take the `nonce` of the script tag. Keys typed in the
 box do not trigger the shortcuts of your page.

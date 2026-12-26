@@ -16,7 +16,8 @@ export type SearchEmbedOptions = Omit<SearchWidgetProps, "offset">;
 export type SearchEmbedInstance = {
   /**
    * Merges over the options so far, for example `{ groups }`. `texts` merge by
-   * text, `appearance` by token and by slot; `undefined` takes one away.
+   * text, `appearance` by token and by slot. `undefined` takes away a single
+   * text, token, slot or plain option, not the whole of these objects.
    */
   update(options: Partial<SearchEmbedOptions>): void;
   /** Opens the overlay, or puts the cursor in the box. */
@@ -101,6 +102,8 @@ const EDITING_KEYS = /^(Enter|Backspace|Delete|Arrow\w+|Home|End|Page\w+|Dead|Pr
  */
 function keepTyping(event: KeyboardEvent) {
   const { key, ctrlKey, metaKey, altKey } = event;
+  // Autofill and password managers send key events without a key.
+  if (typeof key !== "string") return;
   const [source] = event.composedPath();
   if ((source as Element).tagName !== "INPUT") return;
   const text = key.length === 1;

@@ -75,6 +75,11 @@ test("keys for the box do not reach the shortcuts of the page, shortcuts do", on
   press("Tab");
   press("Escape");
   press("j", {}, page.document.body);
+  const errors: unknown[] = [];
+  page.window.addEventListener("error", (event: ErrorEvent) => void errors.push(event.message));
+  for (const type of ["keydown", "keypress", "keyup"]) slot(page, "input")!.dispatchEvent(new page.window.Event(type, { bubbles: true, composed: true }));
+  assert.deepEqual(errors, [], "autofill sends events without a key");
+  assert.equal(seen.pop(), undefined);
   assert.deepEqual(seen, ["k", "k", "s", "F5", "Tab", "Escape", "j"]);
 }));
 

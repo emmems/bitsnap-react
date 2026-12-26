@@ -40,7 +40,8 @@ const R = "[data-bitsnap-search]";
  * Slots, each with the suffix, `inside` another one. As specific as two
  * attributes, so a rule of the page for elements never wins, and the documented
  * `.my-search[data-bitsnap-search] [data-bitsnap-search-slot="item"]` always
- * does. So states go into `:where()` and win by their order. Stronger on purpose:
+ * does. So states go into `:where()` and win by their order: after every plain
+ * rule of their slot. Stronger on purpose:
  * a closed dialog and the chosen row in forced colours.
  */
 const s = (names: string, suffix = "", inside = "") =>
@@ -61,7 +62,8 @@ const s = (names: string, suffix = "", inside = "") =>
  * a reset stops the page's rules for elements (`a {}`, `button {}`).
  *
  * `panel::after` covers a seam: at a fractional screen scale the sticky last row
- * ends one device pixel early and the row under it shines through.
+ * ends one device pixel early and the row under it shines through. It lies over
+ * the last pixel of "all results", so it takes its colour and the outline stays clear.
  *
  * No quotes and no `>`: React's server renderer writes the text as it is, and
  * so must every other one.
@@ -85,19 +87,18 @@ ${s("input", "::placeholder")}{color:var(--bss-muted-foreground);opacity:1}
 ${s("clearButton closeButton trigger retryButton")}{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:var(--bss-control-radius);cursor:pointer}
 ${s("clearButton closeButton trigger")}{width:36px;height:36px;color:var(--bss-muted-foreground)}
 ${s("trigger")}{width:var(--bss-height);height:var(--bss-height);color:var(--bss-foreground)}
+${s("closeButton")}{width:auto;height:44px;padding:0 10px;font-weight:500;color:var(--bss-foreground)}
 ${s("clearButton closeButton trigger", ":where(:hover)")}{background:var(--bss-hover-surface);color:var(--bss-foreground)}
 ${s("clearButton", " [data-bitsnap-search-icon]")}{width:18px;height:18px}
-${s("clearButton closeButton trigger retryButton cardLink more", ":where(:focus-visible)")}{outline:2px solid var(--bss-accent);outline-offset:-2px}
 ${s("field", "[data-loading] [data-bitsnap-search-icon=search]")}{animation:bitsnap-search-busy 1s ease-in-out .4s infinite alternate}
 
 ${s("panel")}{position:fixed;z-index:2147483000;inset:auto;margin:0;display:flex;flex-direction:column;max-height:70vh;overflow:hidden;border:1px solid var(--bss-border);border-radius:var(--bss-radius);background:var(--bss-background);color:var(--bss-foreground);box-shadow:var(--bss-shadow);animation:bitsnap-search-in .12s ease-out}
 ${s("dialog")}{position:fixed;z-index:2147483000;inset:0;margin:0 auto;top:min(12vh,96px);width:min(640px,calc(100vw - 32px));max-width:none;height:auto;max-height:min(720px,76vh);overflow:hidden;border-radius:var(--bss-radius);background:var(--bss-background);color:var(--bss-foreground);box-shadow:var(--bss-shadow)}
+${s("panel dialog")}{padding-bottom:1px}
 ${s("dialog", ":where([open])")}{display:flex;flex-direction:column;bottom:auto;animation:bitsnap-search-in .14s ease-out}
 ${s("dialog", "::backdrop")}{background:var(--bss-overlay,rgb(0 0 0/.45))}
-${s("panel dialog")}{padding-bottom:1px}
 ${s("panel dialog", "::after")}{content:attr(data-none);position:absolute;z-index:1;inset:auto 0 0;height:2px;background:var(--bss-background);pointer-events:none}
 ${s("bar")}{display:flex;align-items:center;gap:6px;flex:none;padding:12px;border-bottom:1px solid var(--bss-border)}
-${s("closeButton")}{width:auto;height:44px;padding:0 10px;font-weight:500;color:var(--bss-foreground)}
 
 ${s("results")}{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 8px 0;scrollbar-width:thin;scrollbar-color:var(--bss-control-border) transparent}
 ${s("hint")}{padding:12px;color:var(--bss-muted-foreground);max-width:60ch}
@@ -115,9 +116,13 @@ ${s("skeletonBlock", ":where(:first-child)")}{flex:none;width:48px;height:48px;b
 ${s("group")}{padding-bottom:6px}
 ${s("groupTitle")}{padding:10px 8px 4px;font-size:.87em;font-weight:600;color:var(--bss-muted-foreground)}
 ${s("item")}{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;column-gap:12px;min-height:52px;padding:6px 8px;border-radius:max(0px,calc(var(--bss-radius) - 4px));color:var(--bss-foreground);scroll-margin:8px 0 60px}
+${s("allResults")}{position:sticky;bottom:0;display:flex;align-items:center;justify-content:center;min-height:48px;margin:0 -8px;padding:0 16px;border-top:1px solid var(--bss-border);background:var(--bss-background);color:var(--bss-foreground);font-weight:600}
 ${s("item allResults", ":where([href])")}{cursor:pointer}
 ${s("item allResults", ":where([href]:hover)")}{background:var(--bss-hover-surface);color:var(--bss-foreground)}
 ${s("item allResults", ":where([aria-selected=true])")}{background:var(--bss-active-surface);outline:2px solid var(--bss-accent);outline-offset:-2px}
+${s("allResults", ":where([aria-selected=true])")}{outline-offset:-3px}
+${s("panel dialog", ":where(:has([data-bitsnap-search-slot=allResults]:hover))::after")}{background:var(--bss-hover-surface)}
+${s("panel dialog", ":where(:has([data-bitsnap-search-slot=allResults][aria-selected=true]))::after")}{background:var(--bss-active-surface)}
 ${s("itemImage")}{position:relative;display:grid;place-items:center;justify-self:center;width:40px;height:40px;overflow:hidden;border-radius:min(6px,var(--bss-radius));color:var(--bss-muted-foreground)}
 ${s("itemImage", ":where([data-tile])")}{background:var(--bss-surface)}
 ${s("itemImage", ":where([data-tile=product])")}{width:48px;height:48px}
@@ -131,7 +136,6 @@ ${s("itemPrice")}{align-self:center;text-align:right;font-weight:600;font-varian
 ${s("itemPrice", ":where([data-sale])")}{color:var(--bss-sale)}
 ${s("itemImage", "", "item][data-unavailable")}{opacity:.55}
 ${s("itemPrice", "", "item][data-unavailable")}{color:var(--bss-muted-foreground);font-weight:500}
-${s("allResults")}{position:sticky;bottom:0;display:flex;align-items:center;justify-content:center;min-height:48px;margin:0 -8px;padding:0 16px;border-top:1px solid var(--bss-border);background:var(--bss-background);color:var(--bss-foreground);font-weight:600}
 
 ${s("card")}{margin-bottom:8px;padding:12px 14px;border-radius:max(0px,calc(var(--bss-radius) - 4px));background:var(--bss-surface);overflow-wrap:anywhere}
 ${s("cardTitle")}{font-weight:600}
@@ -147,6 +151,7 @@ ${s("cardRowNote")}{grid-column:1;font-size:.87em;color:var(--bss-muted-foregrou
 ${s("cardRowValue")}{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 ${s("more")}{display:flex;align-items:center;min-height:36px;border-top:1px solid var(--bss-border);color:var(--bss-accent);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer;list-style:none}
 ${s("more", "::-webkit-details-marker")}{display:none}
+${s("clearButton closeButton trigger retryButton cardLink more", ":where(:focus-visible)")}{outline:2px solid var(--bss-accent);outline-offset:-2px}
 
 @media(pointer:coarse){${s("clearButton")}{width:44px;height:44px;margin-right:-4px}${s("cardLink")}{padding-block:12px}${s("retryButton more")},${s("cardLink", "", "cardLinks")}{min-height:44px}${s("cardLinks more")}{margin:0 0 -10px}}
 @media(max-width:639.98px){${s("dialog")}{top:var(--bss-viewport-top,0);width:100%;height:var(--bss-viewport-height,100dvh);max-height:none;border-radius:0;box-shadow:none}${s("bar")}{padding:calc(8px + env(safe-area-inset-top)) 4px 8px 12px}${s("results", "", "dialog")}{padding-bottom:env(safe-area-inset-bottom)}}

@@ -439,6 +439,30 @@ test("in the overlay the live region is inside the dialog", withUI(async (ui) =>
   assert.equal(lives[0].textContent, "Brak wyników dla „rower”");
 }, { mode: "trigger" }));
 
+test("an overlay opened again with its old query announces the results again", withUI(async (ui) => {
+  await ui.click(ui.slot("trigger")!);
+  await ui.search("rower", EMPTY_ANSWER);
+  await ui.wait(600);
+  const live = ui.container.querySelector("[role=status]")!;
+  const said = live.textContent;
+  assert.ok(said);
+  await ui.key("Escape");
+  assert.equal(live.textContent, "", "at once, also when it opens again quickly");
+  await ui.click(ui.slot("trigger")!);
+  assert.equal(live.textContent, "");
+  await ui.wait(600);
+  assert.equal(live.textContent, said);
+}, { mode: "trigger" }));
+
+test("a key event without a key, as autofill sends it, breaks nothing", withUI(async (ui, page) => {
+  const errors: unknown[] = [];
+  page.window.addEventListener("error", (event: ErrorEvent) => void errors.push(event.message));
+  await ui.search("kubek");
+  for (const type of ["keydown", "keyup"]) await act(async () => ui.input().dispatchEvent(new page.window.Event(type, { bubbles: true, composed: true })));
+  assert.deepEqual(errors, []);
+  assert.ok(ui.slot("panel"));
+}));
+
 test("an overlay mounted open stays open in Strict Mode", onPage(async (page) => {
   // As in a browser: the `close` event comes after the call.
   Object.assign(page.window.HTMLDialogElement.prototype, {
