@@ -4,7 +4,7 @@
  */
 import { externalConsent } from "@bitsnap/core/analytics";
 import { normalizeProjectKey } from "./contract";
-import { hasForeignTools } from "./shop-tools";
+import { hasForeignTools, hasRunningTools } from "./shop-tools";
 
 export const ANALYTICS_VISITOR_HEADER = "X-Bitsnap-Analytics";
 /** Bitsnap ignores a longer identity. */
@@ -18,7 +18,10 @@ type Banner = { scope?: string; projectKey?: string | null; get?(): Choice | nul
  * server. Empty unless the visitor agreed to analytics in the project's Bitsnap banner on this page: a seller's
  * own consent tool gives neither a consent id nor proof that its text names the tools, so nothing is sent for it.
  *
- *   1.<consent id>.<unix seconds>.<banner version>.<analytics>.<marketing>.<cookie value>
+ *   1.<consent id>.<unix seconds>.<banner version>.<analytics>.<marketing>.<reported here>.<cookie value>
+ *
+ * "Reported here": the tools run on this page, so it tells them itself that the checkout started. The cookie alone
+ * does not mean that: it can come from another page of the same domain.
  *
  * The format belongs to Bitsnap (`lib/analytics-visitor-header.ts` there); both sides test the same example.
  */
@@ -40,7 +43,7 @@ export function analyticsVisitorHeaders(projectID: string): Record<string, strin
     if (typeof id !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(id)) return {};
     if (!isPositiveInteger(ts) || !isPositiveInteger(bv)) return {};
     const marketing = choice.c.marketing === true ? 1 : 0;
-    return { [ANALYTICS_VISITOR_HEADER]: `1.${id}.${ts}.${bv}.1.${marketing}.${identity}` };
+    return { [ANALYTICS_VISITOR_HEADER]: `1.${id}.${ts}.${bv}.1.${marketing}.${hasRunningTools() ? 1 : 0}.${identity}` };
   } catch {
     return {};
   }
@@ -48,11 +51,11 @@ export function analyticsVisitorHeaders(projectID: string): Record<string, strin
 
 /**
  * Whether this page tells the tools that a checkout started which goes on to Bitsnap's payment page. Exactly when
- * the order carries the header: Bitsnap marks such an order, and its payment page then leaves the event out. In
- * any other case that page reports it, if the buyer agrees there.
+ * the header of the order says so: Bitsnap marks such an order, and its payment page then leaves the event out. In
+ * any other case (no tools here, their script blocked, no header) that page reports it, if the buyer agrees there.
  */
 export const reportsHostedCheckout = (projectID: string): boolean =>
-  Object.keys(analyticsVisitorHeaders(projectID)).length > 0;
+  hasRunningTools() && Object.keys(analyticsVisitorHeaders(projectID)).length > 0;
 
 const isPositiveInteger = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
 

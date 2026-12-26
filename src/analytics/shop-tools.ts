@@ -96,7 +96,14 @@ export const walletEventItems = (
   items: readonly { id: string; name: string; price: number; quantity: number }[],
 ): ShopEventItem[] => items.map(({ id, name, price, quantity }) => ({ itemID: id, name, priceMinor: price, quantity }));
 
-/** Whether this page runs the tools of a project on an address Bitsnap does not serve. */
+/** Whether the tools of a project run here: their script replaced the array. A blocked or missing one never does. */
+export function hasRunningTools(): boolean {
+  if (typeof window === "undefined") return false;
+  const queue = toolsWindow().__bitsnapEvents;
+  return queue != null && !Array.isArray(queue);
+}
+
+/** Whether this page asked for the tools of a project on an address Bitsnap does not serve. */
 export function hasForeignTools(): boolean {
   return typeof window !== "undefined" && toolsWindow().__bitsnapAnalyticsTools != null;
 }
@@ -117,7 +124,7 @@ export function loadAnalyticsTools(projectID: string, options: { host?: string }
   const win = toolsWindow();
   if (projectKey == null || win.__bitsnapAnalyticsTools != null) return;
   // A page of Bitsnap (a shop page with the cart) has the tools of its own.
-  if (win.__bitsnapEvents != null && !Array.isArray(win.__bitsnapEvents)) return;
+  if (hasRunningTools()) return;
   win.__bitsnapAnalyticsTools = projectKey;
   const script = document.createElement("script");
   script.src = `${(options.host ?? HOST).replace(/\/+$/, "")}${SCRIPT_PATH}`;

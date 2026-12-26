@@ -129,7 +129,8 @@ describe("loadAnalyticsTools", () => {
 describe("X-Bitsnap-Analytics", () => {
   // The same example as `lib/analytics-visitor-header.test.ts` of the Bitsnap app: change both or neither.
   const COOKIE = "eyJ2IjoxLCJwIjp7ImdhNCI6eyJjaWQiOiIxMjMuNDU2Iiwic2lkIjoiMTc5ODAwMDAwMCJ9fX0";
-  const HEADER = `1.consent-id-0000001.1798000000.3.1.0.${COOKIE}`;
+  const HEADER = `1.consent-id-0000001.1798000000.3.1.0.0.${COOKIE}`;
+  const HEADER_WITH_TOOLS = `1.consent-id-0000001.1798000000.3.1.0.1.${COOKIE}`;
   const choice = {
     id: "consent-id-0000001",
     ts: 1_798_000_000,
@@ -143,6 +144,8 @@ describe("X-Bitsnap-Analytics", () => {
     cookie?: string | null;
     foreign?: boolean;
     gpc?: boolean;
+    /** The script of the tools runs on the page. */
+    running?: boolean;
   } = {}) {
     const { win } = open();
     if (change.cookie !== null) win.document.cookie = `bs_an_${KEY}=${change.cookie ?? COOKIE}; Path=/`;
@@ -153,18 +156,30 @@ describe("X-Bitsnap-Analytics", () => {
       ...change.banner,
     };
     if (change.foreign) win.__bitsnapAnalyticsTools = KEY;
+    if (change.running) win.__bitsnapEvents = { push() {} };
     if (change.gpc) Object.defineProperty(win.navigator, "globalPrivacyControl", { value: true });
     return { win, headers: () => analyticsVisitorHeaders(`pk_${KEY}`) };
   }
 
-  it("is the text the server reads, and then this page reports the checkout, not the payment page", () => {
-    assert.deepEqual(visit().headers(), { "X-Bitsnap-Analytics": HEADER });
+  it("is the text the server reads, and says that this page reports the checkout, not the payment page", () => {
+    assert.deepEqual(visit({ running: true }).headers(), { "X-Bitsnap-Analytics": HEADER_WITH_TOOLS });
     assert.equal(reportsHostedCheckout(`pk_${KEY}`), true);
+  });
+
+  it("names the visitor but leaves the checkout to the payment page where the tools do not run", () => {
+    // No `analyticsTools` here (the cookie is from another page of the domain), then a blocked script.
+    for (const foreign of [false, true]) {
+      const { headers } = visit({ foreign });
+      assert.deepEqual(headers(), { "X-Bitsnap-Analytics": HEADER });
+      reportShopEvent({ type: "cart_viewed", currency: "PLN", items: [mug] });
+      assert.deepEqual(headers(), { "X-Bitsnap-Analytics": HEADER }, "waiting events are no tools");
+      assert.equal(reportsHostedCheckout(KEY), false);
+    }
   });
 
   it("carries the marketing choice", () => {
     const { headers } = visit({ choice: { ...choice, c: { ...choice.c, marketing: true } } });
-    assert.match(headers()["X-Bitsnap-Analytics"], /^1\.consent-id-0000001\.1798000000\.3\.1\.1\./);
+    assert.match(headers()["X-Bitsnap-Analytics"], /^1\.consent-id-0000001\.1798000000\.3\.1\.1\.0\./);
   });
 
   it("takes the site-wide banner of a seller's page with the tools", () => {
@@ -187,7 +202,7 @@ describe("X-Bitsnap-Analytics", () => {
     "Global Privacy Control": { gpc: true },
   })) {
     it(`is not sent with ${name}, and the payment page reports the checkout`, () => {
-      assert.deepEqual(visit(change).headers(), {});
+      assert.deepEqual(visit({ ...change, running: true }).headers(), {});
       assert.equal(reportsHostedCheckout(KEY), false);
     });
   }

@@ -3175,9 +3175,10 @@ the requests that create an order carry it with the consent in `X-Bitsnap-Analyt
 - With a Content Security Policy allow `https://bitsnap.pl` in `script-src` and `connect-src`, and the addresses of
   the tools you connected.
 - The payment page is on Bitsnap's address, where the visitor is asked again and counts as a new one. Each
-  `checkout_started` still comes from one page only: from yours when the visitor agreed in the Bitsnap banner there
-  (the order then carries `X-Bitsnap-Analytics`), otherwise from the payment page. With your own consent tool the
-  order carries no such header, so the payment page reports it.
+  `checkout_started` still comes from one page only: from yours when the tools run there and the visitor agreed in the
+  Bitsnap banner (`X-Bitsnap-Analytics` then says that your page reported it), otherwise from the payment page. So the
+  payment page reports it when you did not turn on `analyticsTools`, when the script is blocked, and with your own
+  consent tool.
 
 ## Cookie consent (Bitsnap Consent)
 

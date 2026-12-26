@@ -8,7 +8,7 @@ import type { ShopEvent } from "@/src/analytics/shop-tools";
 
 const page = setupReactPage();
 const win = page.win as unknown as Window & {
-  __bitsnapEvents?: ShopEvent[];
+  __bitsnapEvents?: ShopEvent[] | { taken: ShopEvent[]; push(event: ShopEvent): void };
   __bitsnapAnalyticsTools?: string;
   BitsnapConsent?: unknown;
   dataLayer?: unknown[];
@@ -120,6 +120,11 @@ function agree() {
     get: () => ({ id: "consent-id-0000001", ts: 1_798_000_000, bv: 3, c: { analytics: true } }),
   };
 }
+/** The script of the tools has started on the page. */
+function runTools() {
+  const taken = [...reportedEvents()];
+  win.__bitsnapEvents = { taken, push: (event) => void taken.push(event) };
+}
 async function goToPayment() {
   await React.act(async () => Bitsnap.showCart());
   await settle();
@@ -128,15 +133,24 @@ async function goToPayment() {
   await settle();
 }
 const started = () => reported().filter(([type]) => type === "checkout_started");
-const marked = () => orders.map((headers) => "X-Bitsnap-Analytics" in headers);
+/** Whether the order says that this page reported the start; null when it does not name the visitor at all. */
+const marked = () =>
+  orders.map((headers) => {
+    const header = headers["X-Bitsnap-Analytics"];
+    return header == null ? null : header.split(".")[6] === "1";
+  });
 
 const settle = () => React.act(async () => void (await new Promise((r) => setTimeout(r, 30))));
 const add = (quantity: number) =>
   React.act(async () => void (await Bitsnap.addProductToCart("prodv2_1", quantity)));
 const slot = (name: string) =>
   page.win.document.querySelector<HTMLButtonElement>(`[data-bitsnap-checkout-slot="${name}"]`)!;
+const reportedEvents = () => {
+  const queue = win.__bitsnapEvents ?? [];
+  return Array.isArray(queue) ? queue : queue.taken;
+};
 const reported = () =>
-  (win.__bitsnapEvents ?? []).map((event) => [
+  reportedEvents().map((event) => [
     event.type,
     event.valueMinor,
     event.currency,
@@ -173,18 +187,33 @@ describe("the cart and the connected analytics tools", () => {
     // As with the seller's own consent tool: the tools run here, and no header can be sent.
     await mount({ analyticsTools: true });
     assert.equal(scripts(), 1);
+    runTools();
     await add(4);
     await goToPayment();
-    assert.deepEqual(marked(), [false]);
+    assert.deepEqual(marked(), [null]);
     assert.deepEqual(started(), []);
     // The pixels of the seller's own page get it as before.
     assert.match(JSON.stringify(win.dataLayer), /"begin_checkout"/);
   });
 
-  it("reports the start of the checkout itself when the order carries the visitor", async () => {
+  for (const analyticsTools of [false, true]) {
+    const why = analyticsTools ? "their script is blocked" : "the seller did not turn them on";
+    it(`leaves it to the payment page when the tools do not run here: ${why}`, async () => {
+      agree();
+      await mount({ analyticsTools });
+      assert.equal(scripts(), analyticsTools ? 1 : 0);
+      await add(6);
+      await goToPayment();
+      assert.deepEqual(marked(), [false]);
+      assert.deepEqual(started(), []);
+    });
+  }
+
+  it("reports the start of the checkout itself when the tools run and the order carries the visitor", async () => {
     agree();
     await mount();
     assert.equal(scripts(), 0);
+    runTools();
     await add(5);
     await goToPayment();
     assert.deepEqual(marked(), [true]);
@@ -223,6 +252,7 @@ describe("a product bought without the cart", () => {
 
   it("is reported at its real price once the payment page is there", async () => {
     agree();
+    runTools();
     buyAfter = 40;
     await buy();
     assert.deepEqual(marked(), [true]);
@@ -231,6 +261,7 @@ describe("a product bought without the cart", () => {
 
   it("does not wait for its details, and is not reported a second time when they come", async () => {
     agree();
+    runTools();
     productsAfter = 60;
     await buy();
     const known = [["checkout_started", 0, "PLN", "prodv2_1  0 x1"]];
@@ -240,17 +271,19 @@ describe("a product bought without the cart", () => {
   });
 
   it("is not reported when there is no payment page, or when that page does it", async () => {
+    runTools();
     await buy();
-    assert.deepEqual(marked(), [false]);
+    assert.deepEqual(marked(), [null]);
     agree();
     buyAnswers = false;
     await buy();
-    assert.deepEqual(marked(), [false, true]);
+    assert.deepEqual(marked(), [null, true]);
     assert.deepEqual(reported(), []);
   });
 
   it("is reported by createCheckout too, but never for a server's key or a test order", async () => {
     agree();
+    runTools();
     await mount();
     buyAfter = 40;
     const items = [{ id: "prodv2_1", quantity: 3 }];

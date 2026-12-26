@@ -56,7 +56,7 @@ describe("the start of an express payment", () => {
       get: () => ({ id: "consent-id-0000001", ts: 1_798_000_000, bv: 3, c: { analytics: true } }),
     };
     await startExpressProvider(client, "revolutPay", { cartId: "c", cartToken: "t" });
-    assert.equal(headers[0]["X-Bitsnap-Analytics"], "1.consent-id-0000001.1798000000.3.1.0.abc");
+    assert.equal(headers[0]["X-Bitsnap-Analytics"], "1.consent-id-0000001.1798000000.3.1.0.0.abc");
   });
 });
 
