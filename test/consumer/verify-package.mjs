@@ -91,6 +91,11 @@ const requiredFiles = [
   "embed/bitsnap-chat.js",
   "embed/bitsnap-chat-panel.js",
   "embed/bitsnap-chat-message.js",
+  "search.js",
+  "search.mjs",
+  "search.d.ts",
+  "search.d.mts",
+  "embed/bitsnap-search.js",
   "viewer3d.mjs",
   "viewer3d.d.mts",
 ];
@@ -616,6 +621,22 @@ assert.ok(
   // palette, explicit optional switches) plus embed data-branding/data-services
   // parsing (reusing mergeConfig) took the script to 14229 B gzipped.
   assert.ok(gzipped < 14.5 * 1024, `dist/embed/consent.js is ${gzipped} bytes gzipped (limit 14848)`);
+}
+
+// Shop search: a subpath of its own, so a shop without it downloads nothing of it.
+{
+  const require = createRequire(import.meta.url);
+  const esmSearch = await import(join(dist, "search.mjs"));
+  const cjsSearch = require(join(dist, "search.js"));
+  for (const name of ["ShopSearch", "useShopSearch", "fetchShopSearch", "buildShopSearchURL", "parseShopSearchAnswer", "safeSearchHref", "sendShopSearchClick", "resolveSearchTexts"]) {
+    assert.equal(typeof esmSearch[name], "function", `missing search export ${name} in dist/search.mjs`);
+    assert.equal(typeof cjsSearch[name], "function", `missing search export ${name} in dist/search.js`);
+    assert.ok(!(name in built), `the main entry exports ${name}`);
+  }
+  const { text: mainBundle } = readWithChunks("index.mjs");
+  assert.ok(!mainBundle.includes("data-bitsnap-search"), "the search is part of the main ESM bundle");
+  const { text: searchBundle } = readWithChunks("search.mjs");
+  assert.ok(!/from\s*"(?!react"|\.\/)/.test(searchBundle), "dist/search.mjs imports something else than react");
 }
 
 // Merchant analytics: the subpath is inert on the server, nothing in it or in

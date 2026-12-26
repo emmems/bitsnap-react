@@ -75,7 +75,13 @@
       "jsGzipKB": 4.4
     },
     "returns": {
-      "jsGzipKB": 113.9
+      "jsGzipKB": 114.4
+    },
+    "search": {
+      "forbidStatic": [
+        "node_modules/"
+      ],
+      "jsGzipKB": 14.7
     },
     "viewer3d": {
       "jsGzipKB": 17.2
@@ -88,5 +94,5 @@
     "dist/google-reviews.css": 1.5
   },
   "maxDependencies": 28,
-  "tarballBytes": 2350000
+  "tarballBytes": 2460000
 }

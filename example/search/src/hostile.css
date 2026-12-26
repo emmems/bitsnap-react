@@ -1,0 +1,21 @@
+/* `?host=hostile`: rules many sites have for bare elements, worse than usual. The search must look the same. */
+* { letter-spacing: 0.06em; line-height: 2; margin: 3px; }
+body { text-align: center; text-transform: uppercase; font-size: 11px; }
+a { color: #dc2626; text-decoration: underline wavy; font-weight: 800; display: inline; }
+a:hover { color: #16a34a; background: #fde68a; }
+button { background: #dc2626; color: #fff; border: 3px solid #000; border-radius: 30px; padding: 16px 40px; box-shadow: 0 0 0 4px #fde68a; text-transform: uppercase; min-width: 140px; }
+button:focus { outline: none; }
+input { width: 90%; border: 3px dashed #7c3aed; background: #fde68a; padding: 20px; font-size: 11px; height: 80px; border-radius: 40px; box-shadow: inset 0 0 8px #000; margin: 10px; }
+input:focus { background: #bbf7d0; outline: 6px solid #f0f; }
+img { width: 100%; max-width: 100%; height: auto; border: 4px solid #000; border-radius: 50%; }
+svg { width: 100%; fill: #dc2626; display: inline; }
+path { fill: #dc2626; }
+span { font-size: 9px; color: #7c3aed; }
+div { min-height: 4px; }
+ul { list-style: square; padding-left: 60px; }
+li { margin: 12px; }
+li::before { content: none; }
+dialog { border: 10px solid #dc2626; padding: 40px; background: #fde68a; }
+[role="option"] { padding: 30px; }
+[role="listbox"] { border: 5px solid #000; }
+.dark a { color: #000; }
