@@ -3187,6 +3187,10 @@ is typing. The visitor sees who is composing a reply (shop team or AI).
 The signal carries no draft content. Typing before the first message does not
 create a visitor session. The initial local greeting has a separate animation.
 
+Since 1.57.0, on a compatible server, a video call invite from the shop shows
+as a card with a **Join the call** button. A ringing invite shows **Call**
+instead, and the seller is notified. An expired invite says so and has no button.
+
 If the shop allows attachments, visitors can send one PDF, TXT, JPEG or PNG
 up to 10 MiB per message. Attachments go to staff by default. AI can read
 the text of eligible PDFs and TXT files only when the shop enables that
