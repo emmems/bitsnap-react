@@ -643,6 +643,9 @@ Contributors, code in `src/live-chat/`:
 - `speaker.ts` has the typing dots time (`TYPING_MS`) and the only way to render an
   avatar: `avatarImage` accepts `https://` addresses only and handles a broken image.
   The panel skips the dots for a message the visitor has just answered (`seen`).
+- `panel/reveal.ts` decides when a reply appears: at least 500 ms after the visitor's
+  action and one by one, history at once. Every list from the server goes through its
+  `sync`. A held message is not in the log, not read and not stored as `:seen`.
 - `types.ts` is the public contract, shared by the embed and React.
 - A new embed file must also be added in the Bitsnap app
   (`apps/bitsnap/lib/embed-assets.ts`, `scripts/copy-embeds.mjs`), or it answers 404.

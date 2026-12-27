@@ -51,8 +51,11 @@ export function setupChatPage(t: { after(fn: () => void): void }, url = "https:/
   });
 
   const realNow = Date.now;
+  const realElapsed = performance.now;
   let now = realNow();
+  const start = now;
   Date.now = () => now;
+  performance.now = () => 1000 + now - start;
   const timers = new Map<number, { run: () => void; at: number }>();
   let sequence = 0;
   const realTimers = [win.setTimeout, win.clearTimeout] as const;
@@ -65,6 +68,7 @@ export function setupChatPage(t: { after(fn: () => void): void }, url = "https:/
   const oldFetch = globalThis.fetch;
   t.after(() => {
     Date.now = realNow;
+    performance.now = realElapsed;
     globalThis.fetch = oldFetch;
     [win.setTimeout, win.clearTimeout] = realTimers;
     win.close();

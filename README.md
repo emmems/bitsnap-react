@@ -3522,6 +3522,11 @@ is typing. The visitor sees who is composing a reply (shop team or AI).
 The signal carries no draft content. Typing before the first message does not
 create a visitor session. The initial local greeting has a separate animation.
 
+A reply never appears in the same instant as the visitor's click: it waits
+behind typing dots until at least 500 ms after the message was sent, and several
+replies come one after another. A slower reply does not wait. With
+`prefers-reduced-motion` the wait stays and nothing moves.
+
 Since 1.57.0, on a compatible server, a video call invite from the shop shows
 as a card with a **Join the call** button. A ringing invite shows **Call**
 instead, and the seller is notified. An expired invite says so and has no button.

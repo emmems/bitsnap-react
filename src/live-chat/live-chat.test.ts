@@ -9,6 +9,7 @@ import { init, originAllowed } from "./loader";
 import { mount, mountHostedPage } from "./panel";
 import { PROTOCOL, type ChatConfig, type PanelOptions } from "./protocol";
 import { buyerSession } from "./storage";
+import { flush, setupChatPage } from "./testing";
 
 const config: ChatConfig = {
   enabled: true, projectId: "18", chatUrl: "https://chat.bitsnap.pl", challengeOrigin: "https://bitsnap.pl",
@@ -907,7 +908,12 @@ for (const end of ["answer", "silence", "handoff", "backoff", "late answer", "la
       return timerId;
     };
     window.clearTimeout = (id: number) => { timers.delete(id); };
+    const elapsed = performance.now;
+    let passed = 0;
+    performance.now = () => elapsed.call(performance) + passed;
+    t.after(() => { performance.now = elapsed; });
     const tick = async (ms: number) => {
+      passed += ms;
       const match = [...timers.entries()].find(([, timer]) => timer.delay === ms);
       assert.ok(match, "expected timer " + ms + ", got " + [...timers.values()].map(({ delay }) => delay));
       timers.delete(match[0]);
@@ -1648,3 +1654,305 @@ for (const mode of ["remove", "replace", "keep"] as const) {
     }
   });
 }
+
+// ---- Replies that wait behind typing dots ----
+
+/** An open panel with a hand-moved clock and a server whose thread the test edits. */
+async function livePanel(t: { after(fn: () => void): void }, { stored: withSession = true, messages = [] as object[], page: hosted = false } = {}) {
+  let close = () => {};
+  t.after(() => close());
+  const page = setupChatPage(t);
+  const server = { thread: { id: threadID } as object | null, messages, activity: [] as { read?: string[] }[], typing: "", rename: "", posted: [] as string[], fail: false };
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    if (server.fail) throw new TypeError("offline");
+    if (String(url).endsWith("/sessions")) return Response.json(record, { status: 201 });
+    if (String(url).endsWith("/activity")) {
+      server.activity.push(JSON.parse(String(init?.body)));
+      return Response.json({ statuses: {}, typing: server.typing });
+    }
+    if (String(url).includes("before=")) return Response.json({ messages: [shopMessage("older", "Dawna")] });
+    if (init?.body) {
+      const id = server.rename || JSON.parse(String(init.body)).client_id;
+      server.posted.push(id);
+      return Response.json({ message: { id } }, { status: 202 });
+    }
+    return Response.json({ thread: server.thread, messages: server.messages, has_more: server.messages.length > 0 });
+  }) as typeof fetch;
+  if (withSession && !hosted) localStorage.setItem("bitsnap-chat:demo", JSON.stringify(record));
+  const root = document.body.appendChild(document.createElement("div")).attachShadow({ mode: "open" });
+  const target = root.appendChild(document.createElement("div"));
+  const chat = mount({
+    protocol: PROTOCOL, root, target, config: { ...agentConfig, texts: { ...agentConfig.texts, greeting: "" } }, locale: "pl", projectKey: "demo",
+    apiOrigin: config.challengeOrigin, close() {}, clearBadge() {},
+    ...(hosted && { mode: "page" as const, session: record }),
+  })!;
+  close = chat.close;
+  chat.open({ seen: true });
+  await flush();
+  const row = (id: string) => target.querySelector<HTMLElement>(`[data-id="${id}"]`);
+  return {
+    page, server, chat, target, row,
+    seen: () => localStorage.getItem("bitsnap-chat:demo:seen"),
+    dots: () => target.querySelectorAll(".typing-dots").length,
+    async pass(ms: number) { page.advance(ms); await flush(); },
+    async send(body = "Pytanie") {
+      const field = target.querySelector("textarea")!;
+      field.value = body;
+      field.dispatchEvent(new page.win.Event("input", { bubbles: true }));
+      target.querySelector<HTMLButtonElement>(".composer [type=submit]")!.click();
+      // Taken before the server answers: the row must stay this node.
+      const row = [...target.querySelectorAll<HTMLElement>(".row.own")].at(-1)!;
+      await flush();
+      return row;
+    },
+    /** The panel asks for the thread at once, as after a return to the tab. */
+    async poll() {
+      document.dispatchEvent(new page.win.Event("visibilitychange"));
+      page.advance(0);
+      await flush();
+    },
+  };
+}
+const shopMessage = (id: string, body = "Odpowiedź", rest = {}) => ({ id, author_email: "shop", agent: true, body, created_at: "2026-12-23T12:30:00Z", ...rest });
+const ownMessage = (id: string, body = "Pytanie") => ({ ...stored, id, body });
+
+for (const reduced of [false, true]) {
+  test("an instant reply waits behind dots for at least 500 ms" + (reduced ? ", also with reduced motion, which only drops the animation" : ", then enters once"), async (t) => {
+    const { page, server, row, pass, send, poll, seen, dots, target, chat } = await livePanel(t, { messages: [shopMessage("prior", "Dawna")] });
+    page.media.reduced = reduced;
+    server.thread = { id: threadID, activity: true };
+    document.hasFocus = () => true;
+    const box = () => new page.win.DOMRect(10, 0, 150, 100);
+    page.win.Element.prototype.getBoundingClientRect = box;
+    await poll();
+    await pass(60);
+    assert.equal(row("prior")!.classList.contains("entering"), false, "history does not move");
+    const own = await send();
+    assert.equal(own.classList.contains("entering"), !reduced);
+    assert.equal(own.querySelector(".bubble")!.textContent, "Pytanie");
+    server.messages = [...server.messages, ownMessage(own.dataset.id!), shopMessage(shopID)];
+    await pass(50);
+    await poll();
+    const typing = row("typing-reply")!;
+    assert.equal(typing.getAttribute("aria-hidden"), "true");
+    assert.equal(typing.querySelector(".meta")!.textContent, "Asystent AI");
+    assert.equal(typing.classList.contains("entering"), !reduced);
+    assert.equal(dots(), 1);
+    assert.equal(page.win.getComputedStyle(typing.querySelector(".typing-dots")!).display, "flex", "as a block the dots have no size");
+    assert.equal(target.querySelector<HTMLElement>(".reply-status")!.hidden, true);
+    await pass(449);
+    assert.equal(row(shopID), null, "499 ms after the click");
+    assert.equal(seen(), own.dataset.id);
+    assert.ok(!server.activity.some(({ read }) => read?.includes(shopID)), "a hidden reply is never read");
+    await pass(60);
+    assert.equal(row(shopID)!.querySelector(".bubble")!.textContent, "Odpowiedź");
+    assert.equal(row(shopID)!.classList.contains("entering"), !reduced);
+    assert.equal(row("typing-reply"), null);
+    assert.equal(dots(), 0);
+    assert.equal(seen(), shopID);
+    row(shopID)!.dispatchEvent(new page.win.Event("animationend"));
+    await pass(1750);
+    assert.ok(server.activity.some(({ read }) => read?.includes(shopID)));
+    await poll();
+    assert.equal(row(shopID)!.classList.contains("entering"), false, "it enters once");
+    assert.equal(target.querySelectorAll(`[data-id="${shopID}"]`).length, 1);
+    chat.close();
+    assert.equal(page.timers.size, 0);
+  });
+}
+
+test("the first reply of a new conversation and the reply to the hand-off button wait too", async (t) => {
+  const { page, server, row, pass, poll, target } = await livePanel(t, { stored: false });
+  target.querySelector<HTMLButtonElement>(".handoff")!.click();
+  assert.ok(target.querySelector(".row.own.entering"));
+  await pass(3000);
+  const frame = target.querySelector("iframe")!;
+  page.win.dispatchEvent(new page.win.MessageEvent("message", {
+    source: frame.contentWindow, origin: config.challengeOrigin,
+    data: { type: "bitsnap:turnstile", action: "live_chat_start", attempt: new URL(frame.src).searchParams.get("attempt"),
+      formContext: config.captchaContext, token: "proof" },
+  }));
+  await flush();
+  assert.equal(server.posted.length, 1);
+  server.messages = [ownMessage(server.posted[0]!), shopMessage(shopID, "Przekazuję", { agent: false, system: true, author_email: "system" })];
+  await poll();
+  assert.equal(row("typing-reply")!.querySelector(".meta")!.textContent, agentConfig.texts.shopName, "the wait counts from the end of the check");
+  await pass(500);
+  assert.equal(row(shopID), null);
+  await pass(50);
+  assert.ok(row(shopID)!.classList.contains("entering"));
+});
+
+test("several replies come one after another, and a late or passive one does not wait", async (t) => {
+  const { server, row, pass, poll } = await livePanel(t, { messages: [shopMessage("a")] });
+  server.messages = ["a", "b", "c"].map((id) => shopMessage(id));
+  await poll();
+  assert.ok(row("b")!.classList.contains("entering"));
+  assert.equal(row("c"), null);
+  assert.ok(row("typing-reply"));
+  await pass(500);
+  assert.equal(row("c"), null);
+  await pass(50);
+  assert.ok(row("c")!.classList.contains("entering"));
+  assert.equal(row("typing-reply"), null);
+});
+
+test("a reply that is edited or deleted while it waits shows its last state", async (t) => {
+  const { server, row, pass, poll, send } = await livePanel(t);
+  const own = ownMessage((await send()).dataset.id!);
+  server.messages = [own, shopMessage("a"), shopMessage("b")];
+  await poll();
+  server.messages = [own, shopMessage("a", "", { deleted: true }), shopMessage("b", "Poprawiona")];
+  await poll();
+  await pass(550);
+  assert.equal(row("a"), null);
+  assert.equal(row("b")!.textContent!.includes("Poprawiona"), true);
+  assert.equal(row("typing-reply"), null);
+  server.messages = [own, shopMessage("c")];
+  await send("Drugie");
+  await poll();
+  assert.ok(row("typing-reply"));
+  server.messages = [own];
+  await poll();
+  assert.equal(row("typing-reply"), null, "no dots for a reply that is gone");
+});
+
+test("a waiting reply survives closing, a hidden tab and a lost connection", async (t) => {
+  const { page, server, row, pass, poll, send, chat, seen, dots } = await livePanel(t);
+  const own = ownMessage((await send()).dataset.id!);
+  server.messages = [own, shopMessage("a")];
+  await poll();
+  page.setVisibility("hidden");
+  document.dispatchEvent(new page.win.Event("visibilitychange"));
+  assert.equal(dots(), 0);
+  assert.equal(page.timers.size, 0);
+  await pass(60_000);
+  assert.equal(row("a"), null);
+  assert.equal(seen(), own.id);
+  server.fail = true;
+  page.setVisibility("visible");
+  document.dispatchEvent(new page.win.Event("visibilitychange"));
+  assert.ok(row("a")!.classList.contains("entering"), "shown without a new answer of the server");
+  assert.equal(seen(), "a");
+  server.fail = false;
+  await poll();
+
+  await send("Drugie");
+  server.messages = [own, shopMessage("a"), ownMessage(server.posted[1]!), shopMessage("b")];
+  await poll();
+  assert.equal(row("b"), null);
+  chat.close();
+  assert.equal(page.timers.size, 0);
+  assert.equal(seen(), server.posted[1], "closed before the reply appeared: still unread");
+  chat.open();
+  assert.ok(row("b"), "nothing waits in an opened conversation");
+  assert.equal(row("typing-reply"), null);
+  await flush();
+  assert.equal(row("b")!.parentElement!.querySelector(".entering"), null);
+  assert.equal(seen(), "b");
+});
+
+test("earlier messages and another thread appear at once and still", async (t) => {
+  const { server, row, target, poll } = await livePanel(t, { messages: [shopMessage("a", "Nowsza", { created_at: "2026-12-24T12:30:00Z" })] });
+  target.querySelector<HTMLButtonElement>(".older")!.click();
+  await flush();
+  assert.ok(row("older"));
+  server.thread = { id: otherID };
+  server.messages = ["x", "y", "z"].map((id) => shopMessage(id));
+  await poll();
+  assert.ok(row("x") && row("y") && row("z"));
+  assert.equal(row("typing-reply"), null);
+  assert.equal(target.querySelector(".entering"), null);
+});
+
+test("a session adopted from another tab brings its history at once", async (t) => {
+  const { page, server, row, target } = await livePanel(t, { stored: false });
+  server.messages = ["x", "y", "z"].map((id) => shopMessage(id));
+  localStorage.setItem("bitsnap-chat:demo", JSON.stringify(record));
+  page.win.dispatchEvent(new page.win.StorageEvent("storage", { key: "bitsnap-chat:demo" }));
+  await flush();
+  assert.ok(row("x") && row("y") && row("z"));
+  assert.equal(target.querySelector(".entering"), null);
+});
+
+test("dots confirmed by the server stay in place while the reply waits: never two pairs", async (t) => {
+  const { server, row, pass, poll, send, dots, target } = await livePanel(t);
+  server.thread = { id: threadID, activity: true };
+  await poll();
+  const own = ownMessage((await send()).dataset.id!);
+  server.typing = "agent";
+  server.messages = [own];
+  await poll();
+  await pass(60);
+  assert.ok(target.querySelector(".reply-status .typing-dots"));
+  server.messages = [own, shopMessage(shopID)];
+  server.typing = "";
+  await poll();
+  assert.equal(row(shopID), null);
+  assert.equal(row("typing-reply"), null);
+  assert.equal(dots(), 1);
+  assert.match(target.querySelector(".reply-status")!.textContent!, /Asystent AI pisze/);
+  await pass(550);
+  assert.ok(row(shopID));
+  assert.equal(dots(), 0);
+
+  await send("Drugie");
+  server.messages = [own, shopMessage(shopID), ownMessage(server.posted[1]!), shopMessage(otherID)];
+  await poll();
+  assert.ok(row("typing-reply"));
+  server.typing = "agent";
+  await pass(60);
+  assert.equal(dots(), 1, "a late signal does not add a second pair");
+});
+
+for (const pollFirst of [false, true]) {
+  test("a message renamed by the server stays one row and enters once" + (pollFirst ? ", also when a poll wins" : ""), async (t) => {
+    const { server, target, send, poll, row } = await livePanel(t);
+    server.rename = customerID;
+    if (pollFirst) {
+      const answer = globalThis.fetch;
+      let release!: () => void;
+      globalThis.fetch = (async (url: string, init?: RequestInit) => {
+        if (init?.body) await new Promise<void>((resolve) => { release = resolve; });
+        return answer(url, init);
+      }) as typeof fetch;
+      await send();
+      server.messages = [ownMessage(customerID)];
+      await poll();
+      const stored = row(customerID);
+      release();
+      await flush();
+      assert.equal(row(customerID), stored);
+    } else {
+      const own = await send();
+      assert.equal(row(customerID), own);
+      assert.ok(own.classList.contains("entering"));
+      server.messages = [{ ...ownMessage(customerID), attachment_key: "lc_" + "a".repeat(32), attachment_name: "a.pdf" }];
+      await poll();
+      assert.ok(own.querySelector(".download"));
+      assert.ok(own.classList.contains("entering"), "a changed row finishes its entrance");
+      own.dispatchEvent(new window.Event("animationend"));
+      await poll();
+    }
+    assert.equal(target.querySelectorAll(`[data-id="${customerID}"]`).length, 1);
+    assert.equal(target.querySelectorAll(".row.own").length, 1);
+    if (!pollFirst) assert.equal(target.querySelector(".entering"), null);
+  });
+}
+
+test("a retry keeps its row still, and a new greeting in an open panel enters", async (t) => {
+  const { page, server, chat, target, send, row } = await livePanel(t);
+  server.fail = true;
+  const own = await send();
+  own.dispatchEvent(new page.win.Event("animationend"));
+  server.fail = false;
+  target.querySelector<HTMLButtonElement>(".retry")!.click();
+  await flush();
+  assert.equal(target.querySelectorAll(".row.own").length, 1);
+  assert.equal(own.isConnected, true);
+  assert.equal(own.classList.contains("entering"), false);
+  chat.open({ message: "Pomóc z rozmiarem?" });
+  assert.ok(row("greeting")!.classList.contains("entering"));
+  chat.close();
+  assert.equal(target.querySelector(".entering"), null);
+});

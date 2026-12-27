@@ -8,6 +8,7 @@ import { requestSession } from "./api";
 import { retainReceipts, trackActivity } from "./activity";
 import { downloadFile, selectUpload, uploadFile, visitorUpload, type Upload } from "./attachments";
 import { challenge } from "./captcha";
+import { createRevealQueue } from "./reveal";
 import { styles } from "./styles";
 import { texts } from "./texts";
 
@@ -45,6 +46,17 @@ function joinUrl(invite: ChatMessage["callInvite"], now = Date.now()) {
   return "";
 }
 
+/** What the log shows of a stored message, `undefined` for nothing: no empty bubble. */
+function content(message: ChatMessage) {
+  if (message.deleted) return;
+  const own = !message.system && message.authorEmail !== "shop";
+  const fileKey = own && /^lc_[0-9a-f]{32}$/.test(message.attachmentKey ?? "") ? message.attachmentKey : undefined;
+  const call = message.kind === "call_invite" && !own ? joinUrl(message.callInvite) : undefined;
+  if (call === undefined && !message.body && !fileKey) return;
+  const ai = message.agent === true && message.authorEmail === "shop" && !message.system;
+  return { own, fileKey, call, ai };
+}
+
 type Draft = { body: string; clientId: string; upload?: Upload; requestStaff?: boolean };
 type Pending = { draft: Draft; id: string; clickedAt: number; acceptedAt?: number; failed?: boolean; retryable?: boolean };
 
@@ -59,6 +71,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   const shop = config.texts?.shopName || t.shop;
   const motion = window.matchMedia("(max-width:479px)");
   const system = window.matchMedia("(prefers-color-scheme: dark)");
+  const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const template = document.createElement("template");
   template.innerHTML = `<style>${styles}</style>
     <section class="chat" id="bitsnap-chat-dialog" role="dialog" aria-labelledby="bchat-title">
@@ -241,9 +254,25 @@ export function mount(options: PanelOptions): Panel | undefined {
   const getBuyer = () => options.preview || page ? undefined : buyerSession(options);
   const verified = () => session?.verified || !!session?.verifiedEmail;
   const usableBuyer = () => buyer && buyer.token !== invalidBuyer ? buyer : undefined;
+  const reveal = createRevealQueue({
+    paused: () => document.visibilityState === "hidden",
+    changed: () => {
+      persistSeen();
+      render();
+      signals?.viewChanged();
+    },
+  });
 
   function remember() {
     if (!options.preview && !page && persisted && session) write(key, JSON.stringify(session));
+  }
+
+  /** A reply that still waits behind the dots is not seen yet, so nothing from it on counts. */
+  function persistSeen() {
+    if (page) return;
+    const held = messages.findIndex((message) => reveal.held(message.id));
+    const last = messages[(held < 0 ? messages.length : held) - 1];
+    if (last) write(`${key}:seen`, last.id);
   }
 
   function stopActivity() {
@@ -274,6 +303,7 @@ export function mount(options: PanelOptions): Panel | undefined {
 
   function resetSession() {
     stopActivity();
+    reveal.reset();
     if (!options.preview && !page) {
       write(key, null);
       write(`${key}:seen`, null);
@@ -348,7 +378,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     if (!greeting || session || page || options.preview) return;
     const again = read(`${key}:greeted`, true);
     write(`${key}:greeted`, "1", true);
-    if (again || seen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (again || seen || still()) return;
     typing = window.setTimeout(() => {
       typing = 0;
       typed = true;
@@ -429,7 +459,8 @@ export function mount(options: PanelOptions): Panel | undefined {
     bubble.append(link);
   }
 
-  function renderMessages(nearBottom: boolean) {
+  /** `replying`: whose reply waits behind a bubble with typing dots. */
+  function renderMessages(nearBottom: boolean, replying?: "agent" | "shop") {
     // `call`: the join address while the invite can be opened, "" for an expired or unsafe one.
     const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: State; time?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string; call?: string; ring?: boolean }[] = [];
     // The greeting comes before the conversation, so it cannot arrive after its first message.
@@ -440,12 +471,10 @@ export function mount(options: PanelOptions): Panel | undefined {
     }
     let previousDate: string | undefined;
     for (const message of history()) {
-      if (message.deleted || (message.status === "pending" && pending.some(item => item.id === message.id))) continue;
-      const own = !message.system && message.authorEmail !== "shop";
-      const fileKey = own && /^lc_[0-9a-f]{32}$/.test(message.attachmentKey ?? "") ? message.attachmentKey : undefined;
-      const call = message.kind === "call_invite" && !own ? joinUrl(message.callInvite) : undefined;
-      // Nothing to show: no empty bubble.
-      if (call === undefined && !message.body && !fileKey) continue;
+      if (reveal.held(message.id) || (message.status === "pending" && pending.some(item => item.id === message.id))) continue;
+      const shown = content(message);
+      if (!shown) continue;
+      const { own, fileKey, call, ai } = shown;
       const timestamp = Date.parse(message.createdAt);
       const sentAt = Number.isFinite(timestamp) ? time.format(timestamp) : undefined;
       if (sentAt) {
@@ -456,7 +485,6 @@ export function mount(options: PanelOptions): Panel | undefined {
         }
       }
       if (message.id === unreadStart) rows.push({ id: "unread", body: t.newReply, label: "", divider: "new-reply" });
-      const ai = message.agent === true && message.authorEmail === "shop" && !message.system;
       const author = message.system ? t.system : own ? t.you : ai ? t.ai : shop;
       rows.push({
         id: message.id, body: message.body, own, agent: ai, call, ring: message.callInvite?.mode === "ring",
@@ -472,6 +500,7 @@ export function mount(options: PanelOptions): Panel | undefined {
         retry: item.failed && item.retryable && !lock ? item : undefined,
       });
     }
+    if (replying) rows.push({ id: "typing-reply", body: "", label: replying === "agent" ? t.ai : shop, className: "row typing" });
     const latest = (pending.length && rows.find(row => row.own && row.id === latestOwnId)) || rows.filter(row => row.own).at(-1);
     const announcement = latest?.state ? t.latest + " · " + t[latest.state] + (latest.time ? " · " + latest.time : "") : "";
     if (receiptStatus.textContent !== announcement) receiptStatus.textContent = announcement;
@@ -479,6 +508,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     for (const child of Array.from(log.children) as HTMLElement[]) {
       if (!nextIds.has(child.dataset.id!)) child.remove();
     }
+    const reduced = still();
     let cursor = log.firstElementChild;
     for (const row of rows) {
       let node = cursor as HTMLElement | null;
@@ -488,11 +518,15 @@ export function mount(options: PanelOptions): Panel | undefined {
         log.insertBefore(node, cursor);
       }
       cursor = node.nextElementSibling;
+      const added = !node.dataset.signature;
       const signature = JSON.stringify([row.body, row.label, row.own, !!row.agent, row.filename, row.key, !!row.state, row.call]);
       const detail = row.state ? t[row.state] + (row.time ? " · " + row.time : "") : "";
       if (node.dataset.signature !== signature) {
         node.dataset.signature = signature;
+        const entering = node.classList.contains("entering");
         node.className = row.className ?? row.divider ?? (row.own ? "row own" : "row");
+        // An edit during the entrance must not cut it.
+        node.classList.toggle("entering", entering);
         if (row.divider) {
           node.textContent = row.body;
           continue;
@@ -502,8 +536,8 @@ export function mount(options: PanelOptions): Panel | undefined {
         label.textContent = row.label;
         const bubble = document.createElement("p");
         bubble.className = "bubble";
-        if (row.id === "typing") {
-          // Hidden from the live region: a screen reader hears only the greeting.
+        if (row.className === "row typing") {
+          // Hidden from the live region: a screen reader hears only the message.
           node.setAttribute("aria-hidden", "true");
           bubble.append(typingDots("typing-dots"));
         } else if (row.call !== undefined) {
@@ -521,6 +555,12 @@ export function mount(options: PanelOptions): Panel | undefined {
           }
         }
         node.replaceChildren(label, bubble);
+      }
+      // Only a new row moves: a retry or a confirmed message keeps its place.
+      if ((reveal.entered(row.id) || row.id === "typing-reply") && added && !reduced) {
+        const entered = node;
+        entered.classList.add("entering");
+        entered.addEventListener("animationend", () => entered.classList.remove("entering"), { once: true });
       }
       if (row.state) {
         const state = node.querySelector("small") ?? document.createElement("small");
@@ -589,8 +629,11 @@ export function mount(options: PanelOptions): Panel | undefined {
     const received = isPaused && messages[messages.length - 1]?.authorEmail !== "shop";
     const checking = !!replyId && !waiting && !isPaused && !lock;
     const peer = signals?.peer();
-    const typingLabel = peer === "staff" ? t.staffTyping : peer === "agent" && !isPaused && !waiting && agent?.enabled ? t.agentTyping : "";
-    const feedback = typingLabel || (responder.hidden ? "" : received ? t.received : checking ? (replyTimer ? t.awaiting : t.delayed) : "");
+    // One pair of dots at a time: a held reply keeps those of the status line, or gets its own bubble.
+    const held = reveal.typing();
+    const replying = dots.parentElement ? undefined : held;
+    const typingLabel = replying ? "" : held ? (held === "agent" ? t.agentTyping : t.staffTyping) : peer === "staff" ? t.staffTyping : peer === "agent" && !isPaused && !waiting && agent?.enabled ? t.agentTyping : "";
+    const feedback = typingLabel || (responder.hidden || replying ? "" : received ? t.received : checking ? (replyTimer ? t.awaiting : t.delayed) : "");
     if (replyLabel.textContent !== feedback) replyLabel.textContent = feedback;
     if (typingLabel && !dots.parentElement) replyStatus.append(dots);
     else if (!typingLabel) dots.remove();
@@ -614,7 +657,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     sendButton.disabled = restricted || (!field.value.trim() && !selected) || length > max;
     counter.hidden = length < max * .8;
     counter.textContent = `${length} / ${max}`;
-    renderMessages(nearBottom);
+    renderMessages(nearBottom, replying);
   }
 
   function retryTime(error: ChatError) {
@@ -768,6 +811,8 @@ export function mount(options: PanelOptions): Panel | undefined {
       if (historyToken === token && thread && thread.id === result.thread?.id) {
         retainReceipts(history(), result.messages);
       } else {
+        // Another conversation or visitor. Only a thread that has just begun keeps its first reply new.
+        if (thread || historyToken !== token) reveal.rehydrate();
         stopActivity();
         olderMessages = [];
         olderHasMore = undefined;
@@ -803,8 +848,8 @@ export function mount(options: PanelOptions): Panel | undefined {
         }
       }
       pollingHasMore = result.hasMore;
-      const last = messages[messages.length - 1];
-      if (last && !page) write(`${key}:seen`, last.id);
+      syncReveal();
+      persistSeen();
       options.clearBadge();
       if (lock !== t.blocked) {
         const left = thread?.limitsLeft;
@@ -839,6 +884,13 @@ export function mount(options: PanelOptions): Panel | undefined {
     }
   }
 
+  function syncReveal() {
+    reveal.sync(history().map((message) => {
+      const shown = content(message);
+      return { id: message.id, from: shown ? (shown.own ? "own" : shown.ai ? "agent" : "shop") : undefined };
+    }));
+  }
+
   olderButton.onclick = async () => {
     const first = history()[0];
     if (!session || historyToken !== session.token || !thread || !first || loadingOlder) return;
@@ -853,6 +905,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       const ids = new Set(olderMessages.map((message) => message.id));
       olderMessages = [...older.messages.reverse().filter((message) => !ids.has(message.id)), ...olderMessages];
       olderHasMore = older.hasMore;
+      syncReveal();
       syncActivity();
       render();
       scroll.scrollTop += scroll.scrollHeight - oldHeight;
@@ -914,6 +967,15 @@ export function mount(options: PanelOptions): Panel | undefined {
     });
   }
 
+  /** The server may name the message anew. Its row stays the same one, unless a poll has already added the new one. */
+  function renamePending(item: Pending, id: string) {
+    const rows = [...log.children] as HTMLElement[];
+    const row = rows.find(({ dataset }) => dataset.id === item.id);
+    if (row && !rows.some(({ dataset }) => dataset.id === id)) row.dataset.id = id;
+    if (item.id !== id) reveal.enter(id);
+    item.id = latestOwnId = id;
+  }
+
   function retryPending(event: MouseEvent) {
     const button = event.currentTarget as HTMLButtonElement;
     if (!button.isConnected) return;
@@ -936,6 +998,8 @@ export function mount(options: PanelOptions): Panel | undefined {
     const item: Pending = { draft: input, id: retry?.id ?? input.clientId, clickedAt: Date.now() };
     pending = [...pending.filter(other => other.draft.clientId !== input.clientId), item];
     latestOwnId = item.id;
+    reveal.enter(item.id);
+    reveal.act();
     render();
     scrollBottom();
     try {
@@ -958,6 +1022,8 @@ export function mount(options: PanelOptions): Panel | undefined {
         }
         session = created;
         if (currentBuyer && !session.verified) invalidBuyer = currentBuyer.token;
+        // The check may take seconds. The message leaves only now.
+        reveal.act();
       }
       const source = page ? undefined : pageUrl();
       // Only a previously accepted upload may be retried independently of the current disclosure.
@@ -989,8 +1055,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       }
       syncBuyer();
       if (sendingSession !== session || !pending.includes(item)) return;
-      item.id = message.id || input.clientId;
-      latestOwnId = item.id;
+      renamePending(item, message.id || input.clientId);
       accept(item);
       reconcilePending();
       if (interval === POLL && (!thread || replyId || awaitingStaff())) schedule(thread && replyId ? REPLY_POLL : 1000);
@@ -1204,7 +1269,15 @@ export function mount(options: PanelOptions): Panel | undefined {
 
   /** Prefills the composer. Text the visitor already typed wins, and nothing is sent. */
   function applyHandoff(handoff: PanelHandoff | undefined) {
-    if (typeof handoff?.message === "string" && handoff.message.trim()) greeting = handoff.message;
+    if (typeof handoff?.message === "string" && handoff.message.trim()) {
+      if (active && !typing && greeting !== handoff.message) {
+        // In an open panel the new text arrives as a message, it does not swap under the visitor's eyes.
+        log.querySelector('[data-id="greeting"]')?.remove();
+        typed = false;
+        reveal.enter("greeting");
+      }
+      greeting = handoff.message;
+    }
     if (handoff?.seen) stopTyping();
     if (typeof handoff?.draft === "string" && !field.value.trim()) field.value = handoff.draft;
   }
@@ -1271,8 +1344,9 @@ export function mount(options: PanelOptions): Panel | undefined {
         } else {
           stopActivity();
           schedule();
-          render();
         }
+        reveal.wake();
+        render();
       }, listener);
       if (session && !options.preview) void poll(true);
     },
@@ -1282,9 +1356,10 @@ export function mount(options: PanelOptions): Panel | undefined {
       life?.abort();
       abortChallenge?.abort();
       stopTyping();
-      // A hidden panel would play the reveal again when it opens.
+      reveal.reset();
+      // A hidden panel would play the entrances again when it opens.
       typed = false;
-      log.querySelector(".typed")?.classList.remove("typed");
+      for (const row of log.querySelectorAll(".typed,.entering")) row.classList.remove("typed", "entering");
       window.clearTimeout(pollTimer);
       pollTimer = 0;
       if (scrollerLocked) document.documentElement.style.overflow = previousOverflow;

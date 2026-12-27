@@ -46,8 +46,14 @@ export const styles = `
 .chat .typed .bubble{animation:chat-reveal .3s cubic-bezier(.16,1,.3,1)}
 @keyframes chat-dot{30%{opacity:.9;transform:translateY(-3px)}60%{opacity:.35;transform:none}}
 @keyframes chat-reveal{from{color:transparent;clip-path:inset(0 calc(100% - 50px) calc(100% - 38px) 0 round 12px)}to{clip-path:inset(0 round 12px 12px 12px 4px)}}
+.chat .row.entering{transform-origin:bottom left;animation:chat-in-left .24s cubic-bezier(.16,1,.3,1) both}
+.chat .row.own.entering{transform-origin:bottom right;animation:chat-in-right .18s cubic-bezier(.16,1,.3,1) both}
+.chat .row.typing.entering{animation:chat-fade .16s ease-out both}
+@keyframes chat-in-left{from{opacity:0;transform:translate3d(-4px,8px,0) scale(.97)}}
+@keyframes chat-in-right{from{opacity:0;transform:translate3d(4px,6px,0) scale(.98)}}
+@keyframes chat-fade{from{opacity:0;transform:translateY(4px)}}
 .chat .own .bubble{background:var(--accent);color:var(--on-accent);border-radius:12px 12px 4px 12px}
-.chat .bubble span{display:block}
+.chat .bubble span:not(.typing-dots){display:block}
 .chat .bubble strong{display:block;margin-top:8px;font-size:16px;font-variant-numeric:tabular-nums}
 .chat .bubble a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:10px;padding:8px 12px;border:1px solid currentColor;border-radius:8px;font-weight:600;text-decoration:none}
 .chat .bubble a:hover{background:var(--bg)}
@@ -102,7 +108,7 @@ export const styles = `
 .chat .captcha.interactive iframe{position:static;width:100%;height:78px;border:0;opacity:1;pointer-events:auto}
 .chat .captcha.interactive :is(button,p),.chat .captcha.slow button{display:block}
 .chat[data-page]{position:relative;inset:auto;margin:24px auto;height:min(760px,calc(100dvh - 48px));width:min(540px,calc(100vw - 32px))}
-@media(prefers-reduced-motion:reduce){.chat .typing-dots i,.chat .typed .bubble{animation:none}}
+@media(prefers-reduced-motion:reduce){.chat .typing-dots i,.chat .typed .bubble,.chat .row.row.entering{animation:none}}
 @media(pointer:coarse){.chat textarea,.chat input{font-size:16px}}
 @media(max-width:479px){
   .chat,.chat[data-page]{position:fixed;inset:0;margin:0;width:100%;height:100vh;height:var(--viewport,100dvh);top:var(--viewport-top,0px);border-radius:0}
