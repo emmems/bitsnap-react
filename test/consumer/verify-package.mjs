@@ -620,7 +620,9 @@ assert.ok(
   // 14.5 KB since 1.50.0: @bitsnap/core 0.3.1 (center layout, branding, WCAG
   // palette, explicit optional switches) plus embed data-branding/data-services
   // parsing (reusing mergeConfig) took the script to 14229 B gzipped.
-  assert.ok(gzipped < 14.5 * 1024, `dist/embed/consent.js is ${gzipped} bytes gzipped (limit 14848)`);
+  // 15.25 KB since 1.59.3: the event contract of @bitsnap/core 0.4.1, which the consent code carries along, took the
+  // script to 15338 B gzipped.
+  assert.ok(gzipped < 15.25 * 1024, `dist/embed/consent.js is ${gzipped} bytes gzipped (limit 15616)`);
 }
 
 // Shop search: a subpath of its own, so a shop without it downloads nothing of it.
@@ -704,7 +706,9 @@ assert.ok(
   // 8.75 KB since 1.42.0: the consent source (the project's Bitsnap banner declared up front,
   // the seller's own consent tool, `bitsnap.consent()` and the checkout `denied` marker) took
   // the script from ~8.2 KB to ~8.5 KB.
-  assert.ok(gzipped < 8960, `dist/embed/analytics.js is ${gzipped} bytes gzipped (limit 8960)`);
+  // 9.75 KB since 1.59.3: @bitsnap/core 0.4.1 brought the event contract level with the collector (the shop search, the
+  // quote configurators, the dashboard's newer events). The tracker drops a name it does not know, so it needs them all.
+  assert.ok(gzipped < 9984, `dist/embed/analytics.js is ${gzipped} bytes gzipped (limit 9984)`);
 }
 
 // 3D viewer: `bitsnap-react/viewer3d` is ESM only and the only entry that can

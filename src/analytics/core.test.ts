@@ -179,6 +179,27 @@ describe("analytics tracker: envelope", () => {
     assert.deepEqual(events[0].props, { qty: 1, value_minor: 1, currency: "PLN" });
   });
 
+  it("sends the events only shops hosted by Bitsnap have", async () => {
+    // The tracker drops a name it does not know, without a word: @bitsnap/core must be level with the collector.
+    const page = setupPage();
+    const tracker = make();
+    const search = { surface: "box", query_len: 6 } as const;
+    tracker.track("shop_search_performed", { ...search, result_count: 0, answer_count: 0, relaxed: false });
+    tracker.track("shop_search_zero_results", search);
+    tracker.track(
+      "shop_search_result_clicked",
+      { surface: "results_page", result_kind: "product", position: 0 },
+      { product_id: "prodv2_1" },
+    );
+    tracker.track("quote_submitted", { service_type: "print3d", intent: "request" });
+    tracker.page("site");
+    tracker.flush();
+    assert.deepEqual(
+      (await page.events()).map((event) => event.event),
+      ["shop_search_performed", "shop_search_zero_results", "shop_search_result_clicked", "quote_submitted", "page_view"],
+    );
+  });
+
   it("is a no-op for an invalid project key", async () => {
     const page = setupPage();
     const tracker = createTracker({ projectKey: "not a key!" });

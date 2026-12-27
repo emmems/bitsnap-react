@@ -75,6 +75,12 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.59.3
+
+- The analytics script sends the shop search events (`shop_search_performed`, `shop_search_zero_results`,
+  `shop_search_result_clicked`) and the events of the quote configurators of shops hosted by Bitsnap. Until now it did
+  not know their names and dropped them in the browser.
+
 ## 1.59.2
 
 - **Live chat:** a reply waits behind typing dots until at least 500 ms after the visitor's message, and enters with a

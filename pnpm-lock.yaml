@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@bitsnap/core':
-        specifier: ^0.4.0
-        version: 0.4.0
+        specifier: ^0.4.1
+        version: 0.4.1
       '@bufbuild/protobuf':
         specifier: ^2.10.0
         version: 2.10.0
@@ -308,8 +308,8 @@ packages:
     resolution: {integrity: sha512-qQ5m48eI/MFLQ5PxQj4PFaprjyCTLI37ElWMmNs0K8Lk3dVeOdNpB3ks8jc7yM5CDmVC73eMVk/trk3fgmrUpA==}
     engines: {node: '>=6.9.0'}
 
-  '@bitsnap/core@0.4.0':
-    resolution: {integrity: sha512-YZQJTWeZeeHoD0meLPNuHtC0DHt/MDlMgqNfE+h7d5qFRrDw1HA0LMSprjvpc6lS5h/pQ2jdSfwBQbVK60uYeg==}
+  '@bitsnap/core@0.4.1':
+    resolution: {integrity: sha512-4wuwpumePJF1rZnMAqvKjbh0SSoHVcA28ptFijhCNwyGlMSAAt3IO5Q4ZR7+P7YJq1kxajwOgGBUPfoUzClGWg==}
     engines: {node: '>=18'}
 
   '@bramus/specificity@2.4.3':
@@ -3365,7 +3365,7 @@ snapshots:
       '@babel/helper-string-parser': 7.27.1
       '@babel/helper-validator-identifier': 7.28.5
 
-  '@bitsnap/core@0.4.0':
+  '@bitsnap/core@0.4.1':
     dependencies:
       '@bufbuild/protobuf': 2.10.0
       '@connectrpc/connect': 2.1.0(@bufbuild/protobuf@2.10.0)
