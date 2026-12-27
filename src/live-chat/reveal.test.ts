@@ -145,6 +145,20 @@ test("the next message of the visitor releases the replies to the previous one",
   assert.ok(queue.held("c"), "the wait starts again");
 });
 
+test("a late timer on a busy page still shows one reply at a time", (t) => {
+  const { page, queue, held } = asked(t);
+  queue.sync([shop("old"), own("me"), agent("a"), agent("b")]);
+  const [{ run }] = [...page.timers.values()] as [{ run: () => void }];
+  page.timers.clear();
+  page.advance(REPLY_DELAY + 700);
+  run();
+  assert.deepEqual(held("a", "b"), ["b"]);
+  page.advance(REPLY_DELAY - 1);
+  assert.ok(queue.held("b"));
+  page.advance(1);
+  assert.deepEqual(held("a", "b"), []);
+});
+
 test("a hidden tab stops the timer and the dots, and the return shows what is due", (t) => {
   const { page, queue, held, hide, changes } = asked(t);
   queue.sync([shop("old"), own("me"), agent("a"), agent("b"), agent("c")]);

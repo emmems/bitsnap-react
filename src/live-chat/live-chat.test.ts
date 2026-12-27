@@ -1783,6 +1783,20 @@ test("the first reply of a new conversation and the reply to the hand-off button
   assert.ok(row(shopID)!.classList.contains("entering"));
 });
 
+test("the first reply on the hosted page waits, from an empty conversation too", async (t) => {
+  const { server, row, pass, send, poll } = await livePanel(t, { page: true });
+  server.thread = null;
+  await poll();
+  const own = await send();
+  server.thread = { id: threadID };
+  server.messages = [ownMessage(own.dataset.id!), shopMessage(shopID)];
+  await poll();
+  assert.equal(row(shopID), null);
+  assert.ok(row("typing-reply"));
+  await pass(550);
+  assert.ok(row(shopID)!.classList.contains("entering"));
+});
+
 test("several replies come one after another, and a late or passive one does not wait", async (t) => {
   const { server, row, pass, poll } = await livePanel(t, { messages: [shopMessage("a")] });
   server.messages = ["a", "b", "c"].map((id) => shopMessage(id));

@@ -48,8 +48,8 @@ export function createRevealQueue({ paused, changed }: { paused: () => boolean; 
     }
     if (queue.length) {
       timer = window.setTimeout(() => {
-        // A timer may fire a fraction early.
-        nextAt = Math.min(nextAt, performance.now());
+        // Early by a fraction or late on a busy page: one reply now, the next after a full pause.
+        nextAt = performance.now();
         wake();
       }, nextAt - now);
     }

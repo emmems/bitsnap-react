@@ -75,6 +75,13 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.59.2
+
+- **Live chat:** a reply waits behind typing dots until at least 500 ms after the visitor's message, and enters with a
+  short animation. Several replies come one after another. History appears at once. With `prefers-reduced-motion` the
+  wait stays, without the animation.
+- **Live chat:** the typing dots of the first greeting are visible again (the bubble was empty).
+
 ## 1.59.0
 
 - **Your analytics tools on your own site.** `<BitsnapCheckout analyticsTools>` runs the tools you connected in the
@@ -3522,7 +3529,7 @@ is typing. The visitor sees who is composing a reply (shop team or AI).
 The signal carries no draft content. Typing before the first message does not
 create a visitor session. The initial local greeting has a separate animation.
 
-A reply never appears in the same instant as the visitor's click: it waits
+Since 1.59.2 a reply never appears in the same instant as the visitor's click: it waits
 behind typing dots until at least 500 ms after the message was sent, and several
 replies come one after another. A slower reply does not wait. With
 `prefers-reduced-motion` the wait stays and nothing moves.
