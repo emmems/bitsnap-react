@@ -114,6 +114,24 @@ const english = {
     "Your cart total changed. Check the new total and try again.",
   expressProductUnavailable:
     "This product cannot be paid for right now. Try again later.",
+  couponChecking: "Checking the code {code}…",
+  couponUnchecked: "We couldn't check the code {code} now. We'll check it at checkout.",
+  couponRefused: "The code {code} can't be used now. You'll pay the regular price.",
+  couponMinimum: "The code {code} works for orders from {amount}.",
+  couponEmail: "The code {code} works for selected e-mail addresses. We'll check it once you give yours at checkout.",
+  couponClub: "The code {code} is for club members. We'll check it once you confirm your e-mail at checkout.",
+  couponMissing: "Add {amount} more to get the discount.",
+  couponDeliveryCounts: "The delivery cost counts too.",
+  couponDelivery: "The code {code} covers the full price of the products. We'll take it off at checkout, once you choose a paid delivery.",
+  couponProducts: "The code {code} works for selected products only, and your cart has others too. You'll pay the regular price.",
+  couponApplied: "The code {code} takes {amount} off.",
+  couponRetry: "Check again",
+  couponRestore: "Bring back the code {code}",
+  productsAfterDiscount: "Products after the discount:",
+  totalWithDelivery: "Total with delivery {amount}",
+  totalWithDeliveryFrom: "Total with delivery from {amount}",
+  couponRemove: "Remove the code {code}",
+  couponRemoved: "The code {code} is removed. You'll pay the regular price.",
 };
 
 const polish = {
@@ -226,6 +244,24 @@ const polish = {
     "Suma koszyka się zmieniła. Sprawdź nową sumę i spróbuj ponownie.",
   expressProductUnavailable:
     "Nie można teraz zapłacić za ten produkt. Spróbuj ponownie później.",
+  couponChecking: "Sprawdzamy kod {code}…",
+  couponUnchecked: "Nie udało się teraz sprawdzić kodu {code}. Sprawdzimy go przy płatności.",
+  couponRefused: "Nie możemy teraz użyć kodu {code}. Kupisz w zwykłej cenie.",
+  couponMinimum: "Kod {code} działa przy zamówieniu od {amount}.",
+  couponEmail: "Kod {code} działa dla wybranych adresów e-mail. Sprawdzimy go przy płatności, gdy podasz swój.",
+  couponClub: "Kod {code} jest dla członków klubu. Sprawdzimy go przy płatności, gdy potwierdzisz swój e-mail.",
+  couponMissing: "Do rabatu brakuje {amount}.",
+  couponDeliveryCounts: "Koszt dostawy też się liczy.",
+  couponDelivery: "Kod {code} obejmuje całą wartość produktów. Odejmiemy go przy płatności, gdy wybierzesz płatną dostawę.",
+  couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne. Kupisz w zwykłej cenie.",
+  couponApplied: "Kod {code} obniża cenę o {amount}.",
+  couponRetry: "Sprawdź ponownie",
+  couponRestore: "Przywróć kod {code}",
+  productsAfterDiscount: "Produkty po rabacie:",
+  totalWithDelivery: "Razem z dostawą {amount}",
+  totalWithDeliveryFrom: "Razem z dostawą od {amount}",
+  couponRemove: "Usuń kod {code}",
+  couponRemoved: "Kod {code} usunięty. Kupisz w zwykłej cenie.",
 };
 
 describe("checkout texts without overrides", () => {

@@ -27,6 +27,7 @@ let useCheckoutStore: typeof import("./state.ts").useCheckoutStore;
 let link: typeof import("./link-coupon.ts");
 let coupons: typeof import("./cart-coupon.ts");
 let provider: typeof import("./CartProvider.tsx");
+let forgetCart: typeof import("./cart-snapshot.ts").resetCartSnapshotState;
 let savePendingOrder: typeof import("./pending-order.ts").savePendingOrder;
 
 before(async () => {
@@ -38,12 +39,13 @@ before(async () => {
   link = await import("./link-coupon.ts");
   coupons = await import("./cart-coupon.ts");
   provider = await import("./CartProvider.tsx");
+  forgetCart = (await import("./cart-snapshot.ts")).resetCartSnapshotState;
   ({ savePendingOrder } = await import("./pending-order.ts"));
 });
 
 const product = {
   id: "prod1", ownerID: "o", name: "Mug", description: null, price: 2500, currency: "PLN", metadata: {}, image_url: null,
-  isDeliverable: false, variants: [{ id: "var1", name: "Blue", price: 2500, currency: "PLN" }],
+  isDeliverable: false, variants: [{ id: "var1", name: "Blue", price: 2500, currency: "PLN", isDeliverable: false }],
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -59,6 +61,7 @@ const originalWarn = console.warn;
 
 beforeEach(() => {
   resetTracker();
+  forgetCart();
   page.win.localStorage.clear();
   page.win.sessionStorage.clear();
   page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
@@ -108,7 +111,8 @@ const action = (name: string) => $(`[data-bitsnap-checkout-action="${name}"]`) a
 const removeButton = () => action("couponRemove");
 const press = (name: string) => React.act(async () => action(name)!.click());
 const region = () => $('[data-bitsnap-checkout-part="coupon"] [role="status"]');
-const focused = () => page.win.document.activeElement;
+/** The action that has the focus. A name, not the element: a failed comparison would print the whole page. */
+const focused = () => page.win.document.activeElement?.getAttribute("data-bitsnap-checkout-action") ?? page.win.document.activeElement?.outerHTML.slice(0, 200);
 const label = () => text('[data-bitsnap-checkout-slot="totalLabel"]');
 const withDelivery = () => text('[data-bitsnap-checkout-part="total-with-delivery"]');
 
@@ -159,11 +163,12 @@ describe("a coupon link and the cart", () => {
       delivery = price;
       answer = () => json({ isValid: true, cart: { status: "applied", code: "lato", discountMinor: 500, ...coupon } });
       visit("/?coupon=lato");
-      product.isDeliverable = true;
+      product.variants[0]!.isDeliverable = true;
       await openCart();
-      product.isDeliverable = false;
+      product.variants[0]!.isDeliverable = false;
       assert.equal(withDelivery(), expected);
       await closePage();
+      forgetCart();
     }
   });
 
@@ -240,7 +245,7 @@ describe("a coupon link and the cart", () => {
     await press("couponRetry");
     await wait(60);
     assert.equal(total(), "45,00 zł");
-    assert.equal(focused(), removeButton());
+    assert.equal(focused(), "couponRemove");
   });
 
   it("reads a success out in the region that was there before it", async () => {
@@ -252,7 +257,7 @@ describe("a coupon link and the cart", () => {
     assert.equal(before?.textContent, "Sprawdzamy kod LATO…");
     await React.act(async () => release(applied(500)));
     await wait(30);
-    assert.equal(region(), before);
+    assert.ok(region() === before);
     assert.equal(message(), "Kod LATO obniża cenę o 5,00 zł.");
   });
 
@@ -268,7 +273,7 @@ describe("a coupon link and the cart", () => {
     assert.equal(total(), "45,00 zł");
     assert.deepEqual(told, [{ projectID: TEST_KEY, code: "lato" }]);
     assert.equal(link.isLinkCoupon(TEST_KEY, "lato"), true);
-    assert.equal(focused(), removeButton());
+    assert.equal(focused(), "couponRemove");
   });
 
   it("leaves a code of the site and a parameter of the site alone", async () => {
@@ -302,7 +307,7 @@ describe("a coupon link and the cart", () => {
     assert.equal(page.win.sessionStorage.getItem(`bitsnap_link_coupon:${TEST_KEY}`), null);
     assert.deepEqual(told, [{ projectID: TEST_KEY }]);
     assert.equal(message(), "Kod LATO usunięty. Kupisz w zwykłej cenie.");
-    assert.equal(focused(), action("couponRestore"));
+    assert.equal(focused(), "couponRestore");
   });
 
   it("lets go of an old link, not of a visit in another tab or of a code the shop put in", () => {

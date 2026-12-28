@@ -1133,7 +1133,7 @@
 }
 
 /* The line above says it to the eye. */
-[data-bitsnap-checkout] .bsc-coupon-note[data-hidden] {
+[data-bitsnap-checkout] .bsc-coupon-note:where([data-hidden]) {
     position: absolute;
     width: 1px;
     height: 1px;

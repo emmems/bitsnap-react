@@ -419,15 +419,16 @@ function CartCouponLine() {
   const { coupon, removeCoupon, restoreCoupon, retryCoupon, removedCoupon, currency, locale } = useCartController();
   const text = useCheckoutTextResolver();
   const block = React.useRef<HTMLDivElement>(null);
-  const [acted, setActed] = React.useState(0);
+  const acted = React.useRef(false);
   const status = coupon?.status ?? (removedCoupon != null ? "removed" : undefined);
-  // The button the buyer used may go away with what it did: focus goes to the action in its place.
-  React.useEffect(() => {
+  // The button the buyer used may go away with what it did: focus goes to the action in its place. Before the browser
+  // paints, and also when the drawer's focus trap already took the focus to the drawer itself.
+  React.useLayoutEffect(() => {
     const focused = document.activeElement;
-    if (acted > 0 && (focused == null || focused === document.body || !focused.isConnected)) {
-      block.current?.querySelector("button")?.focus();
-    }
-  }, [acted, status]);
+    if (!acted.current || block.current == null) return;
+    if (focused == null || focused.contains(block.current)) block.current.querySelector("button")?.focus();
+    acted.current = false;
+  }, [status]);
 
   const code = coupon?.code ?? removedCoupon;
   if (code == null) return null;
@@ -482,8 +483,8 @@ function CartCouponLine() {
             className="bsc-coupon-action"
             data-bitsnap-checkout-action={label}
             onClick={() => {
+              acted.current = true;
               press();
-              setActed((count) => count + 1);
             }}
           >
             {say(label)}
