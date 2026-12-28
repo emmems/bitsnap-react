@@ -20,6 +20,8 @@ export type EmailCodeLoginFormProps = {
   emailInputId?: string;
   /** `id` of the code input; unique per instance by default. */
   codeInputId?: string;
+  /** Shown under the e-mail field, in the space kept for messages, while there is none. */
+  emailHint?: string;
   className?: string;
   /** Classes of the two primary buttons (brand colors). */
   buttonClassName?: string;
@@ -48,6 +50,7 @@ export function EmailCodeLoginForm({
   emailPlaceholder,
   emailInputId,
   codeInputId,
+  emailHint,
   className,
   buttonClassName,
   children,
@@ -89,6 +92,9 @@ export function EmailCodeLoginForm({
         {success && <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0" />}
         <span>{notice != null && !isError ? notice.text : null}</span>
       </p>
+      {emailHint && notice == null && login.step === "email" && (
+        <p className="text-muted-foreground text-balance">{emailHint}</p>
+      )}
     </div>
   );
   const emailInvalid =

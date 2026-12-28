@@ -623,7 +623,8 @@ assert.ok(
   // parsing (reusing mergeConfig) took the script to 14229 B gzipped.
   // 15.25 KB since 1.59.3: the event contract of @bitsnap/core 0.4.1, which the consent code carries along, took the
   // script to 15338 B gzipped.
-  assert.ok(gzipped < 15.25 * 1024, `dist/embed/consent.js is ${gzipped} bytes gzipped (limit 15616)`);
+  // 16 KB since 1.61.0: the slim bar (`data-position="bar"`), mostly its styles, took the script to 16248 B gzipped.
+  assert.ok(gzipped < 16 * 1024, `dist/embed/consent.js is ${gzipped} bytes gzipped (limit 16384)`);
 }
 
 // Shop search: a subpath of its own, so a shop without it downloads nothing of it.

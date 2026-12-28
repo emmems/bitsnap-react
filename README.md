@@ -75,13 +75,26 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
-## 1.61.0
+## 1.62.0
 
 - **Coupon links.** A link to your site with `?coupon=CODE` puts the code in the cart. The drawer shows what it takes off
   this cart and the total after the discount, or why it does not work yet and how much is missing. The buyer can remove
   the code, bring it back and ask again after a failed check, and the checkout gets the same code. The code leaves the
   cart after a paid order and, when nothing was bought, a day after the last link. A code your site sets itself stays, and
-  `couponLinks={false}` turns reading the address off. See [Coupon links](#coupon-links-since-1610).
+  `couponLinks={false}` turns reading the address off. See [Coupon links](#coupon-links-since-1620).
+
+## 1.61.0
+
+- **`PanelLogin` has a lighter look:** one centred column on the page instead of a card. The colours and the logo of the
+  shop work as before. The sentence about the code now stands under the e-mail field, where messages appear.
+- **Google, Apple and Facebook are icons in one row, always above the form.** Their names are the tooltip and what a
+  screen reader says. The page keeps room for the row while it asks for the providers, so the form does not move; when
+  there are none, the room goes above the logo. The note about the provider is at the foot of the page.
+- **New prop `socialProviders`** of `PanelLogin`: the providers, when the page knows them already, so it does not wait.
+- The question "Masz już kod?" before the link "Mam już kod" is gone; `texts.haveCodePrompt` brings it back.
+- The text `socialDividerBelow` has no use any more. The key is still accepted.
+- **Consent script:** `data-position="bar"` shows a slim bar at the bottom edge, and `data-short-description` its text.
+  See [A slim bar](#a-slim-bar-since-1610). Every other position looks as before.
 
 ## 1.60.1
 
@@ -1230,7 +1243,7 @@ discount applies at checkout. A buyer who is not signed in, in a shop with
 customer discounts, sees `[data-bitsnap-checkout-notice="customer-discount-sign-in"]`
 under the total. On any failure the footer stays as before.
 
-#### Coupon links (since 1.61.0)
+#### Coupon links (since 1.62.0)
 
 `https://your-shop.example/?coupon=CODE` works on every page with `<BitsnapCheckout>`; the seller copies such links in the
 Bitsnap dashboard. The server decides what the code does to exactly this cart (`GET .../coupons/public/check`), the same
@@ -3147,12 +3160,12 @@ page (`/`) and "Sign out". Before 1.60.0 such a page reloaded itself for ever.
 
 #### Sign in with Google, Apple or Facebook (since 1.60.0)
 
-`PanelLogin` shows "Continue with Google / Apple / Facebook" next to the e-mail
-form, for the providers Bitsnap has turned on. They stand above the form when
-they are known within half a second and the customer has not touched the page
-yet, else below it, and always below a form your server rendered: the form never
-moves while the customer uses it. The code from the e-mail always stays. On your
-own site you need:
+`PanelLogin` shows the logos of Google, Apple and Facebook in one row above the
+e-mail form, for the providers Bitsnap has turned on. "Continue with Google" is
+the tooltip and the name for screen readers. The page keeps room for the row
+while it asks which providers there are, so the form never moves; when there are
+none, that room goes above the logo. The code from the e-mail always stays. On
+your own site you need:
 
 1. `bitsnap-react` 1.60.0 or newer,
 2. your project ID: `setProjectID("your-project-id")` before `PanelProvider`
@@ -3169,6 +3182,10 @@ theirs runs on your page. The customer goes to the provider and then sees the
 name Bitsnap there, comes back to the same login page, and the panel opens. Your
 router has to keep the query of the address: the way back adds `bs_auth` or
 `bs_auth_error`, and `PanelLogin` removes them at once.
+
+If your server already knows the providers, pass them as
+`socialProviders={["google", "apple"]}`: the page then does not ask for them, and
+with an empty list it leaves no room.
 
 To leave only the code from the e-mail:
 
@@ -3190,8 +3207,8 @@ If your site sets a Content Security Policy, `connect-src` needs
 `https://bitsnap.pl`, as for the rest of the panel. The look of the buttons
 follows the brand rules of the providers, so it does not change with your theme.
 The texts can be replaced through `texts`: `socialGoogle`, `socialApple`,
-`socialFacebook`, `socialNotice`, `socialPrivacy`, `socialDivider` (links above
-the form), `socialDividerBelow`, `socialSigningIn`, `socialUseCode`, `socialCancelled`, `socialFailed`.
+`socialFacebook`, `socialNotice`, `socialPrivacy`, `socialDivider`,
+`socialSigningIn`, `socialUseCode`, `socialCancelled`, `socialFailed`.
 
 A provider account can be connected to the customer's account once, with a code
 from the e-mail. The "Konto" screen of the all-shops panel then lists it under
@@ -3574,7 +3591,7 @@ An embeddable cookie banner with "Reject all" (outlined) and "Accept all" (fille
 <script src="https://bitsnap.pl/embed/v1/consent.js" data-project="pk_…" defer></script>
 ```
 
-The standalone file is `dist/embed/consent.js` (about 14 KB gzipped, no React). Attributes: `data-project`, `data-theme="auto|light|dark"`, `data-locale="auto|pl|en"`, `data-position="center|bottom|bottom-left|bottom-right"`, `data-equal-buttons="true|false"` (see [Equal buttons](#equal-buttons)), `data-privacy-url`, `data-scope="project"`, `data-api-host`, `data-collect-host`, `data-gcm="on|off"`, `data-categories="analytics,marketing"` (used when there is no remote config), `data-reload-on-withdraw="true"`.
+The standalone file is `dist/embed/consent.js` (about 16 KB gzipped, no React). Attributes: `data-project`, `data-theme="auto|light|dark"`, `data-locale="auto|pl|en"`, `data-position="center|bottom|bottom-left|bottom-right|bar"` (see [A slim bar](#a-slim-bar-since-1610)), `data-equal-buttons="true|false"` (see [Equal buttons](#equal-buttons)), `data-privacy-url`, `data-scope="project"`, `data-api-host`, `data-collect-host`, `data-gcm="on|off"`, `data-categories="analytics,marketing"` (used when there is no remote config), `data-reload-on-withdraw="true"`.
 
 For a live preview in a settings page, add `data-preview="on"`: the banner is shown on every load, nothing is read from or written to the cookie, and nothing is sent to the collect host. `data-title` and `data-description` replace the banner heading and text (the same options exist as `preview`, `title` and `description` in the core `ConsentOptions`).
 
@@ -3608,6 +3625,16 @@ By default "Reject all" is outlined and "Accept all" is filled. Both have the sa
 ```
 
 The project config can carry `equalButtons` as well. A value on the page wins over it, so `false` switches it off; any attribute value other than `true` or `false` is ignored. Changing the option never asks visitors for consent again.
+
+### A slim bar (since 1.61.0)
+
+`data-position="bar"` shows a thin bar at the bottom edge: one line on a computer, at most three short lines on a phone. It has the text, "Settings" and "Privacy policy" as links, and "Reject" and "Accept" as two equal buttons. There is no logo, heading or "Powered by". The page gets as much room at its end as the bar takes, so the bar never hides the last lines.
+
+```html
+<script src="https://bitsnap.pl/embed/v1/consent.js" data-project="pk_…" data-locale="en" data-position="bar" data-short-description="Essential cookies always work. With your consent, we collect statistics." defer></script>
+```
+
+`data-short-description` is the text of the bar, in the language of `data-locale`. The full description then stands at the top of "Settings". Without it the bar shows the full description. The option is for the script tag only (not `<BitsnapConsent />` or the project config), and it changes only the look: the choice, the cookie and the banner version stay the same.
 
 ### Loading scripts after consent
 
