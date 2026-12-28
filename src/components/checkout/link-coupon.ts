@@ -101,6 +101,8 @@ export function adoptLinkCoupon(projectID: string, cart: StoredCode, { readsAddr
  */
 export function forgetLinkCoupon(projectID: string, code: string | undefined, { tell }: { tell: boolean }): boolean {
   if (typeof window === "undefined" || code == null || !isLinkCoupon(projectID, code)) return false;
+  // Paid with a code the buyer or the site set: it stays, as it does without a link.
+  if (!tell && readMark(projectID)?.own === true) return false;
   try {
     localStorage.removeItem(MARK_KEY);
     sessionStorage.removeItem(visitKey(projectID));
