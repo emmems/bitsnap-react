@@ -10,6 +10,13 @@ import { setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/rea
  * lets the buyer take it off, and never shows a discount the server did not confirm.
  */
 
+// "Next step" goes on only after every price was on screen for a second (the
+// price gate, D18): the tests move this clock instead of waiting.
+const realNow = Date.now;
+let clockOffset = 0;
+Date.now = () => realNow() + clockOffset;
+const lookAtCart = () => void (clockOffset += 1500);
+
 const page = setupReactPage();
 
 let React: typeof import("react");
@@ -44,6 +51,7 @@ const applied = (discountMinor: number) => json({ isValid: true, cart: { status:
 
 const roots: Array<{ unmount: () => void }> = [];
 let checks: string[] = [];
+let purchases: { couponCode?: string }[] = [];
 let answer: () => Response | Promise<Response>;
 const originalError = console.error;
 const originalWarn = console.warn;
@@ -55,12 +63,17 @@ beforeEach(() => {
   page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
   useCheckoutStore.setState({ isCartVisible: false, numberOfProductsInCart: 0, notice: undefined });
   checks = [];
+  purchases = [];
   answer = () => applied(500);
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("/coupons/public/check")) {
       checks.push(url);
       return answer();
+    }
+    if (url.endsWith("/public-commerce/buy")) {
+      purchases.push(JSON.parse(String(init?.body)));
+      return json({ success: false, code: "internal", error: "x" }, 500);
     }
     if (url.includes("/public-commerce/products")) return json({ success: true, result: [product] });
     if (url.includes("/public-commerce/countries")) return json([{ name: "Polska", code: "PL" }]);
@@ -114,6 +127,19 @@ describe("a coupon link and the cart", () => {
     assert.equal(asked.searchParams.get("items"), "var1,2");
     assert.equal(line(), "Kod LATO\u22125,00 zł");
     assert.equal(total(), "45,00 zł");
+  });
+
+  it("sends the code it shows with the purchase, and none after it was taken off", async () => {
+    visit("/?coupon=lato");
+    await openCart();
+    lookAtCart();
+    const pay = () => ($('[data-bitsnap-checkout-slot="checkoutButton"]') as HTMLButtonElement).click();
+    await React.act(async () => pay());
+    await wait(60);
+    await React.act(async () => removeButton()!.click());
+    await React.act(async () => pay());
+    await wait(60);
+    assert.deepEqual(purchases.map((purchase) => purchase.couponCode), ["lato", undefined]);
   });
 
   it("asks nothing and shows nothing without a code", async () => {

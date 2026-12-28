@@ -1067,6 +1067,7 @@ export function cartLinkRequest(
     askForNote: true,
     countries: checkout.country ? [checkout.country] : undefined,
     metadata: mergedMetadata,
+    ...(checkout.couponCode != null ? { couponCode: checkout.couponCode } : {}),
     locale,
   };
 }
