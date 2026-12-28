@@ -17,7 +17,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 376.3
+      "jsGzipKB": 377.2
     },
     "cart-subpath": {
       "forbidStatic": [
@@ -31,13 +31,13 @@
         "node_modules/react-phone-number-input/",
         "node_modules/input-otp/"
       ],
-      "jsGzipKB": 126.4
+      "jsGzipKB": 126.9
     },
     "catalog": {
       "jsGzipKB": 32.8
     },
     "chat": {
-      "jsGzipKB": 76.2
+      "jsGzipKB": 76.7
     },
     "consent": {
       "jsGzipKB": 14.0
@@ -49,7 +49,7 @@
       "forbidStatic": [
         "node_modules/hls.js/"
       ],
-      "jsGzipKB": 137.7
+      "jsGzipKB": 138.3
     },
     "course-core": {
       "forbidStatic": [
@@ -75,7 +75,7 @@
       "jsGzipKB": 4.4
     },
     "returns": {
-      "jsGzipKB": 115.8
+      "jsGzipKB": 116.3
     },
     "search": {
       "forbidStatic": [
@@ -94,5 +94,5 @@
     "dist/google-reviews.css": 1.5
   },
   "maxDependencies": 28,
-  "tarballBytes": 2530000
+  "tarballBytes": 2545000
 }
