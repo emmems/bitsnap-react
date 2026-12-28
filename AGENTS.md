@@ -120,6 +120,12 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
   framed from the panel origin the server reports at `GET <host>/api/panel-origin`
   (the API host when the server has none); the widget's message is accepted from
   that origin only. Code: `src/captcha/panel-origin.ts`.
+- Since 1.60.0 `PanelLogin` shows "Continue with Google / Apple / Facebook" for
+  the providers the server lists (`socialLogin={false}` turns it off). It needs
+  `setProjectID` and the site's `https` address in the project settings; do not
+  add a provider's script or your own button. Never put `rel="noreferrer"` on
+  the links and never drop the query on the login route (`bs_auth` comes back
+  there). Code: `src/panel/social-login/`.
 - Since 1.41.0 the all-shops panel's "Konto" screen lets the buyer change their
   e-mail address (new address, then a 6-digit code sent to it). It needs a
   session minted on the panel origin; shop panels only link to the all-shops

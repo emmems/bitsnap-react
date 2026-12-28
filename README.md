@@ -3072,6 +3072,48 @@ submits on the sixth digit. A pending code survives a reload or an app switch
 The returns widget and the notifications login use the same code field and
 messages.
 
+#### Sign in with Google, Apple or Facebook (since 1.60.0)
+
+`PanelLogin` shows "Continue with Google / Apple / Facebook" above the e-mail
+form, for the providers Bitsnap has turned on. The code from the e-mail always
+stays. On your own site you need:
+
+1. `bitsnap-react` 1.60.0 or newer,
+2. your project ID: `setProjectID("your-project-id")` before `PanelProvider`
+   mounts,
+3. the address of the site in the project settings on Bitsnap (the website
+   address or the "My account" page, for example `https://shop.example.com`),
+   served over `https` on the default port.
+
+There is nothing to register with Google, Apple or Facebook, and no script of
+theirs runs on your page. The customer goes to the provider and then sees the
+name Bitsnap there, comes back to the same login page, and the panel opens. Your
+router has to keep the query of the address: the way back adds `bs_auth` or
+`bs_auth_error`, and `PanelLogin` removes them at once.
+
+To leave only the code from the e-mail:
+
+```tsx
+<PanelLogin socialLogin={false} />
+```
+
+The buttons are also left out where such a sign-in cannot be finished:
+
+- in an `<iframe>` and in the browsers inside apps such as Instagram and
+  Facebook,
+- when the login page was opened with a `return_url`,
+- when the address of the page is not `https`, is longer than 2000 characters,
+  or has a parameter that holds an address itself (`?next=https://...`),
+- when the browser blocks `localStorage`: a random secret of the sign-in is kept
+  there for 10 minutes.
+
+If your site sets a Content Security Policy, `connect-src` needs
+`https://bitsnap.pl`, as for the rest of the panel. The look of the buttons
+follows the brand rules of the providers, so it does not change with your theme.
+The texts can be replaced through `texts`: `socialGoogle`, `socialApple`,
+`socialFacebook`, `socialNotice`, `socialPrivacy`, `socialDivider`,
+`socialSigningIn`, `socialUseCode`, `socialCancelled`, `socialFailed`.
+
 ## Complete Example
 
 ### App Entry Point
