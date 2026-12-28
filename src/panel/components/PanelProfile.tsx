@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { CircleCheck, LogOut } from "lucide-react";
 import { challengeOrigin } from "../../captcha/TurnstileChallenge";
 import { loadPanelOrigin } from "../../captcha/panel-origin";
@@ -6,21 +6,27 @@ import { getLocale, setLocale } from "../../components/checkout/locale";
 import { fillText } from "../../ui/email-code-login/texts";
 import { NotificationSettings } from "../notifications/NotificationSettings";
 import { usePanelConfig } from "../PanelProvider";
-import { getPanelSession } from "../session-storage";
+import { clearPanelSession, getPanelSession } from "../session-storage";
 import { getPanelTexts } from "../texts";
 import { hasPendingEmailChange, takeEmailChangedFlash } from "../email-change-pending";
+import { rpcProvider, useQuery } from "../../rpc-provider";
 import { PanelEmailChange } from "./PanelEmailChange";
+import { CARD, HEADING, ROW_BUTTON } from "./profile-styles";
 
 interface PanelProfileComponentProps {
   email: string | null;
   logout: () => void;
+  /** Signs out and opens the login page at the e-mail code. */
+  signInWithCode: () => void;
   onLocaleChange?: () => void;
   /** This panel's session; read from storage when not given. */
   accessToken?: string;
 }
 
-const HEADING = "mt-6 mb-2 text-sm font-medium text-neutral-600 dark:text-neutral-400";
-const CARD = "divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900";
+// The section and the logos are loaded only for a buyer with a connected account.
+const ConnectedAccounts = lazy<typeof import("../connected-accounts/ConnectedAccounts").default>(() =>
+  import("../connected-accounts/ConnectedAccounts").catch(() => ({ default: () => null as never })),
+);
 
 /**
  * The global panel's address (`<panel origin>/panel`): the panel origin the
@@ -42,17 +48,27 @@ function useGlobalPanelURL(host?: string): string {
   return `${origin}/panel`;
 }
 
-export default function PanelProfileComponent({ email, logout, onLocaleChange, accessToken }: PanelProfileComponentProps) {
+export default function PanelProfileComponent({ email, logout, signInWithCode, onLocaleChange, accessToken }: PanelProfileComponentProps) {
   const { projectID, host } = usePanelConfig();
   const [locale, updateLocale] = useState(getLocale);
   const texts = getPanelTexts(locale);
   // Only the all-shops panel may change the address: a shop's token is refused by the server.
   const isGlobal = !projectID;
-  const token = accessToken ?? getPanelSession(projectID, host);
+  // Kept for the life of the screen: when a disconnection ends the session, the message stays.
+  const [token] = useState(() => accessToken ?? getPanelSession(projectID, host));
   const canChange = isGlobal && !!token && !!email;
   const [changing, setChanging] = useState(() => canChange && !!email && hasPendingEmailChange(host, email));
   const [changedTo] = useState(() => (isGlobal ? takeEmailChangedFlash() : null));
   const panelURL = useGlobalPanelURL(host);
+  // Asked once per visit of the screen: `ConnectedAccounts` keeps the list from then on.
+  // An older server, a refusal and an error all mean no section.
+  const { data: connected } = useQuery(
+    rpcProvider.publicApi.userPanelListLoginIdentities,
+    { accessToken: token ?? "" },
+    { enabled: isGlobal && !!token, retry: false, refetchOnWindowFocus: false, staleTime: Infinity, gcTime: 0 },
+  );
+  const accounts = connected?.result.case === "success" ? connected.result.value.identities : [];
+  const [sessionEnded, setSessionEnded] = useState(false);
   const changeButton = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
@@ -73,7 +89,8 @@ export default function PanelProfileComponent({ email, logout, onLocaleChange, a
         <span className="min-w-0 break-words">{fillText(texts.emailChangeDone, { email: changedTo })}</span>
       </p>
     )}
-    {changing && canChange && token && email ? (
+    {/* After the session ended nothing else here would work. */}
+    {sessionEnded ? null : changing && canChange && token && email ? (
       <>
         <h4 className={HEADING}>{texts.emailChangeHeading}</h4>
         <div className={CARD}>
@@ -83,6 +100,7 @@ export default function PanelProfileComponent({ email, logout, onLocaleChange, a
             host={host}
             texts={texts}
             panelURL={panelURL}
+            signInWithCode={signInWithCode}
             onCancel={() => {
               returnFocus.current = true;
               setChanging(false);
@@ -114,7 +132,7 @@ export default function PanelProfileComponent({ email, logout, onLocaleChange, a
                 type="button"
                 aria-label={texts.emailChangeActionLabel}
                 onClick={() => setChanging(true)}
-                className="min-h-11 shrink-0 rounded-md border border-neutral-300 bg-white px-3 text-sm font-medium hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800"
+                className={ROW_BUTTON}
               >
                 {texts.emailChangeAction}
               </button>
@@ -129,7 +147,21 @@ export default function PanelProfileComponent({ email, logout, onLocaleChange, a
         </div>
       </>
     )}
-    <NotificationSettings heading={<h4 className={HEADING}>{texts.notificationsHeading}</h4>} />
-    <button type="button" onClick={logout} className="mt-6 flex min-h-11 w-full items-center gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-current dark:border-neutral-800 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-neutral-800"><LogOut className="h-5 w-5" aria-hidden="true" />{texts.logout}</button>
+    {accounts.length > 0 && token && (
+      <Suspense>
+        <ConnectedAccounts
+          accessToken={token}
+          connected={accounts}
+          locale={locale}
+          onSessionEnded={() => {
+            clearPanelSession(projectID, host);
+            setSessionEnded(true);
+          }}
+          signInWithCode={signInWithCode}
+        />
+      </Suspense>
+    )}
+    {!sessionEnded && <NotificationSettings heading={<h4 className={HEADING}>{texts.notificationsHeading}</h4>} />}
+    {!sessionEnded && <button type="button" onClick={logout} className="mt-6 flex min-h-11 w-full items-center gap-3 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-current dark:border-neutral-800 dark:bg-neutral-900 dark:text-red-400 dark:hover:bg-neutral-800"><LogOut className="h-5 w-5" aria-hidden="true" />{texts.logout}</button>}
   </section>;
 }

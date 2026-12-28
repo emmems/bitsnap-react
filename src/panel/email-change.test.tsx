@@ -36,6 +36,7 @@ before(async () => {
 type RequestResult = MessageInitShape<typeof UserPanelRequestEmailChangeResponseSchema>["result"];
 type ConfirmResult = MessageInitShape<typeof UserPanelConfirmEmailChangeResponseSchema>["result"];
 
+let codeSignIns = 0;
 let requestResult: RequestResult;
 let confirmResult: ConfirmResult;
 let requests: Array<ReturnType<typeof readRequest>>;
@@ -61,6 +62,7 @@ beforeEach(() => {
   page.win.sessionStorage.clear();
   savePanelSession(undefined, "old-token", "anna@example.com");
   resetPanelOriginCache();
+  codeSignIns = 0;
   requests = [];
   confirms = [];
   requestResult = { case: "success", value: { retryIn: 60, challengeId: "41" } };
@@ -114,7 +116,7 @@ async function mount(email: string | null = "anna@example.com") {
   await React.act(async () =>
     root.render(
       <PanelProvider analytics={false}>
-        <PanelProfile email={email} logout={() => {}} />
+        <PanelProfile email={email} logout={() => {}} signInWithCode={() => void (codeSignIns += 1)} />
       </PanelProvider>,
     ),
   );
@@ -252,6 +254,18 @@ describe("PanelProfile: e-mail change", () => {
     await requestCode();
     assert.match(alertText(), /zaloguj się ponownie/);
     assert.ok(button("Zaloguj się ponownie"));
+  });
+
+  it("a session through a connected account is sent to the code, also when it is refused at the confirmation", async () => {
+    confirmResult = { case: "failure", value: FailureMessage.EMAIL_CODE_REQUIRED };
+    await mount();
+    await requestCode();
+    await enterCode();
+    assert.match(doc().activeElement?.textContent ?? "", /^Zaloguj się kodem z maila, żeby to zrobić\./);
+    assert.equal(codeInput(), null);
+    assert.equal(alertText(), "");
+    await click(button("Wyloguj i użyj kodu z maila")!);
+    assert.equal(codeSignIns, 1);
   });
 
   it("when the change stands but no session came back, this device signs in again", async () => {

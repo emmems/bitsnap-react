@@ -19,6 +19,7 @@ import type { SelectedReturnLine } from "../../components/returns/state-machine"
 import type { ReturnsAppearance } from "../../components/returns/appearance";
 import type { ReturnsTexts } from "../../components/returns/texts";
 import { Button } from "../../ui/button";
+import { openLoginPage } from "../login-page";
 import { clearPanelSession } from "../session-storage";
 import { getPanelTexts, type PanelTexts } from "../texts";
 import type { PanelScreen } from "../types";
@@ -66,7 +67,7 @@ function redirectToLogin(
   if (dropToken) {
     clearPanelSession(projectID, host);
   }
-  window.location.href = loginURL;
+  openLoginPage(loginURL, projectID, host);
 }
 
 /** Count badge of "Do zwrotu" once the orders are loaded. */

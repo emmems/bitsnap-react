@@ -9,6 +9,7 @@ export {
   setHost,
   setLoginURL,
   setPanelConfig,
+  setPanelURL,
   setProjectID,
   setTheme,
 } from "./config";

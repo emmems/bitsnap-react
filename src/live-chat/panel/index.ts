@@ -91,8 +91,6 @@ export function mount(options: PanelOptions): Panel | undefined {
         </form>
       </div>
       <footer>
-        <button class="privacy-toggle" type="button" aria-controls="bchat-privacy" aria-expanded="false" hidden>${t.details}<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-        <div class="legal" id="bchat-privacy"><p>${t.processing} </p></div>
         <div class="notice" role="status" hidden></div>
         <div class="captcha" data-title="${t.captcha}"><p class="notice">${t.captchaHint}</p><button type="button">${t.popup}</button></div>
         <div class="attached" hidden><div><b dir="auto"></b><button type="button">${t.remove}</button></div><p role="status" id="bchat-disclosure"></p></div>
@@ -115,8 +113,6 @@ export function mount(options: PanelOptions): Panel | undefined {
   const log = find("[role=log]");
   const receiptStatus = find(".receipt-status");
   const olderButton = find<HTMLButtonElement>(".older");
-  const legal = find(".legal");
-  const privacyToggle = find<HTMLButtonElement>(".privacy-toggle");
   const replyStatus = find(".reply-status");
   const replyLabel = find(".reply-status span");
   const dots = typingDots("typing-dots");
@@ -150,10 +146,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     return link;
   };
   const privacy = httpsUrl(config.privacyUrl);
-  if (privacy) {
-    legal.firstElementChild?.append(makeLink(privacy, t.privacy));
-    menu.append(makeLink(privacy, t.privacy));
-  }
+  if (privacy) menu.append(makeLink(privacy, t.privacy));
   // Rebuilt on every menu open: on a single-page shop the page changes after mount.
   const reportHref = () => {
     const report = new URL("https://bitsnap.pl/zglos-naruszenie");
@@ -165,9 +158,6 @@ export function mount(options: PanelOptions): Panel | undefined {
   const reportLink = makeLink(reportHref(), t.abuse);
   menu.append(reportLink, addEmail);
   for (const link of menu.querySelectorAll("a")) link.setAttribute("role", "menuitem");
-  const retention = document.createElement("p");
-  retention.textContent = t.retention;
-  legal.append(retention);
   find("#bchat-title").textContent = shop;
   const avatar = find(".avatar");
   avatar.hidden = !config.texts?.shopName;
@@ -313,7 +303,6 @@ export function mount(options: PanelOptions): Panel | undefined {
     persisted = false;
     accepted = false;
     awaitReply();
-    privacyToggle.setAttribute("aria-expanded", "false");
     formats.hidden = true;
     forceEmail = false;
     emailAlreadySet = false;
@@ -463,6 +452,8 @@ export function mount(options: PanelOptions): Panel | undefined {
   function renderMessages(nearBottom: boolean, replying?: "agent" | "shop") {
     // `call`: the join address while the invite can be opened, "" for an expired or unsafe one.
     const rows: { id: string; body: string; label: string; divider?: "date" | "new-reply"; own?: boolean; state?: State; time?: string; retry?: Pending; className?: string; agent?: boolean; filename?: string; key?: string; call?: string; ring?: boolean }[] = [];
+    // The first message, at once and before the visitor can send anything: what happens to their data.
+    if (!pageUnavailable) rows.push({ id: "privacy", body: t.processing, label: shop, className: "row privacy" });
     // The greeting comes before the conversation, so it cannot arrive after its first message.
     if (messages.length || pending.length) stopTyping();
     if (greeting && !pageUnavailable) {
@@ -545,6 +536,7 @@ export function mount(options: PanelOptions): Panel | undefined {
         } else if (row.agent) {
           renderAnswer(bubble, row.body);
         } else bubble.textContent = row.body;
+        if (row.id === "privacy" && privacy) bubble.append(" ", makeLink(privacy, t.privacy));
         if (row.filename) {
           if (row.key) bubble.append(downloadButton(row.key, row.filename));
           else {
@@ -601,8 +593,6 @@ export function mount(options: PanelOptions): Panel | undefined {
     for (const button of emailCard.querySelectorAll("button")) button.disabled = identifying;
     olderButton.hidden = !(olderHasMore ?? pollingHasMore) || !thread;
     olderButton.disabled = loadingOlder;
-    const hasReply = history().some((message) => message.authorEmail === "shop");
-    retention.textContent = hasReply ? t.retentionReplied : t.retention;
     status.replaceChildren(lock || notice || (emailAlreadySet ? t.emailSet : ""));
     status.hidden = !status.textContent;
     if (contact && config.contactEmail && /^[^\s@?&]+@[^\s@?&]+$/.test(config.contactEmail)) {
@@ -610,8 +600,6 @@ export function mount(options: PanelOptions): Panel | undefined {
     }
     if (sendError.textContent !== sendFeedback) sendError.textContent = sendFeedback;
     composer.hidden = pageUnavailable;
-    privacyToggle.hidden = pageUnavailable || !accepted;
-    legal.hidden = pageUnavailable || (accepted && privacyToggle.getAttribute("aria-expanded") !== "true");
     uploadStatus.hidden = !upload;
     composer.setAttribute("aria-busy", String(busy));
     field.disabled = !!lock;
@@ -1189,10 +1177,6 @@ export function mount(options: PanelOptions): Panel | undefined {
     const last = controls[controls.length - 1];
     if (event.shiftKey && root.activeElement === first) { event.preventDefault(); last?.focus(); }
     if (!event.shiftKey && root.activeElement === last) { event.preventDefault(); first?.focus(); }
-  };
-  privacyToggle.onclick = () => {
-    privacyToggle.setAttribute("aria-expanded", String(legal.hidden));
-    render();
   };
   cancel.onclick = () => {
     upload?.abort("cancel");

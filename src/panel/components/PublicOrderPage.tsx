@@ -6,6 +6,7 @@ import { getLocale } from "../../components/checkout/locale";
 import { rpcProvider, useQuery } from "../../rpc-provider";
 import type { PublicOrderDetails } from "../../gen/proto/public/v1/public_api_pb";
 import { usePanelConfig } from "../PanelProvider";
+import { openLoginPage } from "../login-page";
 import { clearPanelSession, getPanelSession } from "../session-storage";
 import { getPanelTexts } from "../texts";
 import { usePanelRoot } from "../theme";
@@ -147,7 +148,7 @@ function OrderPageContent({
       // Same as the library and returns: an expired session signs out.
       clearPanelSession(projectID, host);
       if (typeof window !== "undefined") {
-        window.location.href = loginURL ?? "/panel/login";
+        openLoginPage(loginURL, projectID, host);
       }
     } else {
       setSessionRejected(true);

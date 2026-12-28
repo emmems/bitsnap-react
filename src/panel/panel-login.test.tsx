@@ -20,6 +20,7 @@ import { resetPanelOriginCache } from "../captcha/panel-origin.ts";
 import { setPanelConfig } from "./config.ts";
 import { panelFailureKind } from "./login-adapter.ts";
 import { resolvePanelLoginTexts } from "./login-texts.ts";
+import { panelEmailKey, panelSessionKey } from "./session-storage.ts";
 
 const page = setupReactPage();
 
@@ -445,6 +446,50 @@ describe("PanelLogin", () => {
       assert.deepEqual(navigated, ["https://bitsnap.pl/panel/"]);
     } finally {
       (globalThis as { window: unknown }).window = savedWindow;
+    }
+  });
+
+  it("stays, says so and offers a way on when the panel's address is not known", async () => {
+    let left = 0;
+    page.dom.virtualConsole.on("jsdomError", (error: Error) => {
+      if (/navigation/i.test(error.message)) left += 1;
+    });
+    const before = page.win.location.href;
+    page.win.history.replaceState(null, "", "/?page_id=12");
+    page.win.localStorage.setItem(panelSessionKey(TEST_KEY), "panel-token");
+    page.win.localStorage.setItem(panelEmailKey(TEST_KEY), "jane@example.com");
+    try {
+      await mount();
+      await settle(150);
+      assert.equal(left, 0, "it never loads itself again");
+      assert.equal(doc().querySelector("h1, [role=heading]")?.textContent, "Zalogowano");
+      assert.match(doc().body.textContent!, /Korzystasz z konta jane@example\.com\./);
+      assert.equal(emailInput(), null);
+      const home = Array.from(doc().querySelectorAll("a")).find((a) => a.textContent === "Przejdź na stronę główną");
+      assert.equal(home?.getAttribute("href"), "/");
+
+      await React.act(async () => buttonWith("Wyloguj się")!.click());
+      await settle();
+      assert.equal(page.win.localStorage.getItem(panelSessionKey(TEST_KEY)), null);
+      assert.ok(emailInput(), "the form, for another account");
+      assert.equal(left, 0);
+    } finally {
+      page.win.history.replaceState(null, "", before);
+    }
+  });
+
+  it("goes to setPanelURL", async () => {
+    let left = 0;
+    page.dom.virtualConsole.on("jsdomError", (error: Error) => {
+      if (/navigation/i.test(error.message)) left += 1;
+    });
+    setPanelConfig({ panelURL: "/moje-konto" });
+    page.win.localStorage.setItem(panelSessionKey(TEST_KEY), "panel-token");
+    try {
+      await mount();
+      assert.equal(left, 1);
+    } finally {
+      setPanelConfig({ panelURL: undefined });
     }
   });
 

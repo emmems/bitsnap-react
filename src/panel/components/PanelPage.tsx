@@ -1,6 +1,5 @@
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { useEffect, useState } from "react";
-import { rpcProvider, useMutation } from "../../rpc-provider";
 import { useUrlSearchParams } from "../hooks/useUrlSearchParams";
 import { InstrumentProvider, useInstrument } from "../../analytics/instrument";
 import { usePanelConfig } from "../PanelProvider";
@@ -26,9 +25,10 @@ import LazyPanelCourse from "./LazyPanelCourse";
 import LazyPanelMessages from "./LazyPanelMessages";
 import { usePanelChat } from "../chat-visibility";
 import PublicOrderPage from "./PublicOrderPage";
-import { clearPanelSession, getPanelEmail, getPanelSession } from "../session-storage";
-import { clearPendingEmailChanges } from "../email-change-pending";
-import { clearQrCache } from "./products/ticket/qr-cache";
+import { useEndSession } from "../end-session";
+import { openLoginPage } from "../login-page";
+import { getPanelEmail, getPanelSession } from "../session-storage";
+import { codeLoginURL } from "../social-login/return-to";
 
 export type PanelScreen =
   | "products"
@@ -131,27 +131,10 @@ const PanelPage = ({
   const accessToken = getPanelSession(projectID, host);
   const email = getPanelEmail(projectID, host);
 
-  const { mutateAsync: logoutUserAsync } = useMutation(
-    rpcProvider.publicApi.userPanelLogout,
-  );
-
-  async function logout() {
-    try {
-      if (accessToken) {
-        await logoutUserAsync({
-          accessToken: accessToken as string,
-        });
-      }
-    } finally {
-      // Clear local state even when the logout call fails (e.g. offline).
-      if (typeof window !== "undefined") {
-        clearPanelSession(projectID, host);
-        clearPendingEmailChanges(host);
-        clearQrCache();
-        window.location.reload();
-      }
-    }
-  }
+  const endSession = useEndSession();
+  const logout = () => endSession().then(() => window.location.reload());
+  const signInWithCode = () =>
+    endSession().then(() => openLoginPage(codeLoginURL(loginURL ?? "/panel/login"), projectID, host));
 
   const isGlobal = !projectID;
   const [panelParentRef] = useAutoAnimate();
@@ -299,14 +282,14 @@ const PanelPage = ({
 
   useEffect(() => {
     if (accessToken == null || accessToken.length === 0) {
-      window.location.href = loginURL ?? "/panel/login";
+      openLoginPage(loginURL, projectID, host);
       return;
     }
   }, []);
 
   useEffect(() => {
     if (accessToken == null || accessToken.length === 0) {
-      window.location.href = loginURL ?? "/panel/login";
+      openLoginPage(loginURL, projectID, host);
       return;
     }
   }, [activeScreen]);
@@ -464,6 +447,7 @@ useEffect(() => {
             email={email}
             accessToken={accessToken}
             logout={logout}
+            signInWithCode={signInWithCode}
             onLocaleChange={() => refreshLocale(value => value + 1)}
           />
         )}

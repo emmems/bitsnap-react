@@ -75,6 +75,25 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.60.0
+
+- **Sign in with Google, Apple or Facebook.** `PanelLogin` shows "Continue with ..." for the providers Bitsnap has turned
+  on, next to the code from the e-mail. It needs your site's address in the project settings. `socialLogin={false}`
+  leaves only the code. See [Sign in with Google, Apple or Facebook](#sign-in-with-google-apple-or-facebook-since-1600).
+- **Connected accounts** in the all-shops panel: the customer sees and disconnects them on the "Konto" screen.
+- **Fixed: a login page without "login" in its address no longer reloads for ever.** After a sign-in on
+  `/?page_id=12` or `/moje-konto/logowanie` the customer goes back to the page of the panel that sent them there, or to the
+  address of the new `setPanelURL("/moje-konto")`. When neither is known, the page says who is signed in, with a link to
+  the front page and "Sign out". Addresses like `/panel/login` work as before.
+- A login page on a host such as `login.example.com` stays on that host after a sign-in.
+- New keys of `texts` in `PanelLogin`, all optional: `social...`, `signedInTitle`, `signedInAs` (`{email}`),
+  `signedInHome`, `signOut`.
+
+## 1.59.4
+
+- **Live chat:** the privacy notice (why the shop processes the data, how long messages are kept, the shop's privacy
+  policy) is now the first message of the chat, followed by the greeting. It no longer takes space above the text field.
+
 ## 1.59.3
 
 - The analytics script sends the shop search events (`shop_search_performed`, `shop_search_zero_results`,
@@ -2984,6 +3003,8 @@ import {
 setProjectID("your-project-id");
 setLoginURL("/panel/login");
 setHost("https://api.bitsnap.pl");
+// Only when the login page's address has no "login" in it (since 1.60.0):
+// setPanelURL("/moje-konto");
 
 // Optional: Set theme
 setTheme({
@@ -3002,6 +3023,7 @@ setTheme({
 | ----------------------- | ---------------- | -------------------------------------------------------- |
 | `setProjectID`          | `string`         | Your Bitsnap project ID                                  |
 | `setLoginURL`           | `string`         | URL for login page (default: `/panel/login`)             |
+| `setPanelURL`           | `string`         | Page with the panel, for the way back after signing in (since 1.60.0, see [below](#after-signing-in)) |
 | `setHost`               | `string`         | Custom API host URL                                      |
 | `setTheme`              | `GetThemeOutput` | Theme configuration (logo, colors)                      |
 | `setAllowedReturnOrigins` | `string[]`    | Allowed return URL origins (auto-set by `setProjectID`)  |
@@ -3071,6 +3093,78 @@ submits on the sixth digit. A pending code survives a reload or an app switch
 
 The returns widget and the notifications login use the same code field and
 messages.
+
+#### After signing in
+
+The login page sends a signed-in customer to the first of these that is another
+page:
+
+1. the address given to `setPanelURL`,
+2. its own address without the word "login" (`/panel/login` leads to `/panel/`),
+3. the page of the panel that sent the customer to the login page, in this tab.
+
+So `/panel/login` needs nothing. For a login page without "login" in its address
+(`/?page_id=12`, `/moje-konto/logowanie`) call `setPanelURL("/moje-konto")` next
+to `setLoginURL`: it also serves customers who open the login page directly.
+When no page is known, the login page says who is signed in and offers the front
+page (`/`) and "Sign out". Before 1.60.0 such a page reloaded itself for ever.
+
+#### Sign in with Google, Apple or Facebook (since 1.60.0)
+
+`PanelLogin` shows "Continue with Google / Apple / Facebook" next to the e-mail
+form, for the providers Bitsnap has turned on. They stand above the form when
+they are known within half a second and the customer has not touched the page
+yet, else below it, and always below a form your server rendered: the form never
+moves while the customer uses it. The code from the e-mail always stays. On your
+own site you need:
+
+1. `bitsnap-react` 1.60.0 or newer,
+2. your project ID: `setProjectID("your-project-id")` before `PanelProvider`
+   mounts,
+3. the address of the site in the project settings on Bitsnap, as the website
+   address or the "My account" page, served over `https` on the default port.
+   Enter the address only: `https://shop.example.com`. Bitsnap ignores one with
+   a path, such as `https://shop.example.com/konto`.
+
+The buttons never show on `localhost`, so try them on the published site.
+
+There is nothing to register with Google, Apple or Facebook, and no script of
+theirs runs on your page. The customer goes to the provider and then sees the
+name Bitsnap there, comes back to the same login page, and the panel opens. Your
+router has to keep the query of the address: the way back adds `bs_auth` or
+`bs_auth_error`, and `PanelLogin` removes them at once.
+
+To leave only the code from the e-mail:
+
+```tsx
+<PanelLogin socialLogin={false} />
+```
+
+The buttons are also left out where such a sign-in cannot be finished:
+
+- in an `<iframe>` and in the browsers inside apps such as Instagram and
+  Facebook,
+- when the login page was opened with a `return_url`,
+- when the address of the page is not `https`, is longer than 2000 characters,
+  or has a parameter that holds an address itself (`?next=https://...`),
+- when the browser blocks `localStorage`: a random secret of the sign-in is kept
+  there for 35 minutes, longer than a sign-in may take.
+
+If your site sets a Content Security Policy, `connect-src` needs
+`https://bitsnap.pl`, as for the rest of the panel. The look of the buttons
+follows the brand rules of the providers, so it does not change with your theme.
+The texts can be replaced through `texts`: `socialGoogle`, `socialApple`,
+`socialFacebook`, `socialNotice`, `socialPrivacy`, `socialDivider` (links above
+the form), `socialDividerBelow`, `socialSigningIn`, `socialUseCode`, `socialCancelled`, `socialFailed`.
+
+A provider account can be connected to the customer's account once, with a code
+from the e-mail. The "Konto" screen of the all-shops panel then lists it under
+"Połączone konta" / "Connected accounts", where the customer can disconnect it.
+Without a connected account nothing changes on that screen, and a shop's panel
+never shows the list. A customer who signed in through a connected account has
+to sign in with a code from the e-mail to change the address: the panel says so
+and opens the login page at the e-mail form (your `loginURL`, with
+`bs_auth_error=use_code`).
 
 ## Complete Example
 
@@ -3560,6 +3654,9 @@ The chat can also speak first with a **proactive message**. It has two looks:
   up to two answers. You get it by adding `replies`. It stays until the visitor
   closes it. A click on an answer opens the chat with the answer in the text
   field. Nothing is sent until the visitor presses Send.
+
+The panel always opens with the privacy notice as its first message. The
+greeting, or the text of the clicked message, comes right after it.
 
 Both looks start with **typing dots for about 1 second**, then the text (and the
 answers) replace them. The panel does the same with its greeting the first time

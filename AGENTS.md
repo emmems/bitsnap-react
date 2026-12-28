@@ -114,16 +114,34 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
 - For the panel, configure `setProjectID` and `setLoginURL("/panel/login")` on
   the client before mounting `<PanelProvider><Panel /></PanelProvider>`.
   Mount `<PanelProvider><PanelLogin /></PanelProvider>` at that login URL.
+  Keep "login" in that address; for another one (`/moje-konto/logowanie`) also call
+  `setPanelURL` with the panel's address (since 1.60.0). Code: `src/panel/login-page.ts`.
   `PanelLogin` takes optional `locale` (`"en"`; Polish by default) and `texts`.
   Since 1.34.0 it sends the shop's project id at login, so the buyer token is
   scoped to that shop (the all-shops panel sends none). Its security check is
   framed from the panel origin the server reports at `GET <host>/api/panel-origin`
   (the API host when the server has none); the widget's message is accepted from
   that origin only. Code: `src/captcha/panel-origin.ts`.
+- Since 1.60.0 `PanelLogin` shows "Continue with Google / Apple / Facebook" for
+  the providers the server lists (`socialLogin={false}` turns it off). It needs
+  `setProjectID` and the site's `https` address, without a path, in the project
+  settings, and never shows on `localhost`. Do not add a provider's script or
+  your own button. Never put `rel="noreferrer"` on the links and never drop the
+  query on the login route (`bs_auth` comes back there). The links go above the
+  form only while the buyer cannot be using it yet (`place.ts`).
+  Code: `src/panel/social-login/`.
 - Since 1.41.0 the all-shops panel's "Konto" screen lets the buyer change their
   e-mail address (new address, then a 6-digit code sent to it). It needs a
   session minted on the panel origin; shop panels only link to the all-shops
   panel. Code: `src/panel/components/PanelEmailChange.tsx`.
+- Since 1.60.0 the same screen lists the buyer's connected Google, Apple and
+  Facebook accounts and disconnects them. It is loaded only when the server lists
+  one. A removal can end this very session; only the list read again tells.
+  Code: `src/panel/connected-accounts/`.
+- A call refused with `EMAIL_CODE_REQUIRED` (a session through a connected
+  account) shows `SignInNotice` with a button that calls `signInWithCode` of
+  `PanelPage`: it signs out and opens `codeLoginURL(loginURL)`. Do the same for a
+  new action on the whole account, for example its deletion (not in the panel yet).
 - The e-mail-code logins (`PanelLogin`, `BitsnapReturns`, notifications) show
   the shop logo from the shop settings above the form (Bitsnap's logo when the
   shop has none). `showLogo={false}` hides it; `logoUrl` / `logoDarkUrl`
@@ -643,6 +661,9 @@ Contributors, code in `src/live-chat/`:
 - `speaker.ts` has the typing dots time (`TYPING_MS`) and the only way to render an
   avatar: `avatarImage` accepts `https://` addresses only and handles a broken image.
   The panel skips the dots for a message the visitor has just answered (`seen`).
+- The panel's first message is the privacy notice (row `privacy`): at once, without
+  dots, in every conversation. Do not move it behind the greeting: the visitor must
+  see it before they write.
 - `panel/reveal.ts` decides when a reply appears: at least 500 ms after the visitor's
   action and one by one, history at once. Every list from the server goes through its
   `sync`. A held message is not in the log, not read and not stored as `:seen`.

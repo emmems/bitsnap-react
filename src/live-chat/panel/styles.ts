@@ -58,6 +58,8 @@ export const styles = `
 .chat .bubble a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin-top:10px;padding:8px 12px;border:1px solid currentColor;border-radius:8px;font-weight:600;text-decoration:none}
 .chat .bubble a:hover{background:var(--bg)}
 .chat .bubble a svg{flex:0 0 16px;height:16px}
+.chat .privacy .bubble{font-size:13px;color:var(--muted)}
+.chat .privacy .bubble a{display:inline;padding:0;border:0;background:none;font-weight:400;text-decoration:underline}
 .chat .call{min-width:min(240px,100%);white-space:normal}
 .chat .call b{display:flex;align-items:center;gap:8px;margin-bottom:4px}
 .chat .call b svg{flex:0 0 20px;color:var(--accent-text)}
@@ -78,13 +80,7 @@ export const styles = `
 .chat input::placeholder,.chat textarea::placeholder{color:var(--muted)}
 .chat button.primary{background:var(--accent);color:var(--on-accent);padding:0 14px}
 .chat button.primary:hover:not(:disabled){filter:brightness(.93);background:var(--accent)}
-.chat footer{border-top:1px solid var(--line);padding:0 14px 12px;display:grid;grid-template-columns:minmax(0,1fr);max-height:65%;overflow:auto;overscroll-behavior:contain}
-.chat button.privacy-toggle{justify-self:start;margin-left:-6px;padding:0 6px;gap:6px;color:var(--muted);font-size:12px;font-weight:500;text-align:start}
-.chat .privacy-toggle svg{width:16px;height:16px;flex-shrink:0}
-.chat .privacy-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
-.chat .legal{font-size:12px;color:var(--muted);display:grid;gap:3px;margin-bottom:12px}
-.chat .privacy-toggle[hidden]+.legal{margin-top:12px}
-.chat .legal a{display:flex;align-items:center;min-height:44px}
+.chat footer{border-top:1px solid var(--line);padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr);max-height:65%;overflow:auto;overscroll-behavior:contain}
 .chat #bchat-types,.chat .upload{font-size:12px;color:var(--muted);margin-bottom:8px}
 .chat .upload{display:flex;gap:12px;align-items:center}
 .chat .upload div{display:grid;flex:1}
