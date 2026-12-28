@@ -157,6 +157,8 @@ export type CartController = {
     oneClick: boolean;
     /** Always the whole local cart. */
     items: WalletItem[];
+    /** The code of the cart needs the buyer's e-mail, which these buttons learn too late: they charge without it. */
+    ignoresCoupon: boolean;
   };
 
   countries: CartCountry[] | undefined;
@@ -502,17 +504,15 @@ function useCartControllerState(
   const {
     data: couponData,
     isPending: isCouponPending,
-    isPlaceholderData: isCouponPlaceholder,
     isFetching: isCouponFetching,
     refetch: askCouponAgain,
-  } = useQuery({
-    ...cartCouponQuery(
+  } = useQuery(
+    cartCouponQuery(
       canAskCoupon && projectID != null && couponCode != null
         ? { host: HOST, projectID, code: couponCode, items: askedCouponItems }
         : undefined,
     ),
-    placeholderData: keepPreviousData,
-  });
+  );
   const [removed, setRemoved] = React.useState<{ code: string; isFromLink: boolean }>();
   React.useEffect(() => setRemoved(undefined), [open]);
   const coupon: CartCouponView | null =
@@ -521,10 +521,31 @@ function useCartControllerState(
       : cartCouponView(couponCode, {
           answer: couponData,
           isAsked: canAskCoupon || waitsForLines,
-          isPending: waitsForLines || isCouponPending || (couponData == null && isCouponFetching),
-          isStale: isCouponPlaceholder || askedDiscountItems !== discountItemsSignature,
+          // An answer that is being checked again is not one to show.
+          isPending: waitsForLines || isCouponPending || isCouponFetching,
+          isStale: askedDiscountItems !== discountItemsSignature,
+          shown: { totalMinor: view.sum, currency: view.currency, isSettled: view.status === "fresh" || view.status === "unavailable-refresh" },
           outcome: discounts?.outcome,
         });
+  // "Free delivery over X" counts the cart with the code: a code that began or stopped to work changes the price.
+  const couponWorks = coupon == null ? false : coupon.status === "checking" ? undefined : coupon.status === "applied";
+  const couponWorked = React.useRef(couponWorks);
+  React.useEffect(() => {
+    if (couponWorks == null || couponWorked.current === couponWorks) return;
+    const isFirst = couponWorked.current == null;
+    couponWorked.current = couponWorks;
+    if (!isFirst) void queryClient.invalidateQueries({ queryKey: ["cart-delivery"] });
+  }, [couponWorks, queryClient]);
+  // A wallet payment was refused because the price changed: the cart must show the new one.
+  const walletPriceChanges = useCheckoutStore((state) => state.walletPriceChanges);
+  const seenPriceChanges = React.useRef(walletPriceChanges);
+  React.useEffect(() => {
+    if (seenPriceChanges.current === walletPriceChanges) return;
+    seenPriceChanges.current = walletPriceChanges;
+    cart.retry();
+    void queryClient.invalidateQueries({ queryKey: ["cart-coupon"] });
+    void queryClient.invalidateQueries({ queryKey: ["cart-delivery"] });
+  }, [walletPriceChanges, cart, queryClient]);
   const removeCoupon = () => {
     if (couponCode == null) return;
     const isFromLink = projectID != null && forgetLinkCoupon(projectID, couponCode, { tell: true });
@@ -944,7 +965,13 @@ function useCartControllerState(
     coupon,
     removeCoupon,
     restoreCoupon,
-    retryCoupon: canAskCoupon ? () => void askCouponAgain() : undefined,
+    retryCoupon: canAskCoupon
+      ? () => {
+          // The answer may be about newer prices than the ones on screen.
+          cart.retry();
+          void askCouponAgain();
+        }
+      : undefined,
     removedCoupon: removed?.code,
     delivery: askDelivery ? (deliveryData ?? null) : null,
     wallets: {
@@ -952,6 +979,8 @@ function useCartControllerState(
       inert: cart.walletsInert || unavailable.length > 0,
       oneClick,
       items: walletItems(view),
+      // The wallet gives the e-mail only with the payment, after the sheet showed the price.
+      ignoresCoupon: coupon?.status === "waiting" && (coupon.reason === "email" || coupon.reason === "club"),
     },
     countries,
     country: selectedCountry,

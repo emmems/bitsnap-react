@@ -131,7 +131,11 @@ export function cartDeliveryQuery(
   } as const;
 }
 
-/** What the cart's coupon code does to these lines. A failure is `null`: the payment decides. */
+/**
+ * What the cart's coupon code does to these lines. A failure is `null`: the payment decides. Never fresh: a code can end
+ * or run out at any moment, so it is asked again when the buyer comes back to the tab, brings the code back or changes
+ * the cart to one it had before, and when the code ends.
+ */
 export function cartCouponQuery(request: CartCouponRequest | undefined) {
   return {
     queryKey: [
@@ -143,10 +147,17 @@ export function cartCouponQuery(request: CartCouponRequest | undefined) {
     ],
     queryFn: (): Promise<CartCoupon | null> => (request == null ? Promise.resolve(null) : fetchCartCoupon(request)),
     enabled: request != null,
-    staleTime: CART_DISCOUNTS_STALE_MS,
+    staleTime: 0,
+    refetchInterval: (query: { state: { data?: CartCoupon | null } }) => {
+      const left = (query.state.data?.expiresAtMs ?? 0) - Date.now();
+      return left > 0 ? Math.min(left + 1000, MAX_TIMER_MS) : false;
+    },
     retry: false,
   } as const;
 }
+
+/** A longer timer fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** How long the buyer's discounts count as fresh (reopen, focus). */
 export const CART_DISCOUNTS_STALE_MS = 30_000;

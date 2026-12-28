@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
-import { create, toBinary, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
+import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
 import { resetTracker } from "@/src/analytics/core";
 import { collector, findPII, setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
 import {
   GetPreOrderDetailsResponseSchema,
   IsOneClickPaymentAvailableResponseSchema,
+  OneClickAuthorizePaymentRequestSchema,
   OneClickAuthorizePaymentResponseSchema,
+  type OneClickAuthorizePaymentRequest,
 } from "src/gen/proto/public/v1/public_api_pb";
 
 const page = setupReactPage();
@@ -30,6 +32,7 @@ class FakeApplePaySession {
     this.completed.push(result.status);
   }
   completeShippingMethodSelection() {}
+  completeCouponCodeChange() {}
 }
 (page.win as unknown as Record<string, unknown>).ApplePaySession = FakeApplePaySession;
 Object.assign(globalThis, { ApplePaySession: FakeApplePaySession });
@@ -48,6 +51,9 @@ before(async () => {
 
 const product = { id: "prod1", ownerID: "o", name: "Mug", description: null, price: 2500, currency: "PLN", metadata: {}, image_url: null };
 let authorizeSucceeds = true;
+let preOrder: MessageInitShape<typeof GetPreOrderDetailsResponseSchema>;
+let hasPriceChanged = false;
+let charges: OneClickAuthorizePaymentRequest[] = [];
 const roots: Array<{ unmount: () => void }> = [];
 const originalLog = console.log;
 const originalError = console.error;
@@ -62,18 +68,28 @@ function proto<T extends DescMessage>(schema: T, init: MessageInitShape<T>) {
 beforeEach(() => {
   resetTracker();
   authorizeSucceeds = true;
+  preOrder = { totalAmount: 2500, currency: "PLN", country: "PL" };
+  hasPriceChanged = false;
+  charges = [];
   FakeApplePaySession.instances = [];
   page.win.localStorage.setItem("checkout", JSON.stringify({ products: [] }));
   setProjectID(TEST_KEY);
-  globalThis.fetch = (async (input: string) => {
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
     const url = String(input);
     if (url.endsWith("/IsOneClickPaymentAvailable")) {
       return proto(IsOneClickPaymentAvailableResponseSchema, { applePay: true });
     }
     if (url.endsWith("/GetPreOrderDetails")) {
-      return proto(GetPreOrderDetailsResponseSchema, { totalAmount: 2500, currency: "PLN", country: "PL" });
+      return proto(GetPreOrderDetailsResponseSchema, preOrder);
     }
     if (url.endsWith("/AuthorizeOneClickPayment")) {
+      charges.push(fromBinary(OneClickAuthorizePaymentRequestSchema, new Uint8Array(await new Response(init?.body).arrayBuffer())));
+      if (hasPriceChanged) {
+        return new Response(JSON.stringify({ code: "failed_precondition", message: "price_changed" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       return proto(OneClickAuthorizePaymentResponseSchema, {
         isSuccess: authorizeSucceeds,
         redirectUrl: "",
@@ -180,6 +196,53 @@ describe("ApplePayButton analytics", () => {
     await React.act(async () => (session.oncancel as (e: unknown) => void)({}));
     assert.equal(seen.events.length, 0);
     assert.equal(page.pendingBeacons(), 0);
+  });
+});
+
+describe("ApplePayButton amount", () => {
+  const pay = (session: FakeApplePaySession) =>
+    React.act(async () => {
+      await (session.onpaymentauthorized as (e: unknown) => Promise<void>)({
+        payment: { token: { paymentData: {}, paymentMethod: {}, transactionIdentifier: "tx" } },
+      });
+    });
+  const status = () => page.win.document.querySelector('[data-bitsnap-checkout-part="wallet-busy"]')?.textContent;
+
+  it("sends the amount of the sheet: the first one, then the one of the last change with the delivery it has selected", async () => {
+    const session = await start(false);
+    await pay(session);
+    assert.equal(charges[0]?.shownTotalMinor, 2500);
+
+    preOrder = {
+      totalAmount: 3551,
+      currency: "PLN",
+      country: "PL",
+      selectedDeliveryMethod: "courier_1",
+      methods: [{ id: "courier_1", name: "Kurier", amount: 1301 }, { id: "box_2", name: "Paczkomat", amount: 900 }],
+    };
+    await React.act(async () => {
+      await (session.oncouponcodechanged as (e: unknown) => Promise<void>)({ couponCode: " lato " });
+    });
+    await pay(session);
+    assert.equal(charges[1]?.shownTotalMinor, 3551);
+    assert.equal(charges[1]?.order?.selectedDeliveryMethod, "courier_1");
+    assert.equal(charges[1]?.order?.couponCode, "lato");
+  });
+
+  it("says that the price changed and shows the new one next time", async () => {
+    const session = await start(false);
+    preOrder = { totalAmount: 3000, currency: "PLN", country: "PL" };
+    hasPriceChanged = true;
+    await pay(session);
+    assert.deepEqual(session.completed, [FakeApplePaySession.STATUS_FAILURE]);
+    assert.match(status() ?? "", /nic nie pobraliśmy|didn't charge you/);
+    await settle();
+    hasPriceChanged = false;
+    await React.act(async () => page.win.document.querySelector<HTMLElement>("button, apple-pay-button, [role=button]")!.click());
+    await settle();
+    assert.equal(status(), "");
+    await pay(FakeApplePaySession.instances[1]!);
+    assert.equal(charges[1]?.shownTotalMinor, 3000);
   });
 });
 

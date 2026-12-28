@@ -1,14 +1,16 @@
 import React from "react";
-import CartProvider, { useCartProvider } from "./CartProvider";
+import CartProvider, { getCheckoutSelection, useCartProvider } from "./CartProvider";
 import { isErr } from "./lib/err";
 import { currentProjectID } from "./project-id";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   reportCheckoutStarted,
   walletEventItems,
 } from "@/src/analytics/shop-tools";
 import { sendAnalyticEvent } from "./frontent.analytics";
-import { useCheckoutText } from "./texts.context";
+import { useCheckoutStore } from "./state";
+import { isPriceChanged, shownTotal, type WalletShown } from "./wallet-shown";
+import { WalletStatus, type WalletFailure } from "./WalletStatus";
 import {
   InstrumentProvider,
   useInstrument,
@@ -78,11 +80,27 @@ function GooglePayButtonComponent({
   } = useCartProvider();
 
   const instrument = useInstrumentContext();
+  const queryClient = useQueryClient();
+  const [failure, setFailure] = React.useState<WalletFailure>();
+  const [isSheetOpen, setIsSheetOpen] = React.useState(false);
+  const shown = React.useRef<WalletShown>(undefined);
+  // The sheet opens with the total of this cart. The choices made in an open sheet change the stored cart too: they are
+  // answered to the sheet itself, and the button under it must not be taken away meanwhile.
+  const selection = getCheckoutSelection();
+  const cartKey = [
+    items.map((el) => `${el.id}:${el.quantity}`).join(","),
+    selection.country ?? "",
+    selection.couponCode ?? "",
+    selection.selectedDeliveryMethod ?? "",
+    selection.postalCode ?? "",
+  ].join("|");
+  const askedKey = React.useRef(cartKey);
+  if (!isSheetOpen) {
+    askedKey.current = cartKey;
+  }
   const { data: googlePayConfiguration } = useQuery({
-    queryKey: [
-      "get-google-pay-configuration",
-      items.map((el) => el.id).join(","),
-    ],
+    queryKey: ["get-google-pay-configuration", askedKey.current],
+    placeholderData: keepPreviousData,
     queryFn: () =>
       getGooglePayConfiguration({
         items: items.map((el) => ({
@@ -117,12 +135,19 @@ function GooglePayButtonComponent({
         buttonColor={buttonColor}
         style={style}
         existingPaymentMethodRequired={true}
-        onClick={() =>
+        onClick={() => {
+          setFailure(undefined);
+          setIsSheetOpen(true);
+          shown.current = shownTotal(
+            googlePayConfiguration.config.transactionInfo.totalPrice,
+          );
           instrument.track("payment_method_selected", {
             gateway: "google_pay",
             method: "google_pay",
-          })
-        }
+          });
+        }}
+        onCancel={() => setIsSheetOpen(false)}
+        onError={() => setIsSheetOpen(false)}
         environment={test === true ? "TEST" : "PRODUCTION"}
         onPaymentDataChanged={async (paymentData) => {
           sendAnalyticEvent({
@@ -154,6 +179,7 @@ function GooglePayButtonComponent({
           const config = await getGooglePayConfiguration({ items: [] });
           console.log("PAYMENT DATA CHANGED CONFIG", config);
           if (config.isAvailable) {
+            shown.current = shownTotal(config.config.transactionInfo.totalPrice);
             return {
               error: undefined,
               newShippingOptionParameters:
@@ -175,9 +201,15 @@ function GooglePayButtonComponent({
           try {
             const result = await completeGooglePayPaymentAsync({
               paymentData: paymentRequest,
+              shown: shown.current,
             });
             if (isErr(result)) {
-              console.log("apple pay error", result);
+              console.log("google pay error", result);
+              setFailure(isPriceChanged(result) ? "price" : "failed");
+              if (isPriceChanged(result)) {
+                void queryClient.invalidateQueries({ queryKey: ["get-google-pay-configuration"] });
+                useCheckoutStore.setState((state) => ({ walletPriceChanges: state.walletPriceChanges + 1 }));
+              }
               return;
             }
 
@@ -187,31 +219,13 @@ function GooglePayButtonComponent({
             }
           } catch (e) {
             console.warn("error completing google pay payment", e);
+          } finally {
+            setIsSheetOpen(false);
           }
         }}
       />
-      <WalletBusy busy={isPending} />
+      <WalletStatus busy={isPending} failure={failure} />
     </React.Suspense>
-  );
-}
-
-/**
- * The status under the Google Pay button: a spinner and a visually hidden
- * "Confirming your payment…" while the payment is confirmed. On the page
- * before that, so the text is announced (a region added with its text is
- * often silent); its own attribute styles it outside the cart too.
- */
-export function WalletBusy({ busy }: { busy: boolean }) {
-  const pendingText = useCheckoutText("expressPending");
-  return (
-    <span role="status" data-bitsnap-checkout-part="wallet-busy">
-      {busy ? (
-        <>
-          <span className="bsc-spinner" aria-hidden="true" />
-          <span data-bitsnap-checkout-part="sr">{pendingText}</span>
-        </>
-      ) : null}
-    </span>
   );
 }
 

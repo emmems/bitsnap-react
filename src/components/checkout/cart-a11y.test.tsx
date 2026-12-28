@@ -396,7 +396,7 @@ describe("cart line removal", () => {
 
 describe("Google Pay status", () => {
   it("announces the confirmation with a visually hidden status beside a spinner (S2)", async () => {
-    const { WalletBusy } = await import("./GooglePay.tsx");
+    const { WalletStatus } = await import("./WalletStatus.tsx");
     const { CheckoutTextsProvider } = await import("./texts.context.tsx");
     const container = doc().createElement("div");
     doc().body.appendChild(container);
@@ -406,7 +406,7 @@ describe("Google Pay status", () => {
       React.act(async () =>
         root.render(
           <CheckoutTextsProvider locale={locale}>
-            <WalletBusy busy={busy} />
+            <WalletStatus busy={busy} />
           </CheckoutTextsProvider>,
         ),
       );

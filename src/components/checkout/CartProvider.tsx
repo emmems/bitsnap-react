@@ -27,6 +27,7 @@ import { withClientParam } from "@/src/lib/client-header";
 import { HOST, setCustomHost } from "./constants";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { mapGooglePayConfiguration } from "./google.pay.mapper";
+import { walletPaymentError, type WalletShown } from "./wallet-shown";
 import { requestPaymentURL } from "./buy-request";
 import { buildURL } from "./helper.methods";
 import { Err, isErr } from "./lib/err";
@@ -55,7 +56,7 @@ import {
   type CheckoutProduct,
   type GooglePayConfig,
 } from "./validate";
-import { forgetLinkCoupon } from "./link-coupon";
+import { forgetLinkCoupon, ownCartCoupon } from "./link-coupon";
 import { getLocale, normalizeLocale } from "./locale";
 import {
   readSnapshot as readCartSnapshot,
@@ -187,6 +188,8 @@ export interface CartMethods {
   >;
   completeApplePayPayment: (args: {
     token: ApplePayJS.ApplePayPaymentToken;
+    /** What the sheet showed when the buyer approved it; the backend refuses to charge anything else. */
+    shown?: WalletShown;
     shippingContact?: ApplePayJS.ApplePayPaymentContact;
     billingContact?: ApplePayJS.ApplePayPaymentContact;
   }) => Promise<
@@ -198,6 +201,8 @@ export interface CartMethods {
   >;
   completeGooglePayPayment: (args: {
     paymentData: google.payments.api.PaymentData;
+    /** What the sheet showed when the buyer approved it; the backend refuses to charge anything else. */
+    shown?: WalletShown;
   }) => Promise<
     | Err
     | {
@@ -1273,8 +1278,10 @@ export const getCheckoutMethods: (
 
     async setCouponCodeIfPossible(couponCode?: string): Promise<Err | void> {
       const checkout = getCheckout();
-      checkout.couponCode = couponCode;
-      saveCheckout(checkout);
+      const before = checkout.couponCode;
+      const code = couponCode?.trim() || undefined;
+      saveCheckout({ ...checkout, couponCode: code });
+      if (projectID != null) ownCartCoupon(projectID, before, code);
     },
 
     async setPostalCode(postalCode?: string): Promise<Err | void> {
@@ -1459,6 +1466,7 @@ export const getCheckoutMethods: (
 
     async completeApplePayPayment(args: {
       token: ApplePayJS.ApplePayPaymentToken;
+      shown?: WalletShown;
       shippingContact?: ApplePayJS.ApplePayPaymentContact;
       billingContact?: ApplePayJS.ApplePayPaymentContact;
     }): Promise<
@@ -1515,10 +1523,12 @@ export const getCheckoutMethods: (
                 args.shippingContact?.phoneNumber ??
                 args.billingContact?.phoneNumber ??
                 undefined,
-              selectedDeliveryMethod: checkout.selectedDeliveryMethod,
+              // The sheet's own choice: a buyer who keeps the first method picks nothing.
+              selectedDeliveryMethod: args.shown?.deliveryMethod ?? checkout.selectedDeliveryMethod,
               postCode: checkout.postalCode,
               projectId: projectID,
             }),
+            shownTotalMinor: args.shown?.totalMinor,
             shippingAddress: create(AddressSchema, {
               line1: args.shippingContact?.addressLines?.[0] ?? "",
               city: args.shippingContact?.locality ?? "",
@@ -1549,12 +1559,13 @@ export const getCheckoutMethods: (
         };
       } catch (error) {
         console.error(error);
-        return Err("Failed to authorize payment");
+        return walletPaymentError(error);
       }
     },
 
     async completeGooglePayPayment(args: {
       paymentData: google.payments.api.PaymentData;
+      shown?: WalletShown;
     }): Promise<
       | Err
       | {
@@ -1604,6 +1615,7 @@ export const getCheckoutMethods: (
               postCode: args.paymentData.shippingAddress?.postalCode,
               projectId: projectID,
             }),
+            shownTotalMinor: args.shown?.totalMinor,
             shippingAddress: create(AddressSchema, {
               line1: args.paymentData.shippingAddress?.address1 ?? "",
               city: args.paymentData.shippingAddress?.locality ?? "",
@@ -1641,7 +1653,7 @@ export const getCheckoutMethods: (
         };
       } catch (error) {
         console.error(error);
-        return Err("Failed to authorize payment");
+        return walletPaymentError(error);
       }
 
       return {

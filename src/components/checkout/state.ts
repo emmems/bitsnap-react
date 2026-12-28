@@ -11,6 +11,8 @@ interface CheckoutStore {
   showCart: () => void;
   hideCart: () => void;
   setNumberOfProductsInCart: (numberOfProductsInCart: number) => void;
+  /** Grows when a wallet payment was refused because the price changed: an open cart asks for its prices again. */
+  walletPriceChanges: number;
 }
 
 export const useCheckoutStore = create<CheckoutStore>((set) => ({
@@ -19,6 +21,7 @@ export const useCheckoutStore = create<CheckoutStore>((set) => ({
   setNotice: (notice) => set((state) => ({ ...state, notice })),
   numberOfProductsInCart: 0,
   unavailableInCart: 0,
+  walletPriceChanges: 0,
   showCart: () => set((state) => ({ ...state, isCartVisible: true })),
   hideCart: () => set((state) => ({ ...state, isCartVisible: false })),
   setNumberOfProductsInCart: (numberOfProductsInCart: number) => set((state) => ({ ...state, numberOfProductsInCart: numberOfProductsInCart })),

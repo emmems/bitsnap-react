@@ -846,6 +846,13 @@
     color: var(--bsc-error);
 }
 
+[data-bitsnap-checkout] .bsc-wallets-coupon {
+    display: none;
+    font-size: var(--bsc-t13);
+    line-height: 1.4;
+    color: var(--bsc-muted);
+}
+
 [data-bitsnap-checkout] .bsc-wallets-note {
     display: flex;
     align-items: center;
@@ -872,6 +879,11 @@
 
 [data-bitsnap-checkout] :where(.bsc-express:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty))) .bsc-or {
     display: flex;
+}
+
+/* So does the note that they do not use the code of the cart. */
+[data-bitsnap-checkout] :where(.bsc-express:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty))) .bsc-wallets-coupon {
+    display: block;
 }
 
 [data-bitsnap-checkout] .bsc-or-line {
@@ -1127,6 +1139,14 @@
     font-size: var(--bsc-t13);
 }
 
+/* A code can be long and without a space: it breaks instead of pushing its amount out. */
+[data-bitsnap-checkout] .bsc-discount :where(span:first-child),
+[data-bitsnap-checkout] .bsc-coupon-note,
+[data-bitsnap-checkout] .bsc-wallets-coupon {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 [data-bitsnap-checkout] .bsc-coupon-note {
     line-height: 1.4;
     color: var(--bsc-muted);
@@ -1147,9 +1167,13 @@
     column-gap: 16px;
 }
 
-/* A quiet text button, still a 44 px target on a phone. */
+/* A quiet text button with a 44 px target. */
 [data-bitsnap-checkout] .bsc-coupon-action {
-    min-height: 32px;
+    min-width: 44px;
+    max-width: 100%;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+    text-align: start;
     font-size: var(--bsc-t13);
     color: var(--bsc-fg);
     text-decoration: underline;
@@ -1162,16 +1186,19 @@
     outline-offset: 2px;
 }
 
-@media (pointer: coarse) {
-    [data-bitsnap-checkout] .bsc-coupon-action {
-        min-height: 44px;
-    }
+/* What the buyer pays, when a code is in the cart: the strongest number of the footer. */
+[data-bitsnap-checkout] .bsc-total-whole {
+    grid-column: 1 / -1;
 }
 
-[data-bitsnap-checkout] .bsc-total-with-delivery {
-    font-size: var(--bsc-t14);
+[data-bitsnap-checkout] .bsc-total-whole :where(.bsc-total-label) {
     font-weight: 600;
     color: var(--bsc-fg);
+}
+
+[data-bitsnap-checkout] .bsc-total-value:where([data-bitsnap-checkout-secondary]) {
+    font-size: var(--bsc-t14);
+    font-weight: 500;
 }
 
 [data-bitsnap-checkout] .bsc-discount-sale {
@@ -1367,6 +1394,9 @@
     display: flex;
     justify-content: center;
     margin-top: 8px;
+    font-size: var(--bsc-t13, 13px);
+    line-height: 1.4;
+    text-align: center;
 }
 
 [data-bitsnap-checkout-part="wallet-busy"]:where(:empty) {

@@ -9,13 +9,17 @@ import { HOST } from "./constants";
 import { isErr } from "./lib/err";
 import { currentProjectID } from "./project-id";
 import { round } from "./lib/round.number";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import React from "react";
 import {
   reportCheckoutStarted,
   walletEventItems,
 } from "@/src/analytics/shop-tools";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutText } from "./texts.context";
+import { useCheckoutStore } from "./state";
+import { isPriceChanged, shownTotal } from "./wallet-shown";
+import { WalletStatus, type WalletFailure } from "./WalletStatus";
 import {
   InstrumentProvider,
   useInstrument,
@@ -105,6 +109,8 @@ function ApplePayButtonComponent({
   } = useCartProvider();
   const instrument = useInstrumentContext();
   const paymentForCartText = useCheckoutText("paymentForCart");
+  const queryClient = useQueryClient();
+  const [failure, setFailure] = React.useState<WalletFailure>();
   const { data: isApplePayAvailable } = useQuery({
     queryKey: ["is-apple-pay-available"],
     queryFn: checkIfApplePayIsAvailable,
@@ -186,6 +192,12 @@ function ApplePayButtonComponent({
       items.find((el) => el.isDeliverable === true) != null;
     // The session has to be created inside the click, so country, currency
     // and total come from the backend's answer that was loaded beforehand.
+    setFailure(undefined);
+    let shown = shownTotal(loadedPreview.totalAmount);
+    /** The backend puts the chosen delivery first: the sheet has it selected. */
+    const show = (request: ApplePayJS.ApplePayPaymentRequest) => {
+      shown = shownTotal(request.total.amount, request.shippingMethods?.[0]?.identifier);
+    };
     const session = new ApplePaySession(14, {
       countryCode: loadedPreview.countryCode,
       merchantCapabilities: ["supports3DS"],
@@ -272,6 +284,7 @@ function ApplePayButtonComponent({
         throw new Error("Failed to get Apple Pay payment request");
       }
 
+      show(apRequest);
       session.completeShippingMethodSelection({
         newTotal: apRequest.total,
         newLineItems: apRequest.lineItems,
@@ -296,6 +309,7 @@ function ApplePayButtonComponent({
         }
 
         console.log("apRequest", apRequest);
+        show(apRequest);
         session.completeShippingContactSelection({
           newLineItems: apRequest.lineItems,
           newTotal: apRequest.total,
@@ -318,6 +332,7 @@ function ApplePayButtonComponent({
           throw new Error("Failed to get Apple Pay payment request");
         }
 
+        show(apRequest);
         session.completeCouponCodeChange({
           errors: isErr(result)
             ? [new ApplePayError("couponCodeInvalid")]
@@ -340,12 +355,18 @@ function ApplePayButtonComponent({
       try {
         const result = await completeApplePayPayment({
           token: event.payment.token,
+          shown,
           billingContact: event.payment.billingContact,
           shippingContact: event.payment.shippingContact,
         });
         if (isErr(result)) {
           console.log("apple pay error", result);
           report("fail");
+          setFailure(isPriceChanged(result) ? "price" : "failed");
+          if (isPriceChanged(result)) {
+            void queryClient.invalidateQueries({ queryKey: ["apple-pay-preview"] });
+            useCheckoutStore.setState((state) => ({ walletPriceChanges: state.walletPriceChanges + 1 }));
+          }
           session.completePayment({
             status: ApplePaySession.STATUS_FAILURE,
           });
@@ -379,12 +400,15 @@ function ApplePayButtonComponent({
 
   const ApplePayButton = appleButtonComponent();
   return (
-    <ApplePayButton
-      style={style}
-      buttonStyle={colorType}
-      type={buttonType}
-      onClick={beginSession}
-    />
+    <>
+      <ApplePayButton
+        style={style}
+        buttonStyle={colorType}
+        type={buttonType}
+        onClick={beginSession}
+      />
+      <WalletStatus failure={failure} />
+    </>
   );
 }
 

@@ -17,13 +17,19 @@ export const LINK_COUPON_REMOVED_EVENT = "bitsnap:link-coupon-removed";
 /** And that they put it back. */
 export const LINK_COUPON_RESTORED_EVENT = "bitsnap:link-coupon-restored";
 
-type Mark = { projectID: string; code: string; at: number };
+/** `own`: the buyer or the site typed the same code later, so another link does not replace it. */
+type Mark = { projectID: string; code: string; at: number; own?: true };
 
 function readMark(projectID: string): Mark | undefined {
   try {
     const mark = JSON.parse(localStorage.getItem(MARK_KEY) ?? "null") as Partial<Mark> | null;
     return mark?.projectID === projectID && typeof mark.code === "string"
-      ? { projectID, code: mark.code, at: typeof mark.at === "number" ? mark.at : 0 }
+      ? {
+          projectID,
+          code: mark.code,
+          at: typeof mark.at === "number" ? mark.at : 0,
+          ...(mark.own === true ? { own: true as const } : {}),
+        }
       : undefined;
   } catch {
     return undefined;
@@ -45,6 +51,23 @@ function remember(projectID: string, code: string): void {
   sessionStorage.setItem(visitKey(projectID), code);
 }
 
+/**
+ * The buyer typed a code (the coupon field of the Apple Pay sheet) or the site set one: from now on it is theirs, so no
+ * link replaces it and no old link takes it off. A code of a link that it replaces, or that was cleared, does not come
+ * back with a reload.
+ */
+export function ownCartCoupon(projectID: string, before: string | undefined, code: string | undefined): void {
+  if (typeof window === "undefined") return;
+  if (before !== code) forgetLinkCoupon(projectID, before, { tell: true });
+  const mark = readMark(projectID);
+  if (code == null || mark?.code !== code) return;
+  try {
+    localStorage.setItem(MARK_KEY, JSON.stringify({ ...mark, own: true } satisfies Mark));
+  } catch {
+    // Blocked storage: the cart keeps the code for this page.
+  }
+}
+
 type StoredCode = { read: () => string | undefined; write: (code: string | undefined) => void };
 
 /**
@@ -57,7 +80,7 @@ export function adoptLinkCoupon(projectID: string, cart: StoredCode, { readsAddr
   try {
     const stored = cart.read();
     const mark = readMark(projectID);
-    const isOwn = stored != null && stored !== mark?.code;
+    const isOwn = stored != null && (stored !== mark?.code || mark.own === true);
     const code = readsAddress ? linkCouponOf(window.location.search) : undefined;
     if (code != null && !isOwn) {
       if (stored !== code) cart.write(code);
@@ -66,7 +89,7 @@ export function adoptLinkCoupon(projectID: string, cart: StoredCode, { readsAddr
     }
     if (mark == null || Date.now() - mark.at < LINK_COUPON_MAX_AGE_MS) return;
     localStorage.removeItem(MARK_KEY);
-    if (stored === mark.code) cart.write(undefined);
+    if (stored === mark.code && !isOwn) cart.write(undefined);
   } catch {
     // Blocked storage: there is no stored cart to put the code in either.
   }

@@ -139,8 +139,16 @@ export type CheckoutTexts = {
   couponClub: string;
   /** What the cart lacks to the minimum of the coupon code, `{amount}`. */
   couponMissing: string;
-  /** After `couponMissing`: the price of the delivery counts as well. */
+  /** After `couponMissing`: that amount is without the delivery, and its price counts as well. */
   couponDeliveryCounts: string;
+  /** What the cart lacks to the minimum when the price of the delivery is known, `{amount}`. */
+  couponMissingWithDelivery: string;
+  /** The cart reaches the minimum with the price of the delivery. */
+  couponEnoughWithDelivery: string;
+  /** Above the express buttons: they do not use this code (chosen e-mails, club members), `{code}`. */
+  couponNotInWallets: string;
+  /** Label of the total of a cart with a coupon code that takes nothing off. */
+  products: string;
   /** The coupon code covers all the products, so it works only with a paid delivery, `{code}`. */
   couponDelivery: string;
   /** The coupon code is for chosen products and the cart has others, `{code}`. */
@@ -197,6 +205,8 @@ export type CheckoutTexts = {
   paymentMethodCodUnavailable: string;
   /** Status while the provider confirms a payment started from an express button. */
   expressPending: string;
+  /** After Apple Pay or Google Pay: the amount changed since the sheet showed it, so nothing was charged. */
+  walletPriceChanged: string;
   /** Status after the provider confirmed the payment. */
   expressConfirmed: string;
   /** Status when the provider reports a failed payment. */
@@ -290,15 +300,19 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponEmail: "The code {code} works for selected e-mail addresses. We'll check it once you give yours at checkout.",
     couponClub: "The code {code} is for club members. We'll check it once you confirm your e-mail at checkout.",
     couponMissing: "Add {amount} more to get the discount.",
-    couponDeliveryCounts: "The delivery cost counts too.",
+    couponDeliveryCounts: "That is before delivery, and its cost counts too.",
+    couponMissingWithDelivery: "Add {amount} more to get the discount, delivery included.",
+    couponEnoughWithDelivery: "With delivery that's enough. We'll check the code at checkout.",
+    couponNotInWallets: "The code {code} doesn't work with these buttons. To use it, go to checkout.",
+    products: "Products:",
     couponDelivery: "The code {code} covers the full price of the products. We'll take it off at checkout, once you choose a paid delivery.",
     couponProducts: "The code {code} works for selected products only, and your cart has others too. You'll pay the regular price.",
     couponApplied: "The code {code} takes {amount} off.",
     couponRetry: "Check again",
     couponRestore: "Bring back the code {code}",
     productsAfterDiscount: "Products after the discount:",
-    totalWithDelivery: "Total with delivery {amount}",
-    totalWithDeliveryFrom: "Total with delivery from {amount}",
+    totalWithDelivery: "Total with delivery:",
+    totalWithDeliveryFrom: "Total with delivery from:",
     couponRemove: "Remove the code {code}",
     couponRemoved: "The code {code} is removed. You'll pay the regular price.",
     discountNotApplied: "not applied",
@@ -325,6 +339,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     paymentMethodCodUnavailable:
       "Cash on delivery is not available for this order. Choose another way to pay.",
     expressPending: "Confirming your payment…",
+    walletPriceChanged: "The price has changed, so we didn't charge you. Check the new total and pay again.",
     expressConfirmed: "Payment confirmed. Thank you!",
     expressFailed: "The payment failed. Your cart is unchanged.",
     expressCancelled: "Payment cancelled. Your cart is unchanged.",
@@ -411,15 +426,19 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponEmail: "Kod {code} działa dla wybranych adresów e-mail. Sprawdzimy go przy płatności, gdy podasz swój.",
     couponClub: "Kod {code} jest dla członków klubu. Sprawdzimy go przy płatności, gdy potwierdzisz swój e-mail.",
     couponMissing: "Do rabatu brakuje {amount}.",
-    couponDeliveryCounts: "Koszt dostawy też się liczy.",
+    couponDeliveryCounts: "To kwota przed dostawą. Jej koszt też się liczy.",
+    couponMissingWithDelivery: "Do rabatu brakuje {amount}, licząc z dostawą.",
+    couponEnoughWithDelivery: "Z dostawą to już wystarczy. Sprawdzimy kod przy płatności.",
+    couponNotInWallets: "Kod {code} nie działa z tymi przyciskami. Żeby z niego skorzystać, przejdź do kasy.",
+    products: "Produkty:",
     couponDelivery: "Kod {code} obejmuje całą wartość produktów. Odejmiemy go przy płatności, gdy wybierzesz płatną dostawę.",
     couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne. Kupisz w zwykłej cenie.",
     couponApplied: "Kod {code} obniża cenę o {amount}.",
     couponRetry: "Sprawdź ponownie",
     couponRestore: "Przywróć kod {code}",
     productsAfterDiscount: "Produkty po rabacie:",
-    totalWithDelivery: "Razem z dostawą {amount}",
-    totalWithDeliveryFrom: "Razem z dostawą od {amount}",
+    totalWithDelivery: "Razem z dostawą:",
+    totalWithDeliveryFrom: "Razem z dostawą od:",
     couponRemove: "Usuń kod {code}",
     couponRemoved: "Kod {code} usunięty. Kupisz w zwykłej cenie.",
     discountNotApplied: "nie naliczono",
@@ -446,6 +465,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     paymentMethodCodUnavailable:
       "Płatność przy odbiorze nie jest dostępna dla tego zamówienia. Wybierz inną formę płatności.",
     expressPending: "Potwierdzamy płatność…",
+    walletPriceChanged: "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.",
     expressConfirmed: "Płatność potwierdzona. Dziękujemy!",
     expressFailed: "Płatność się nie udała. Koszyk pozostał bez zmian.",
     expressCancelled: "Płatność została anulowana. Koszyk pozostał bez zmian.",

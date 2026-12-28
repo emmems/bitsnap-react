@@ -97,9 +97,16 @@ export function CartOptions() {
       selectMethod,
       paymentMethodsRef,
       isStartingCheckout,
+      coupon,
     },
     shown,
   } = useCheckoutBlock();
+  const walletsNoteId = React.useId();
+  const notInWalletsText = useCheckoutText("couponNotInWallets");
+  const ignoredCode =
+    wallets.ignoresCoupon && coupon != null
+      ? notInWalletsText.replace("{code}", () => coupon.code.toUpperCase())
+      : undefined;
 
   // Taken once per mount: the drawer mounts this at each open, so a failed
   // chunk is retried at the next open, not at every render.
@@ -136,10 +143,17 @@ export function CartOptions() {
         // cart.css collapses this block when it shows nothing and shows the
         // "or" divider only under a real express button (`:has()`, N1, N2).
         <div className="bsc-express">
+          {ignoredCode != null && (
+            <p id={walletsNoteId} data-bitsnap-checkout-notice="wallets-without-coupon" className="bsc-wallets-coupon">
+              {ignoredCode}
+            </p>
+          )}
           {/* Inert while a line is unconfirmed or price-marked (D12, N1): no
               click or key starts a wallet; an open wallet sheet is untouched. */}
           <div
             data-bitsnap-checkout-wallets=""
+            role={ignoredCode != null ? "group" : undefined}
+            aria-describedby={ignoredCode != null ? walletsNoteId : undefined}
             aria-disabled={wallets.inert ? "true" : undefined}
             inert={wallets.inert}
             className="bsc-wallets"
@@ -286,14 +300,16 @@ export function CartFooter({
           text,
           money: (minor) => formatCurrency(minor, currency, locale),
         });
-  // The large number is not what the buyer pays when the products are sent: the whole amount stands under it. Nothing
-  // when only the payment can work it out.
-  const totalWithDelivery =
-    appliedCoupon == null || appliedCoupon.includesDelivery || !isTotalKnown || delivery == null || deliveryNote == null
+  // With a code in the cart the products are not what the buyer pays when they are sent: the whole amount stands under
+  // them, larger. Nothing when only the payment can work it out.
+  const whole =
+    coupon == null || appliedCoupon?.includesDelivery === true || !isTotalKnown || delivery == null || deliveryNote == null
       ? undefined
-      : text(delivery.from ? "totalWithDeliveryFrom" : "totalWithDelivery").replace("{amount}", () =>
-          formatCurrency(discountedTotal + (delivery.free ? 0 : delivery.amount), currency, locale),
-        );
+      : {
+          label: text(delivery.from ? "totalWithDeliveryFrom" : "totalWithDelivery"),
+          amount: formatCurrency(discountedTotal + (delivery.free ? 0 : delivery.amount), currency, locale),
+        };
+  const isDiscounted = coupon != null && isTotalKnown && discountedTotal < total;
 
   return (
     <div
@@ -315,26 +331,35 @@ export function CartFooter({
           className={cx("bsc-total-label", totalLabel.className)}
           style={totalLabel.style}
         >
-          {appliedCoupon != null ? text("productsAfterDiscount") : totalText}
+          {coupon == null ? totalText : text(isDiscounted ? "productsAfterDiscount" : "products")}
         </p>
         <p
           data-bitsnap-checkout-slot="totalValue"
+          data-bitsnap-checkout-secondary={whole != null ? "" : undefined}
           className={cx("bsc-total-value", totalValue.className)}
           style={totalValue.style}
         >
           {isTotalKnown ? formatCurrency(discountedTotal, currency, locale) : "…"}
         </p>
+        {/* On the page before its text, so a new total is announced. */}
+        <div data-bitsnap-checkout-part="total-with-delivery" aria-live="polite" className="bsc-summary bsc-total-whole">
+          {whole != null && (
+            <>
+              <span className={cx("bsc-total-label", totalLabel.className)} style={totalLabel.style}>
+                {whole.label}
+              </span>{" "}
+              <span className={cx("bsc-total-value", totalValue.className)} style={totalValue.style}>
+                {whole.amount}
+              </span>
+            </>
+          )}
+        </div>
         <div
           data-bitsnap-checkout-slot="summaryNote"
           aria-live="polite"
           className={cx("bsc-note", summaryNote.className)}
           style={summaryNote.style}
         >
-          {totalWithDelivery != null && (
-            <div data-bitsnap-checkout-part="total-with-delivery" className="bsc-total-with-delivery">
-              {totalWithDelivery}
-            </div>
-          )}
           {deliveryNote == null ? (
             text(showsDiscounts ? "shippingTaxesNext" : "extrasCalculatedNext")
           ) : (
@@ -416,7 +441,8 @@ export function CartFooter({
  * it. The server says the same when the payment starts, so the drawer never shows a discount the order does not have.
  */
 function CartCouponLine() {
-  const { coupon, removeCoupon, restoreCoupon, retryCoupon, removedCoupon, currency, locale } = useCartController();
+  const { coupon, removeCoupon, restoreCoupon, retryCoupon, removedCoupon, delivery, currency, locale } =
+    useCartController();
   const text = useCheckoutTextResolver();
   const block = React.useRef<HTMLDivElement>(null);
   const acted = React.useRef(false);
@@ -443,10 +469,21 @@ function CartCouponLine() {
   else if (coupon.status === "refused") message = say(coupon.reason === "products" ? "couponProducts" : "couponRefused");
   else if (coupon.status === "waiting" && coupon.reason !== "minimum") message = say(WAITING_TEXTS[coupon.reason]);
   else if (coupon.status === "waiting") {
+    // The delivery counts to the minimum as well: with its price when that is known, else in words.
+    const deliveryMinor =
+      coupon.deliveryCounts && delivery != null && !delivery.from && delivery.currency === coupon.currency
+        ? delivery.free
+          ? 0
+          : delivery.amount
+        : undefined;
+    const missing = coupon.missingMinor - (deliveryMinor ?? 0);
     message = [
       say("couponMinimum", money(coupon.minimumMinor, coupon.currency)),
-      coupon.missingMinor > 0 && say("couponMissing", money(coupon.missingMinor, coupon.currency)),
-      coupon.deliveryCounts && say("couponDeliveryCounts"),
+      coupon.missingMinor > 0 &&
+        (missing <= 0
+          ? say("couponEnoughWithDelivery")
+          : say(deliveryMinor != null ? "couponMissingWithDelivery" : "couponMissing", money(missing, coupon.currency))),
+      coupon.deliveryCounts && deliveryMinor == null && say("couponDeliveryCounts"),
     ]
       .filter(Boolean)
       .join(" ");
