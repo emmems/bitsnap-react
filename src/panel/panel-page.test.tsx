@@ -363,6 +363,7 @@ describe("Panel", () => {
       assert.equal(links[0]!.rel, "noopener noreferrer");
       // Two parcels: the link says which one, the way the e-mails do.
       assert.equal(links[0]!.textContent, "Śledź paczkę …0111 · DPD");
+      assert.equal(links[0]!.getAttribute("aria-label"), "Śledź paczkę …0111 · DPD, 62 00 111");
     });
 
     it("each copy button names its number, and says which one was copied", async () => {

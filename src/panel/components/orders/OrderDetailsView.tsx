@@ -444,29 +444,35 @@ function DeliverySection({
               {parcels.length === 1 ? texts.orderTracking : texts.orderTrackingMany}
             </p>
             <ul className="flex flex-col gap-3">
-              {parcels.map((parcel) => (
-                <li key={parcel.number} className="flex flex-col items-start">
-                  <CopyValue
-                    value={parcel.number}
-                    result={lastCopy?.number === parcel.number ? lastCopy.result : undefined}
-                    onResult={(result) => setLastCopy({ number: parcel.number, result })}
-                    texts={texts}
-                  />
-                  {parcel.url && (
-                    <a
-                      href={parcel.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-(--panel-accent-text-now) underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--panel-accent-text-now)"
-                    >
-                      {parcels.length > 1
-                        ? fillText(texts.orderTrackParcel, { parcel: parcelName(parcel.number), carrier: parcel.carrierName })
-                        : fillText(texts.orderTrackWith, { carrier: parcel.carrierName })}
-                      <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
-                    </a>
-                  )}
-                </li>
-              ))}
+              {parcels.map((parcel) => {
+                const track =
+                  parcels.length > 1
+                    ? fillText(texts.orderTrackParcel, { parcel: parcelName(parcel.number), carrier: parcel.carrierName })
+                    : fillText(texts.orderTrackWith, { carrier: parcel.carrierName });
+                return (
+                  <li key={parcel.number} className="flex flex-col items-start">
+                    <CopyValue
+                      value={parcel.number}
+                      result={lastCopy?.number === parcel.number ? lastCopy.result : undefined}
+                      onResult={(result) => setLastCopy({ number: parcel.number, result })}
+                      texts={texts}
+                    />
+                    {parcel.url && (
+                      <a
+                        href={parcel.url}
+                        // A screen reader hears the full number, not only the end of it.
+                        aria-label={`${track}, ${parcel.number}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-(--panel-accent-text-now) underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--panel-accent-text-now)"
+                      >
+                        {track}
+                        <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}
