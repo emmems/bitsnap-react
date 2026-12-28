@@ -9,7 +9,7 @@ import {
   type MessageInitShape,
 } from "@bufbuild/protobuf";
 import { resetTracker } from "@/src/analytics/core";
-import { setupReactPage, TEST_KEY } from "@/src/analytics/react-testing";
+import { collector, setupReactPage, TEST_KEY } from "@/src/analytics/react-testing";
 import {
   FailureMessage,
   GetLoginBrandingRequestSchema,
@@ -31,13 +31,14 @@ const SAFARI =
 
 let React: typeof import("react");
 let createRoot: typeof import("react-dom/client").createRoot;
+let hydrateRoot: typeof import("react-dom/client").hydrateRoot;
 let renderToString: typeof import("react-dom/server").renderToString;
 let PanelProvider: typeof import("../PanelProvider.tsx").PanelProvider;
 let PanelLogin: typeof import("../components/PanelLogin.tsx").PanelLogin;
 
 before(async () => {
   React = await import("react");
-  createRoot = (await import("react-dom/client")).createRoot;
+  ({ createRoot, hydrateRoot } = await import("react-dom/client"));
   ({ renderToString } = await import("react-dom/server"));
   ({ PanelProvider } = await import("../PanelProvider.tsx"));
   ({ PanelLogin } = await import("../components/PanelLogin.tsx"));
@@ -56,6 +57,8 @@ let signIn:
   | "offline";
 /** Holds the answer of `UserPanelLoginWithProvider` back until it is called. */
 let hold: Promise<void> | undefined;
+/** The same for `GetLoginBranding`. */
+let holdBranding: Promise<void> | undefined;
 let brandingRequests: string[];
 let signIns: Array<{ code: string; verifier: string }>;
 /** Attempts to leave or reload the page, which jsdom only reports. */
@@ -94,6 +97,7 @@ beforeEach(() => {
   panelOrigin = PANEL;
   signIn = { result: { case: "accessToken", value: "social-token" }, email: "jan@gmail.com" };
   hold = undefined;
+  holdBranding = undefined;
   brandingRequests = [];
   signIns = [];
   navigations = 0;
@@ -103,6 +107,7 @@ beforeEach(() => {
     if (url.endsWith("/api/panel-origin")) return Response.json({ panelOrigin });
     if (url.endsWith("/GetLoginBranding")) {
       brandingRequests.push(fromBinary(GetLoginBrandingRequestSchema, init!.body as Uint8Array).projectId);
+      await holdBranding;
       return branding ? proto(GetLoginBrandingResponseSchema, branding) : unimplemented();
     }
     if (url.endsWith("/UserPanelLoginWithProvider")) {
@@ -273,7 +278,7 @@ describe("PanelLogin: links to the providers", () => {
       links().map((link) => link.textContent),
       ["Continue with Google", "Sign in with Apple", "Continue with Facebook"],
     );
-    assert.match(doc().body.textContent!, /or with a code from e-mail/);
+    assert.match(doc().body.textContent!, /or with a code from your e-mail/);
   });
 
   it("is not shown where such a sign-in cannot be finished", async (t) => {
@@ -315,7 +320,7 @@ describe("PanelLogin: links to the providers", () => {
     assertCodeFormWorks();
   });
 
-  it("starts the 10 minutes at the click, and returns to the address of that moment", async () => {
+  it("starts the secret's time at the click, and returns to the address of that moment", async () => {
     await mount();
     const [kept] = verifiers();
     page.win.localStorage.clear();
@@ -325,8 +330,84 @@ describe("PanelLogin: links to the providers", () => {
     await React.act(async () => link.click());
     const [again] = verifiers();
     assert.equal(again!.verifier, kept!.verifier);
-    assert.ok(again!.expiresAt > Date.now() + 9 * 60_000);
+    assert.ok(again!.expiresAt > Date.now() + 34 * 60_000);
     assert.equal(new URL(link.href).searchParams.get("return_to"), "https://shop.example.test/panel/login?tab=2");
+  });
+
+  it("lets the start page see this site also when a plugin put noreferrer on the links", async () => {
+    await mount();
+    const spoil = (link: HTMLAnchorElement) => {
+      link.rel = "noopener noreferrer nofollow";
+      link.referrerPolicy = "no-referrer";
+    };
+    const link = links()[0]!;
+    for (const use of ["auxclick", "contextmenu"]) {
+      spoil(link);
+      await React.act(async () => void link.dispatchEvent(new page.win.MouseEvent(use, { bubbles: true, cancelable: true })));
+      assert.equal(link.getAttribute("rel"), null, use);
+      assert.equal(link.getAttribute("referrerpolicy"), "origin", use);
+    }
+    // WebKit remembers `noreferrer` of an element that had it, so a click goes through a new one.
+    const clicked: Array<Record<string, string | null>> = [];
+    const watch = (event: Event) => {
+      const a = event.target as HTMLAnchorElement;
+      if (a === link) return;
+      event.preventDefault();
+      clicked.push({ href: a.href, rel: a.getAttribute("rel"), referrerpolicy: a.getAttribute("referrerpolicy") });
+    };
+    doc().addEventListener("click", watch);
+    for (let round = 1; round <= 2; round += 1) {
+      spoil(link);
+      await React.act(async () => link.click());
+      assert.equal(clicked.length, round);
+      assert.deepEqual(clicked.at(-1), { href: link.href, rel: null, referrerpolicy: "origin" });
+    }
+    doc().removeEventListener("click", watch);
+    assert.equal(links().length, 3, "the copy is gone");
+    assert.equal(navigations, 0, "only the copy may go");
+  });
+
+  it("puts late links below the form, so the form does not move under a finger", async () => {
+    const press = () => void page.win.dispatchEvent(new page.win.Event("pointerdown"));
+    const type = () => void page.win.dispatchEvent(new page.win.KeyboardEvent("keydown"));
+    const cases: Array<[string, "above" | "below", number, () => void]> = [
+      ["at once", "above", 0, () => {}],
+      ["after a touch", "below", 0, press],
+      ["after a key", "below", 0, type],
+      ["after a while", "below", 520, () => {}],
+    ];
+    for (const [name, place, wait, use] of cases) {
+      let release = () => {};
+      holdBranding = new Promise((resolve) => (release = resolve));
+      const root = await mount({ showLogo: false });
+      const before = doc().querySelector("main")!.textContent!;
+      assert.ok(before.includes(texts.description), name);
+      use();
+      await settle(wait);
+      release();
+      await settle();
+      const html = doc().querySelector("main")!.textContent!;
+      const form = html.indexOf(texts.sendCode);
+      const link = html.indexOf(texts.socialGoogle);
+      assert.ok(link > 0, name);
+      assert.equal(link < form ? "above" : "below", place, name);
+      if (place === "below") {
+        assert.equal(html.slice(0, before.length), before, "what was there has not changed");
+        assert.ok(html.slice(before.length).startsWith(texts.socialDividerBelow), name);
+        assert.ok(!html.includes(texts.socialDivider), name);
+      }
+      await React.act(async () => root.unmount());
+    }
+  });
+
+  it("puts the links below a form that the server had rendered", async () => {
+    const container = doc().createElement("div");
+    doc().body.appendChild(container);
+    container.innerHTML = renderToString(tree());
+    await React.act(async () => void roots.push(hydrateRoot(container, tree())));
+    await settle();
+    const html = container.textContent!;
+    assert.ok(html.indexOf(texts.socialGoogle) > html.indexOf(texts.sendCode));
   });
 
   it("renders no links on the server", () => {
@@ -451,6 +532,105 @@ describe("PanelLogin: back from a provider", () => {
     }
     assert.equal(session(), null);
     assert.equal(navigations, 0);
+  });
+
+  it("uses the code up when the secret has expired, and offers a new start", async () => {
+    signIn = { result: { case: "failure", value: FailureMessage.UNAUTHORIZED } };
+    const { verifier, auth } = started("codeL");
+    const [{ challenge }] = verifiers() as [{ challenge: string }];
+    page.win.localStorage.setItem(
+      `bitsnap-social-login:${challenge}`,
+      JSON.stringify({ verifier, expiresAt: Date.now() - 1 }),
+    );
+    goTo(`/panel/login?bs_auth=${auth}`);
+    await mount();
+    assert.deepEqual(signIns, [{ code: "codeL", verifier: "" }], "the server uses the code up");
+    assert.equal(address(), "/panel/login");
+    assert.equal(status(), texts.socialFailed);
+    assert.equal(session(), null);
+    assert.equal(navigations, 0);
+    assertCodeFormWorks();
+    const [fresh, ...others] = verifiers();
+    assert.deepEqual(others, [], "the expired secret is gone");
+    assert.notEqual(fresh!.verifier, verifier);
+    assert.equal(new URL(links()[0]!.href).searchParams.get("challenge"), fresh!.challenge);
+  });
+
+  it("keeps a buyer who is signed in when the way back brings an error", async () => {
+    for (const label of ["use_code", "cancelled", "failed"]) {
+      navigations = 0;
+      page.win.localStorage.setItem(panelSessionKey(TEST_KEY), "old-token");
+      goTo(`/panel/login?bs_auth_error=${label}`);
+      let root = await mount();
+      assert.equal(navigations, 1, "on to the panel");
+      assert.equal(address(), "/panel/login", "without the label");
+      await React.act(async () => root.unmount());
+
+      navigations = 0;
+      goTo(`/?page_id=12&bs_auth_error=${label}`);
+      root = await mount();
+      await settle(120);
+      assert.equal(navigations, 0);
+      assert.equal(address(), "/?page_id=12");
+      assert.match(doc().body.textContent!, new RegExp(texts.signedInTitle));
+      assert.equal(emailInput(), null);
+      assert.equal(session(), "old-token");
+      await React.act(async () => root.unmount());
+    }
+    assert.deepEqual(signIns, []);
+  });
+
+  it("signs in once with two login pages on one page, and both say what went wrong", async () => {
+    const Two = ({ onEvent }: { onEvent?: ReturnType<typeof collector>["onEvent"] }) => (
+      <>
+        {[1, 2].map((key) => (
+          <PanelProvider key={key} analytics={onEvent ? { onEvent } : false}>
+            <PanelLogin analytics={onEvent ? { onEvent } : false} />
+          </PanelProvider>
+        ))}
+      </>
+    );
+    const mountTwo = async (onEvent?: ReturnType<typeof collector>["onEvent"]) => {
+      const container = doc().createElement("div");
+      doc().body.appendChild(container);
+      const root = createRoot(container);
+      roots.push(root);
+      await React.act(async () => root.render(<Two onEvent={onEvent} />));
+      await settle();
+      return root;
+    };
+    goTo("/panel/login?bs_auth_error=cancelled");
+    const first = await mountTwo();
+    const said = Array.from(doc().querySelectorAll("p[role=status]"), (p) => p.textContent);
+    assert.equal(said.filter((text) => text === texts.socialCancelled).length, 2);
+    await React.act(async () => first.unmount());
+
+    const { events } = collector();
+    const { verifier, auth } = started("codeM");
+    goTo(`/panel/login?bs_auth=${auth}`);
+    await mountTwo((event) => void events.push(event));
+    await settle(160);
+    assert.deepEqual(signIns, [{ code: "codeM", verifier }]);
+    assert.equal(session(), "social-token");
+    assert.equal(events.filter((event) => event.event === "panel_login").length, 1, "one sign-in");
+    assert.ok(navigations >= 1);
+  });
+
+  it("saves the session for the project the page has now, not the one it had at first", async () => {
+    let release = () => {};
+    hold = new Promise((resolve) => (release = resolve));
+    setPanelConfig({ projectID: "" });
+    goTo(`/panel/login?bs_auth=${started("codeN").auth}`);
+    const root = await mount();
+    assert.equal(signIns.length, 1);
+    setPanelConfig({ projectID: TEST_KEY });
+    await React.act(async () => root.render(tree()));
+    release();
+    await settle(160);
+    assert.equal(signIns.length, 1);
+    assert.equal(session(), "social-token");
+    assert.equal(page.win.localStorage.getItem(panelSessionKey("")), null);
+    assert.equal(navigations, 1);
   });
 
   it("uses the code up when storage throws, and stays usable", async (t) => {

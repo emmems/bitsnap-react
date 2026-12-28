@@ -1,6 +1,6 @@
 import { callUnaryMethod, useTransport } from "@connectrpc/connect-query";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { challengeOrigin, TurnstileChallenge } from "../../captcha/TurnstileChallenge";
 import { loadPanelOrigin } from "../../captcha/panel-origin";
 import {
@@ -11,6 +11,7 @@ import {
 } from "../../analytics/instrument";
 import { getLocale } from "../../components/checkout/locale";
 import { rpcProvider, useMutation } from "../../rpc-provider";
+import { Button } from "../../ui/button";
 import {
   Card,
   CardContent,
@@ -26,6 +27,7 @@ import {
 import { EmailCodeLoginForm } from "../../ui/email-code-login/EmailCodeLoginForm";
 import { Spinner } from "../../ui/spinner";
 import { pendingLoginKey } from "../../ui/email-code-login/pending";
+import { fillText } from "../../ui/email-code-login/texts";
 import {
   useEmailCodeLogin,
   type EmailCodeAdapter,
@@ -34,8 +36,10 @@ import {
   getAllowedReturnOrigins,
   setAllowedReturnOrigins,
 } from "../config";
+import { useEndSession } from "../end-session";
 import { panelFailureKind } from "../login-adapter";
-import { resolvePanelLoginTexts, type PanelLoginTexts } from "../login-texts";
+import { pageAfterLogin } from "../login-page";
+import { resolvePanelLoginTexts, type PanelLoginAllTexts } from "../login-texts";
 import { usePanelConfig } from "../PanelProvider";
 import { usePanelRoot } from "../theme";
 import type { PanelLoginProps } from "../types";
@@ -45,7 +49,8 @@ import {
   persistReturnURL,
   readPersistedReturnURL,
 } from "../return-url";
-import { getPanelSession, savePanelSession } from "../session-storage";
+import { getPanelEmail, getPanelSession, savePanelSession } from "../session-storage";
+import { useLinksPlace } from "../social-login/place";
 import { useSocialStart } from "../social-login/useSocialStart";
 import { forgetVerifier } from "../social-login/verifier";
 import {
@@ -81,12 +86,6 @@ export type PanelLoginComponentProps = Pick<
   | "colorScheme"
 >;
 
-// The links and the logos are loaded when the server lists a provider. If that
-// fails, the page simply has no links.
-const SocialLoginButtons = lazy<typeof import("./SocialLoginButtons").default>(() =>
-  import("./SocialLoginButtons").catch(() => ({ default: () => null as never })),
-);
-
 type PanelLoginResult = { accessToken: string };
 
 /** Where a sign-in through a provider is, once the buyer is back on this page. */
@@ -96,11 +95,70 @@ const SOCIAL_ERROR_TEXT = {
   useCode: "socialUseCode",
   cancelled: "socialCancelled",
   failed: "socialFailed",
-} as const satisfies Record<SocialLoginError, keyof PanelLoginTexts>;
+} as const satisfies Record<SocialLoginError, keyof PanelLoginAllTexts>;
 
-/** Signed in: off the login page. */
-const leaveLoginPage = () => {
-  window.location.href = window.location.href.replaceAll("login", "");
+/**
+ * The shop of the login page that is on the screen now. The answer of a sign-in
+ * is stored under it: the page may have learned its project, or been replaced,
+ * while the answer was on its way.
+ */
+let shownFor: { projectID?: string; host?: string } = {};
+
+/** Top-aligned: a vertically centred card moved when the step changed height. */
+const MAIN = "mx-auto flex w-full max-w-sm flex-1 flex-col justify-start pt-4 sm:pt-[12vh]";
+
+/** In place of the form when the buyer is signed in and the panel's address is not known. */
+const SignedIn = ({
+  texts,
+  locale,
+  logo,
+  onSignedOut,
+}: {
+  texts: PanelLoginAllTexts;
+  locale?: string;
+  logo: LoginLogoOptions;
+  onSignedOut: () => void;
+}) => {
+  const { projectID, host } = usePanelConfig();
+  const endSession = useEndSession();
+  const [leaving, setLeaving] = useState(false);
+  const email = getPanelEmail(projectID, host);
+  return (
+    <main className={MAIN}>
+      <Card>
+        <LoginBrandLogo projectId={projectID} locale={locale} className="px-4 sm:px-6" {...logo} />
+        <CardHeader className="px-4 sm:px-6">
+          <CardTitle role="heading" aria-level={1} className="text-2xl">
+            {texts.signedInTitle}
+          </CardTitle>
+          {email && (
+            <CardDescription className="[overflow-wrap:anywhere]">
+              {fillText(texts.signedInAs, { email })}
+            </CardDescription>
+          )}
+        </CardHeader>
+        <CardContent className="grid gap-3 px-4 sm:px-6">
+          <Button asChild className="h-11 w-full">
+            <a href="/">{texts.signedInHome}</a>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full"
+            disabled={leaving}
+            aria-busy={leaving}
+            onClick={() => {
+              setLeaving(true);
+              void endSession().then(onSignedOut);
+            }}
+          >
+            {leaving && <Spinner aria-hidden />}
+            {texts.signOut}
+          </Button>
+        </CardContent>
+      </Card>
+    </main>
+  );
 };
 
 const PanelLoginForm = ({
@@ -113,7 +171,7 @@ const PanelLoginForm = ({
   socialState,
   onSocialStateSeen,
 }: {
-  texts: PanelLoginTexts;
+  texts: PanelLoginAllTexts;
   projectID?: string;
   host?: string;
   locale?: string;
@@ -225,6 +283,8 @@ const PanelLoginForm = ({
 
   const start = useSocialStart(projectID, host, socialLogin);
   const socialStart = onCodeStep || socialState === "signingIn" ? undefined : start;
+  const place = useLinksPlace(socialStart != null);
+  const linksAbove = socialStart != null && place === "above";
   // The form's own message is newer than what the way back brought.
   const socialMessage =
     socialState == null || onCodeStep || login.notice != null || login.isBusy
@@ -234,8 +294,7 @@ const PanelLoginForm = ({
         : texts[SOCIAL_ERROR_TEXT[socialState]];
 
   return (
-    // Top-aligned: a vertically centred card moved when the step changed height.
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-start pt-4 sm:pt-[12vh]">
+    <main className={MAIN}>
       <Card>
         <LoginBrandLogo
           projectId={projectID}
@@ -248,14 +307,12 @@ const PanelLoginForm = ({
             {title}
           </CardTitle>
           {/* It is about the code, so it moves to the form when the links stand above it. */}
-          {!socialStart && <CardDescription>{description}</CardDescription>}
+          {!linksAbove && <CardDescription>{description}</CardDescription>}
         </CardHeader>
         <CardContent className="px-4 sm:px-6">
-          {socialStart && (
+          {linksAbove && (
             <div className="mb-4 flex flex-col gap-4">
-              <Suspense>
-                <SocialLoginButtons start={socialStart} texts={texts} />
-              </Suspense>
+              <socialStart.Buttons start={socialStart} place="above" texts={texts} />
               <CardDescription>{description}</CardDescription>
             </div>
           )}
@@ -280,6 +337,11 @@ const PanelLoginForm = ({
             codeInputId="verify-code"
           />
           {challengeVisible && <TurnstileChallenge action="panel_login" locale={locale} host={host} onToken={(token) => challengeWaiter.current?.(token)} onFailure={() => challengeWaiter.current?.(null)} />}
+          {socialStart && !linksAbove && (
+            <div className="mt-4">
+              <socialStart.Buttons start={socialStart} place="below" texts={texts} />
+            </div>
+          )}
         </CardContent>
       </Card>
     </main>
@@ -296,7 +358,7 @@ const PanelLoginComponentWrapper = ({
   socialLogin = true,
   colorScheme,
 }: PanelLoginComponentProps) => {
-  const { theme, allowedReturnOrigins, projectID, host } = usePanelConfig();
+  const { theme, allowedReturnOrigins, projectID, host, panelURL } = usePanelConfig();
   const { rootProps } = usePanelRoot(theme, colorScheme);
   const instrument = useInstrument(projectID, analytics, "panel");
   const texts = useMemo(
@@ -318,15 +380,24 @@ const PanelLoginComponentWrapper = ({
   );
   // While the way back is being handled, the two effects below wait for it.
   const finishing = useRef(false);
+  /** Signed in, and there is no other page to go to. */
+  const [staying, setStaying] = useState(false);
+  const leaveLoginPage = () => {
+    const page = pageAfterLogin({ panelURL, projectID, host });
+    if (page) window.location.href = page;
+    else setStaying(true);
+  };
 
   // Back from Google, Apple or Facebook. First of the effects, so the one-time
   // code is out of the address before anything else reads or leaves the page.
   // The token never goes to a `return_url`: this sign-in ends on this page.
   useEffect(() => {
+    shownFor = { projectID, host };
     const back = takeWayBack();
     if (!back) return;
     if (back.error) {
-      wayBackHandled();
+      // Not at once: a second login page on this page says it too.
+      setTimeout(wayBackHandled);
       setSocialState(back.error);
       return;
     }
@@ -343,8 +414,9 @@ const PanelLoginComponentWrapper = ({
           { code, verifier },
         );
         if (result.case !== "accessToken" || !result.value) return false;
-        savePanelSession(projectID, result.value, email ?? "", host);
+        savePanelSession(shownFor.projectID, result.value, email ?? "", shownFor.host);
         forgetVerifier(verifier);
+        instrument.track("panel_login", {});
         return true;
       } catch {
         return false;
@@ -353,7 +425,6 @@ const PanelLoginComponentWrapper = ({
       if (!live) return;
       wayBackHandled();
       if (signedIn) {
-        instrument.track("panel_login", {});
         persistReturnURL(null);
         setTimeout(() => window.location.reload(), 100);
         return;
@@ -374,6 +445,8 @@ const PanelLoginComponentWrapper = ({
   useEffect(() => {
     if (typeof window === "undefined" || finishing.current) return;
     if (getPanelSession(projectID, host) != null) leaveLoginPage();
+    else setStaying(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectID, host]);
 
   useEffect(() => {
@@ -395,6 +468,12 @@ const PanelLoginComponentWrapper = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allowedReturnOrigins, projectID, host]);
 
+  const logo = {
+    showLogo,
+    logoUrl: logoUrl ?? theme?.logoURL,
+    logoDarkUrl: logoDarkUrl ?? theme?.logoDarkURL,
+  };
+
   return (
     <InstrumentProvider value={instrument}>
       <div
@@ -404,20 +483,20 @@ const PanelLoginComponentWrapper = ({
         }`}
       >
         <div className="flex min-h-screen w-full flex-col p-4" ref={parent}>
-          <PanelLoginForm
-            texts={texts}
-            projectID={projectID}
-            host={host}
-            locale={locale}
-            logo={{
-              showLogo,
-              logoUrl: logoUrl ?? theme?.logoURL,
-              logoDarkUrl: logoDarkUrl ?? theme?.logoDarkURL,
-            }}
-            socialLogin={socialLogin}
-            socialState={socialState}
-            onSocialStateSeen={forgetSocialError}
-          />
+          {staying ? (
+            <SignedIn texts={texts} locale={locale} logo={logo} onSignedOut={() => setStaying(false)} />
+          ) : (
+            <PanelLoginForm
+              texts={texts}
+              projectID={projectID}
+              host={host}
+              locale={locale}
+              logo={logo}
+              socialLogin={socialLogin}
+              socialState={socialState}
+              onSocialStateSeen={forgetSocialError}
+            />
+          )}
         </div>
       </div>
     </InstrumentProvider>

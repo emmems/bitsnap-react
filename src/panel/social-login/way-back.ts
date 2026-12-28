@@ -44,7 +44,7 @@ export function takeWayBack(): WayBack | undefined {
   return arrived;
 }
 
-/** The result reached a mounted login page; the next look starts afresh. */
+/** The result reached the mounted login pages; the next look starts afresh. */
 export function wayBackHandled(): void {
   arrived = undefined;
 }

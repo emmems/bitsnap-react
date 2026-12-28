@@ -143,6 +143,7 @@ const legacyExports = [
   "setTheme",
   "setHost",
   "setLoginURL",
+  "setPanelURL",
 ];
 
 const built = await import(join(dist, "index.mjs"));

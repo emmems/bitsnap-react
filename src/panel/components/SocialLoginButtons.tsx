@@ -1,4 +1,5 @@
-import type { PanelLoginTexts } from "../login-texts";
+import type { MouseEvent } from "react";
+import type { PanelLoginAllTexts } from "../login-texts";
 import { ProviderLogo } from "../social-login/ProviderLogo";
 import type { SocialProvider, SocialStart } from "../social-login/useSocialStart";
 
@@ -8,7 +9,7 @@ const LABEL = {
   google: "socialGoogle",
   apple: "socialApple",
   facebook: "socialFacebook",
-} as const satisfies Record<SocialProvider, keyof PanelLoginTexts>;
+} as const satisfies Record<SocialProvider, keyof PanelLoginAllTexts>;
 
 /**
  * One look for every provider, so none stands out, and the one all three allow
@@ -27,23 +28,33 @@ const BUTTON_STYLE = {
 
 /**
  * The links to the providers, what happens after a click, and the divider to
- * the e-mail form below. Plain links: the browser leaves the page, and
- * `referrerPolicy` tells the start page which site it came from (it refuses a
- * visit without it, so never add `rel="noreferrer"`).
+ * the e-mail form, which stands below or above them. Plain links: the browser
+ * leaves the page, and `referrerPolicy` tells the start page which site it came
+ * from (it refuses a visit without it, so never add `rel="noreferrer"`).
  */
 export default function SocialLoginButtons({
   start,
+  place,
   texts,
 }: {
   start: SocialStart;
-  texts: PanelLoginTexts;
+  /** Of the links, seen from the form. */
+  place: "above" | "below";
+  texts: PanelLoginAllTexts;
 }) {
+  const divider = (
+    <div className="text-muted-foreground flex items-center gap-3 text-sm">
+      <span aria-hidden="true" className="bg-foreground h-px flex-1 opacity-20" />
+      {place === "above" ? texts.socialDivider : texts.socialDividerBelow}
+      <span aria-hidden="true" className="bg-foreground h-px flex-1 opacity-20" />
+    </div>
+  );
   return (
     <div className="flex flex-col gap-4">
+      {place === "below" && divider}
       <div className="flex flex-col gap-2.5">
         {start.providers.map((provider) => {
-          const onUse = (event: { currentTarget: HTMLAnchorElement }) =>
-            start.onUse(event.currentTarget, provider);
+          const onUse = (event: MouseEvent<HTMLAnchorElement>) => start.onUse(event, provider);
           return (
             <a
               key={provider}
@@ -80,11 +91,7 @@ export default function SocialLoginButtons({
           {texts.socialPrivacy}
         </a>
       </p>
-      <div className="text-muted-foreground flex items-center gap-3 text-sm">
-        <span aria-hidden="true" className="bg-foreground h-px flex-1 opacity-20" />
-        {texts.socialDivider}
-        <span aria-hidden="true" className="bg-foreground h-px flex-1 opacity-20" />
-      </div>
+      {place === "above" && divider}
     </div>
   );
 }

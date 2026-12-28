@@ -15,6 +15,10 @@ export const panelSessionKey = (projectID?: string, host?: string) =>
 export const panelEmailKey = (projectID?: string, host?: string) =>
   `bitsnap-panel-email:${encodeURIComponent(host ?? "https://bitsnap.pl")}:${scopeOf(projectID)}`;
 
+/** `sessionStorage` key of the panel page that sent the buyer to the login page. */
+export const panelBackKey = (projectID?: string, host?: string) =>
+  `bitsnap-panel-back:${encodeURIComponent(host ?? "https://bitsnap.pl")}:${scopeOf(projectID)}`;
+
 export function getPanelSession(projectID?: string, host?: string) {
   if (typeof window === "undefined") return undefined;
   try {

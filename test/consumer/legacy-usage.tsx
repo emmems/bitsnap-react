@@ -7,6 +7,7 @@ import {
   PanelLogin,
   PanelProvider,
   setCustomHost,
+  setPanelURL,
   setProjectID,
   setTheme,
   type CartPresentation,
@@ -28,6 +29,7 @@ import "bitsnap-react/dist/index.css";
 setProjectID("your-project-id");
 setCustomHost("https://your-custom-host.com");
 setTheme({ logoURL: "/logo.png" });
+setPanelURL("/moje-konto");
 
 /** Unchanged integration: no `appearance` at all. */
 export function LegacyStore() {
@@ -158,7 +160,7 @@ export function panelLoginWithTexts() {
   return (
     <PanelProvider>
       <PanelLogin locale="en" texts={{ title: "Welcome back", wrongCode: "Wrong code." }} />
-      <PanelLogin socialLogin={false} texts={{ socialDivider: "albo" }} />
+      <PanelLogin socialLogin={false} texts={{ socialDivider: "albo", signedInTitle: "Hej" }} />
     </PanelProvider>
   );
 }

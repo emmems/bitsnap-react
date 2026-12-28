@@ -6,7 +6,8 @@
  */
 
 const PREFIX = "bitsnap-social-login:";
-const LIFETIME_MS = 10 * 60 * 1000;
+/** Longer than the 30 minutes the server gives a whole sign-in, so the secret is still here at its end. */
+const LIFETIME_MS = 35 * 60 * 1000;
 /** Characters of the challenge that `bs_auth` carries. */
 const SHORT_LENGTH = 12;
 
@@ -42,7 +43,7 @@ function validEntries(): Challenge[] {
   return entries;
 }
 
-/** Keeps the secret for the next 10 minutes. `false` when the browser does not let us. */
+/** Keeps the secret for the next 35 minutes. `false` when the browser does not let us. */
 export function keepChallenge({ verifier, challenge }: Challenge): boolean {
   try {
     window.localStorage.setItem(

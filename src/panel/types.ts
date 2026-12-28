@@ -106,7 +106,7 @@ export interface PanelLoginProps extends LoginLogoOptions {
    */
   locale?: string;
   /**
-   * "Continue with Google / Apple / Facebook" above the e-mail form. On by
+   * "Continue with Google / Apple / Facebook" next to the e-mail form. On by
    * default, for the providers Bitsnap offers on this page's address (it has to
    * be in the project settings); `false` leaves only the code from the e-mail.
    */

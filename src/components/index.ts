@@ -139,6 +139,7 @@ export {
   setHost,
   setLoginURL,
   setPanelConfig,
+  setPanelURL,
   setProjectID as setPanelProjectID,
   setTheme,
   usePanelConfig,

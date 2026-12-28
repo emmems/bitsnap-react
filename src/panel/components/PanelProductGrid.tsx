@@ -30,6 +30,7 @@ import { fromJsonString } from "@bufbuild/protobuf";
 import type { SetUrlSearchParamsOptions } from "../hooks/useUrlSearchParams";
 import type { PanelScreen, PanelSearchParamsType } from "../types";
 import PanelProductDetails from "./PanelProductDetails";
+import { openLoginPage } from "../login-page";
 import { clearPanelSession, getPanelEmail } from "../session-storage";
 import { usePanelConfig } from "../PanelProvider";
 import { useModelFiles, type ModelFilesLoad } from "./model-files-load";
@@ -117,7 +118,7 @@ const PanelProductGridComponent = ({
     if (decision.kind !== "signed-out") return;
     clearPanelSession(projectID, host);
     clearQrCache();
-    window.location.href = loginURL;
+    openLoginPage(loginURL, projectID, host);
   }, [decision.kind, projectID, host, loginURL]);
 
   if (decision.kind === "loading" || decision.kind === "signed-out") {

@@ -137,20 +137,20 @@ describe("verifier", () => {
     assert.equal(challenge, createHash("sha256").update(verifier, "ascii").digest("base64url"));
   });
 
-  it("is used again while it is valid, for 10 minutes", async (t) => {
+  it("is used again while it is valid: longer than the 30 minutes of a whole sign-in on the server", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
     const first = (await readyChallenge())!;
-    t.mock.timers.setTime(1_000_000 + 9 * 60_000);
+    t.mock.timers.setTime(1_000_000 + 34 * 60_000);
     assert.deepEqual(await readyChallenge(), first);
     assert.equal(verifierOf(first.challenge.slice(0, 12)), first.verifier);
 
-    t.mock.timers.setTime(1_000_000 + 10 * 60_000);
+    t.mock.timers.setTime(1_000_000 + 35 * 60_000);
     assert.equal(verifierOf(first.challenge.slice(0, 12)), undefined);
     assert.deepEqual(entries(), [], "the expired entry is gone");
     const second = (await readyChallenge())!;
     assert.notEqual(second.verifier, first.verifier);
 
-    // Clicked long after the page was opened: the 10 minutes start again.
+    // Clicked long after the page was opened: its time starts again.
     assert.equal(keepChallenge(first), true);
     assert.equal(verifierOf(first.challenge.slice(0, 12)), first.verifier);
   });
