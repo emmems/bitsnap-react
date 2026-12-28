@@ -3114,6 +3114,15 @@ The texts can be replaced through `texts`: `socialGoogle`, `socialApple`,
 `socialFacebook`, `socialNotice`, `socialPrivacy`, `socialDivider`,
 `socialSigningIn`, `socialUseCode`, `socialCancelled`, `socialFailed`.
 
+A provider account can be connected to the customer's account once, with a code
+from the e-mail. The "Konto" screen of the all-shops panel then lists it under
+"Połączone konta" / "Connected accounts", where the customer can disconnect it.
+Without a connected account nothing changes on that screen, and a shop's panel
+never shows the list. A customer who signed in through a connected account has
+to sign in with a code from the e-mail to change the address: the panel says so
+and opens the login page at the e-mail form (your `loginURL`, with
+`bs_auth_error=use_code`).
+
 ## Complete Example
 
 ### App Entry Point

@@ -130,6 +130,14 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
   e-mail address (new address, then a 6-digit code sent to it). It needs a
   session minted on the panel origin; shop panels only link to the all-shops
   panel. Code: `src/panel/components/PanelEmailChange.tsx`.
+- Since 1.60.0 the same screen lists the buyer's connected Google, Apple and
+  Facebook accounts and disconnects them. It is loaded only when the server lists
+  one. A removal can end this very session; only the list read again tells.
+  Code: `src/panel/connected-accounts/`.
+- A call refused with `EMAIL_CODE_REQUIRED` (a session through a connected
+  account) shows `SignInNotice` with a button that calls `signInWithCode` of
+  `PanelPage`: it signs out and opens `codeLoginURL(loginURL)`. Do the same for a
+  new action on the whole account, for example its deletion (not in the panel yet).
 - The e-mail-code logins (`PanelLogin`, `BitsnapReturns`, notifications) show
   the shop logo from the shop settings above the form (Bitsnap's logo when the
   shop has none). `showLogo={false}` hides it; `logoUrl` / `logoDarkUrl`
