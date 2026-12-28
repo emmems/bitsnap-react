@@ -75,6 +75,11 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.59.4
+
+- **Live chat:** the privacy notice (why the shop processes the data, how long messages are kept, the shop's privacy
+  policy) is now the first message of the chat, followed by the greeting. It no longer takes space above the text field.
+
 ## 1.59.3
 
 - The analytics script sends the shop search events (`shop_search_performed`, `shop_search_zero_results`,
@@ -3560,6 +3565,9 @@ The chat can also speak first with a **proactive message**. It has two looks:
   up to two answers. You get it by adding `replies`. It stays until the visitor
   closes it. A click on an answer opens the chat with the answer in the text
   field. Nothing is sent until the visitor presses Send.
+
+The panel always opens with the privacy notice as its first message. The
+greeting, or the text of the clicked message, comes right after it.
 
 Both looks start with **typing dots for about 1 second**, then the text (and the
 answers) replace them. The panel does the same with its greeting the first time
