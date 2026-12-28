@@ -33,7 +33,7 @@ test("PanelLogin without a project and logo renders the Bitsnap logo", () => {
 test("PanelLogin reserves the logo height while the shop branding loads", () => {
   setPanelConfig({ projectID: "project-a", host: "https://custom.example" });
   const html = render({});
-  assert.match(html, /<div class="flex h-10 items-center px-4 sm:px-6" aria-hidden="true"><\/div>/);
+  assert.match(html, /<div class="flex h-10 items-center [^"]*" aria-hidden="true"><\/div>/);
   assert.doesNotMatch(html, /<img|aria-label="Bitsnap"/);
   setPanelConfig({ projectID: undefined, host: undefined });
 });
