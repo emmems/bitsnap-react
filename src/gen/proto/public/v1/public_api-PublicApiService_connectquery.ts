@@ -40,6 +40,14 @@ export const userPanelLogin = PublicApiService.method.userPanelLogin;
 export const userPanelLoginWithCode = PublicApiService.method.userPanelLoginWithCode;
 
 /**
+ * Finishes a sign-in through Google, Apple or Facebook on the page it started
+ * from: the one-time code of the return address and the verifier of that page.
+ *
+ * @generated from rpc public_api.v1.PublicApiService.UserPanelLoginWithProvider
+ */
+export const userPanelLoginWithProvider = PublicApiService.method.userPanelLoginWithProvider;
+
+/**
  * @generated from rpc public_api.v1.PublicApiService.UserPanelLogout
  */
 export const userPanelLogout = PublicApiService.method.userPanelLogout;
