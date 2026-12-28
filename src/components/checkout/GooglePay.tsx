@@ -61,6 +61,13 @@ function googlePayButtonComponent() {
   return googlePayButton;
 }
 
+/** The amount a sheet with this request shows, with the delivery it has selected. */
+const shownIn = (request: google.payments.api.PaymentDataRequest) =>
+  shownTotal(request.transactionInfo.totalPrice, {
+    deliveryMethod: request.shippingOptionParameters?.defaultSelectedOptionId,
+    country: getCheckoutSelection().country,
+  });
+
 function GooglePayButtonComponent({
   items,
   style,
@@ -138,9 +145,7 @@ function GooglePayButtonComponent({
         onClick={() => {
           setFailure(undefined);
           setIsSheetOpen(true);
-          shown.current = shownTotal(
-            googlePayConfiguration.config.transactionInfo.totalPrice,
-          );
+          shown.current = shownIn(googlePayConfiguration.config);
           instrument.track("payment_method_selected", {
             gateway: "google_pay",
             method: "google_pay",
@@ -179,7 +184,7 @@ function GooglePayButtonComponent({
           const config = await getGooglePayConfiguration({ items: [] });
           console.log("PAYMENT DATA CHANGED CONFIG", config);
           if (config.isAvailable) {
-            shown.current = shownTotal(config.config.transactionInfo.totalPrice);
+            shown.current = shownIn(config.config);
             return {
               error: undefined,
               newShippingOptionParameters:

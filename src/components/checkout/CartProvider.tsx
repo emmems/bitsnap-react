@@ -27,7 +27,7 @@ import { withClientParam } from "@/src/lib/client-header";
 import { HOST, setCustomHost } from "./constants";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { mapGooglePayConfiguration } from "./google.pay.mapper";
-import { walletPaymentError, type WalletShown } from "./wallet-shown";
+import { paidDelivery, walletPaymentError, type WalletShown } from "./wallet-shown";
 import { requestPaymentURL } from "./buy-request";
 import { buildURL } from "./helper.methods";
 import { Err, isErr } from "./lib/err";
@@ -184,6 +184,8 @@ export interface CartMethods {
         currencyCode: string;
         /** Major units, as Apple Pay wants them. */
         totalAmount: string;
+        /** The delivery whose price is in the total. */
+        deliveryMethod?: string;
       }
   >;
   completeApplePayPayment: (args: {
@@ -1433,7 +1435,7 @@ export const getCheckoutMethods: (
       items: CartProduct[];
     }): Promise<
       | Err
-      | { countryCode: string; currencyCode: string; totalAmount: string }
+      | { countryCode: string; currencyCode: string; totalAmount: string; deliveryMethod?: string }
     > {
       const checkout = getCheckout();
       try {
@@ -1457,6 +1459,7 @@ export const getCheckoutMethods: (
           countryCode: result.country || checkout.country || "PL",
           currencyCode: result.currency,
           totalAmount: `${round(result.totalAmount / 100, 2)}`,
+          deliveryMethod: result.selectedDeliveryMethod,
         };
       } catch (e) {
         console.warn("cannot load the Apple Pay preview", e);
@@ -1524,7 +1527,7 @@ export const getCheckoutMethods: (
                 args.billingContact?.phoneNumber ??
                 undefined,
               // The sheet's own choice: a buyer who keeps the first method picks nothing.
-              selectedDeliveryMethod: args.shown?.deliveryMethod ?? checkout.selectedDeliveryMethod,
+              ...paidDelivery(args.shown, checkout.selectedDeliveryMethod, checkout.country),
               postCode: checkout.postalCode,
               projectId: projectID,
             }),
@@ -1609,9 +1612,11 @@ export const getCheckoutMethods: (
               couponCode: checkout.couponCode,
               email: args.paymentData.email ?? undefined,
               phone: args.paymentData.shippingAddress?.phoneNumber ?? undefined,
-              selectedDeliveryMethod:
-                args.paymentData.shippingOptionData?.id ??
-                checkout.selectedDeliveryMethod,
+              ...paidDelivery(
+                args.shown,
+                args.paymentData.shippingOptionData?.id ?? checkout.selectedDeliveryMethod,
+                checkout.country,
+              ),
               postCode: args.paymentData.shippingAddress?.postalCode,
               projectId: projectID,
             }),

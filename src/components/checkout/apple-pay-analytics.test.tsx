@@ -11,6 +11,8 @@ import {
   type OneClickAuthorizePaymentRequest,
 } from "src/gen/proto/public/v1/public_api_pb";
 
+import { paidDelivery, shownTotal } from "./wallet-shown";
+
 const page = setupReactPage();
 
 /** The Apple Pay session the button creates; the test drives its callbacks. */
@@ -227,6 +229,25 @@ describe("ApplePayButton amount", () => {
     assert.equal(charges[1]?.shownTotalMinor, 3551);
     assert.equal(charges[1]?.order?.selectedDeliveryMethod, "courier_1");
     assert.equal(charges[1]?.order?.couponCode, "lato");
+  });
+
+  it("asks for the payment of the country and the delivery whose price the sheet shows", async () => {
+    page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "DE", selectedDeliveryMethod: "gone_9" }));
+    preOrder = { totalAmount: 5500, currency: "PLN", country: "PL", selectedDeliveryMethod: "dhl_3" };
+    const session = await start(false);
+    // The cart is changed under the open sheet: the payment is still about what the sheet shows.
+    page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
+    await pay(session);
+    assert.equal(charges[0]?.shownTotalMinor, 5500);
+    assert.equal(charges[0]?.order?.countryCode, "DE");
+    assert.equal(charges[0]?.order?.selectedDeliveryMethod, "dhl_3");
+  });
+
+  it("names no country when the amount was asked for without one", () => {
+    const shown = shownTotal("12.5", { deliveryMethod: undefined, country: undefined });
+    assert.deepEqual(shown, { totalMinor: 1250 });
+    assert.deepEqual(paidDelivery(shown, "box_2", "DE"), { selectedDeliveryMethod: "box_2", countryCode: undefined });
+    assert.deepEqual(paidDelivery(undefined, "box_2", "DE"), { selectedDeliveryMethod: "box_2", countryCode: "DE" });
   });
 
   it("says that the price changed and shows the new one next time", async () => {

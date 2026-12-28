@@ -152,6 +152,7 @@ function ApplePayButtonComponent({
               100,
             2,
           )}`,
+          deliveryMethod: undefined,
         };
 
   const expectedItems = items.map((el) => ({
@@ -193,10 +194,16 @@ function ApplePayButtonComponent({
     // The session has to be created inside the click, so country, currency
     // and total come from the backend's answer that was loaded beforehand.
     setFailure(undefined);
-    let shown = shownTotal(loadedPreview.totalAmount);
+    let shown = shownTotal(loadedPreview.totalAmount, {
+      deliveryMethod: loadedPreview.deliveryMethod,
+      country: selection.country,
+    });
     /** The backend puts the chosen delivery first: the sheet has it selected. */
     const show = (request: ApplePayJS.ApplePayPaymentRequest) => {
-      shown = shownTotal(request.total.amount, request.shippingMethods?.[0]?.identifier);
+      shown = shownTotal(request.total.amount, {
+        deliveryMethod: request.shippingMethods?.[0]?.identifier,
+        country: getCheckoutSelection().country,
+      });
     };
     const session = new ApplePaySession(14, {
       countryCode: loadedPreview.countryCode,
