@@ -657,7 +657,8 @@ Contributors, code in `src/live-chat/`:
 - A change of `protocol.ts` that an older script cannot handle needs a new
   `PROTOCOL`. New optional fields do not.
 - Message texts, replies and greetings go through `textContent`. Event `detail` is
-  never read. A draft is never sent for the visitor.
+  never read. A draft is never sent for the visitor. Only a click on a suggestion
+  (`texts.suggestions`) or on the hand-off button sends a ready text.
 - `speaker.ts` has the typing dots time (`TYPING_MS`) and the only way to render an
   avatar: `avatarImage` accepts `https://` addresses only and handles a broken image.
   The panel skips the dots for a message the visitor has just answered (`seen`).

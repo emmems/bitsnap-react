@@ -17,6 +17,7 @@ const REPLY_POLL = 2_000;
 const REPLY_WINDOW = 45_000;
 const IDLE = 30 * 60_000;
 const SEND_TIMEOUT = 30_000;
+const SUGGESTIONS = 4;
 type State = "sending" | "sent" | "delivered" | "read" | "unsent";
 
 function renderReceipt(element: HTMLElement, state: State, text: string) {
@@ -85,6 +86,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       <div class="scroll"><button class="older" type="button" hidden>${t.older}</button><div role="log" aria-live="polite" aria-relevant="additions"></div>
         <div class="receipt-status" role="status" aria-live="polite" aria-atomic="true"></div>
         <div role="status" aria-atomic="true"><div class="reply-status" hidden><span></span></div></div>
+        <div class="suggestions" role="group" aria-label="${t.suggestions}" hidden></div>
         <button class="handoff" type="button" hidden>${t.handoff}</button>
         <form class="email-card" hidden><p>${t.offer}</p><label for="bchat-email">${t.email}</label><input id="bchat-email" type="email" maxlength="254" autocomplete="email" required aria-describedby="bchat-email-error">
           <p id="bchat-email-error" class="error" role="alert"></p><div><button class="primary" type="submit">${t.save}</button> <button class="skip" type="button">${t.skip}</button></div>
@@ -125,6 +127,7 @@ export function mount(options: PanelOptions): Panel | undefined {
   const counter = find("#bchat-counter");
   const sendButton = find<HTMLButtonElement>(".composer button[type=submit]");
   const handoffButton = find<HTMLButtonElement>(".handoff");
+  const suggestions = find(".suggestions");
   const attached = find(".attached");
   const remove = find<HTMLButtonElement>(".attached button");
   const picker = composer.querySelector<HTMLInputElement>("input[type=file]");
@@ -646,6 +649,12 @@ export function mount(options: PanelOptions): Panel | undefined {
     sendButton.disabled = restricted || (!field.value.trim() && !selected) || length > max;
     counter.hidden = length < max * .8;
     counter.textContent = `${length} / ${max}`;
+    // Only for a visitor with no conversation: a stored session has to say so first. A clicked
+    // proactive message asks its own question, so the shop's suggestions would not fit under it.
+    suggestions.hidden = !suggestions.childElementCount || page || pageUnavailable || !!lock || !!typing || accepted ||
+      !!thread || !!messages.length || !!pending.length || (!!session && !hasRead) || greeting !== config.texts?.greeting;
+    suggestions.classList.toggle("entering", typed);
+    for (const button of suggestions.querySelectorAll("button")) button.disabled = restricted;
     renderMessages(nearBottom, replying);
   }
 
@@ -1188,6 +1197,21 @@ export function mount(options: PanelOptions): Panel | undefined {
     handoffDraft ??= { body: t.request, clientId: crypto.randomUUID(), requestStaff: true };
     void send(handoffDraft);
   };
+  const offered = Array.isArray(config.texts?.suggestions) ? config.texts.suggestions : [];
+  for (const text of offered.slice(0, SUGGESTIONS)) {
+    const body = typeof text === "string" ? text.trim() : "";
+    if (!body) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dir = "auto";
+    button.textContent = body;
+    button.onclick = () => {
+      // The button is about to disappear. Text the visitor has already typed stays in the field.
+      field.focus();
+      void send({ body, clientId: crypto.randomUUID() });
+    };
+    suggestions.append(button);
+  }
   if (picker && attach && agent) {
     attach.onclick = () => {
       formats.hidden = false;
@@ -1344,6 +1368,7 @@ export function mount(options: PanelOptions): Panel | undefined {
       reveal.reset();
       // A hidden panel would play the entrances again when it opens.
       typed = false;
+      suggestions.classList.remove("entering");
       for (const row of log.querySelectorAll(".typed,.entering")) row.classList.remove("typed", "entering");
       window.clearTimeout(pollTimer);
       pollTimer = 0;

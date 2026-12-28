@@ -70,6 +70,9 @@ export const styles = `
 .chat .reply-status i{width:5px;height:5px;opacity:.85}
 .chat button.retry{color:var(--accent-text);font-size:13px;text-decoration:underline;text-underline-offset:3px}
 .chat button.handoff{font-size:13px;font-weight:500;margin-left:-8px;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px}
+.chat .suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chat .suggestions button{max-width:100%;padding:8px 12px;border:1px solid var(--field);border-radius:calc(12px*var(--corners,1));color:var(--accent-text);font-weight:500;text-align:start;overflow-wrap:anywhere}
+.chat .suggestions.entering{animation:chat-fade .24s ease-out both}
 .chat button.download{display:block;max-width:100%;padding:0;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;text-align:start}
 .chat button.download:hover:not(:disabled){background:transparent;text-decoration-thickness:2px}
 .chat .date{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 12px}
@@ -104,7 +107,7 @@ export const styles = `
 .chat .captcha.interactive iframe{position:static;width:100%;height:78px;border:0;opacity:1;pointer-events:auto}
 .chat .captcha.interactive :is(button,p),.chat .captcha.slow button{display:block}
 .chat[data-page]{position:relative;inset:auto;margin:24px auto;height:min(760px,calc(100dvh - 48px));width:min(540px,calc(100vw - 32px))}
-@media(prefers-reduced-motion:reduce){.chat .typing-dots i,.chat .typed .bubble,.chat .row.row.entering{animation:none}}
+@media(prefers-reduced-motion:reduce){.chat .typing-dots i,.chat .typed .bubble,.chat .row.row.entering,.chat .suggestions.entering{animation:none}}
 @media(pointer:coarse){.chat textarea,.chat input{font-size:16px}}
 @media(max-width:479px){
   .chat,.chat[data-page]{position:fixed;inset:0;margin:0;width:100%;height:100vh;height:var(--viewport,100dvh);top:var(--viewport-top,0px);border-radius:0}
