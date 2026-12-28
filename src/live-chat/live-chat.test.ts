@@ -145,7 +145,7 @@ test("first send waits for correctly bound Turnstile, then offers and saves emai
   const panel = mount(options)!;
   close = panel.close;
   panel.open({ seen: true });
-  assert.equal(target.querySelector(".bubble")?.textContent, "<em>Witaj!</em>");
+  assert.equal(target.querySelector(".row:not(.privacy) .bubble")?.textContent, "<em>Witaj!</em>");
   assert.equal(target.querySelector(".bubble em"), null);
   const field = target.querySelector("textarea")!;
   field.value = "Hej";
@@ -357,7 +357,7 @@ test("the hosted /c/ markup opens the conversation with its page credential", as
   assert.equal(root.querySelector<HTMLImageElement>("img.avatar")?.src, data.logoUrl);
   assert.equal(root.querySelector(".responder")?.textContent, "AI assistant");
   assert.equal(root.querySelector<HTMLButtonElement>(".handoff")?.hidden, false);
-  assert.equal(root.querySelector(".bubble")?.textContent, data.greeting);
+  assert.equal(root.querySelector(".row:not(.privacy) .bubble")?.textContent, data.greeting);
   assert.equal(root.querySelector<HTMLElement>(".close")?.hidden, true);
   const report = new URL(root.querySelector<HTMLAnchorElement>("[role=menuitem]")!.href);
   assert.equal(report.searchParams.get("url"), location.origin);
@@ -890,12 +890,32 @@ test("official prices are distinct, and form links name the configurator", async
   assert.deepEqual([...target.querySelectorAll(".bubble a")].map((link) => link.textContent),
     ["Zobacz ofertę", "Otwórz konfigurator"]);
   assert.equal(target.querySelector(".title .identity"), null);
-  const privacy = target.querySelector<HTMLButtonElement>(".privacy-toggle")!;
-  assert.ok(target.querySelector<HTMLElement>(".legal")!.hidden);
-  privacy.click();
-  assert.equal(privacy.getAttribute("aria-expanded"), "true");
-  assert.equal(target.querySelector<HTMLElement>(".legal")!.hidden, false);
-  assert.match(target.querySelector(".legal")!.textContent!, /90 dni/);
+});
+
+test("the privacy notice is the first message, stays above the conversation and leaves the footer free", async (t) => {
+  const url = "https://shop.test/prywatnosc";
+  const { chat, target } = agentPanel(t, { ...agentConfig, privacyUrl: url });
+  globalThis.fetch = async () => Response.json({
+    thread: { id: "th" }, messages: [{ id: "a", body: "Odpowiedź", author_email: "shop" }],
+  });
+  chat.open();
+  await next();
+  const rows = [...target.querySelectorAll<HTMLElement>("[role=log] > .row")];
+  assert.deepEqual(rows.map((row) => row.dataset.id), ["privacy", "greeting", "a"]);
+  assert.match(rows[0].textContent!, /Sklep przetwarza dane.*30 dni.*90 dni/);
+  const link = rows[0].querySelector("a")!;
+  assert.equal(link.href, url);
+  assert.equal(link.target, "_blank");
+  assert.equal(link.rel, "noopener noreferrer");
+  assert.doesNotMatch(target.querySelector("footer")!.textContent!, /przetwarza|90 dni/);
+});
+
+test("the privacy notice links nothing without a safe address", (t) => {
+  const { chat, target } = agentPanel(t, { ...agentConfig, privacyUrl: "javascript:alert(1)" });
+  globalThis.fetch = async () => Response.json({ thread: null });
+  chat.open();
+  assert.match(target.querySelector('[data-id="privacy"]')!.textContent!, /90 dni/);
+  assert.equal(target.querySelector('[data-id="privacy"] a'), null);
 });
 
 for (const end of ["answer", "silence", "handoff", "backoff", "late answer", "late handoff", "another question"] as const) {

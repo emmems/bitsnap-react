@@ -715,7 +715,7 @@ function openPanel(overrides: Partial<PanelOptions> = {}) {
     protocol: PROTOCOL, root, target, config, projectKey: "demo", locale: "pl", apiOrigin: "https://bitsnap.pl",
     close() {}, clearBadge() {}, ...overrides,
   })!;
-  return { root, target, panel, bubble: () => target.querySelector(".bubble")!, dots: () => target.querySelector(".typing-dots") };
+  return { root, target, panel, bubble: () => target.querySelector(".row:not(.privacy) .bubble")!, dots: () => target.querySelector(".typing-dots") };
 }
 
 test("the first greeting of a tab types for a second, a later opening shows it at once", (t) => {
@@ -724,6 +724,7 @@ test("the first greeting of a tab types for a second, a later opening shows it a
   panel.open();
   assert.ok(dots());
   assert.equal(bubble().textContent, "");
+  assert.match(target.querySelector("[role=log]")!.firstElementChild!.textContent!, /Sklep przetwarza dane/, "the privacy notice does not wait");
   assert.equal(dots()!.closest("[aria-hidden=true]")?.parentElement, target.querySelector("[role=log]"));
   page.advance(TYPING_MS - 1);
   assert.ok(dots());
@@ -731,7 +732,7 @@ test("the first greeting of a tab types for a second, a later opening shows it a
   assert.equal(dots(), null);
   assert.equal(bubble().textContent, "Witaj!");
   assert.equal(bubble().closest("[aria-hidden]"), null);
-  assert.equal(target.querySelectorAll(".bubble").length, 1);
+  assert.equal(target.querySelectorAll(".row:not(.privacy) .bubble").length, 1);
   panel.close();
   assert.equal(target.querySelector(".typed"), null, "the reveal does not play again");
   panel.open();
@@ -826,10 +827,10 @@ test("the panel shows the message as its greeting and a draft it never sends or 
   globalThis.fetch = (async () => { requests++; return Response.json({ thread: null }); }) as typeof fetch;
   const { root, target, panel } = openPanel();
   const field = target.querySelector("textarea")!;
-  const greeting = () => target.querySelector(".bubble")!.textContent;
+  const greeting = () => target.querySelector(".row:not(.privacy) .bubble")!.textContent;
   panel.open({ message: "<i>Jaki rozmiar?</i>", draft: "Rozmiar M", seen: true });
   assert.equal(greeting(), "<i>Jaki rozmiar?</i>");
-  assert.equal(target.querySelector(".bubble i"), null);
+  assert.equal(target.querySelector(".row:not(.privacy) .bubble i"), null);
   assert.equal(field.value, "Rozmiar M");
   assert.equal(field.selectionStart, 9);
   assert.equal(root.activeElement, field);
@@ -842,7 +843,7 @@ test("the panel shows the message as its greeting and a draft it never sends or 
   panel.open({ message: "Nowe", draft: "Tak" });
   assert.equal(greeting(), "Nowe");
   assert.equal(field.value, "Tak");
-  assert.equal(target.querySelectorAll(".bubble").length, 1);
+  assert.equal(target.querySelectorAll(".row:not(.privacy) .bubble").length, 1);
   assert.equal(requests, 0);
   assert.equal(localStorage.length, 0);
   panel.close();
