@@ -105,7 +105,11 @@ export type PanelTexts = {
   orderTrackingMany: string;
   /** `{carrier}` */
   orderTrackWith: string;
+  /** `{index}`, `{carrier}`: one of several parcels. */
+  orderTrackParcel: string;
+  /** `{number}` */
   orderCopyTracking: string;
+  /** `{number}` */
   orderCopied: string;
   orderYourData: string;
   orderDataHidden: string;
@@ -255,9 +259,10 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "orderDelivery": "Dostawa",
     "orderTracking": "Numer przesyłki",
     "orderTrackingMany": "Numery przesyłek",
-    "orderTrackWith": "Śledź paczkę w {carrier}",
-    "orderCopyTracking": "Kopiuj numer przesyłki",
-    "orderCopied": "Skopiowano",
+    "orderTrackWith": "Śledź paczkę · {carrier}",
+    "orderTrackParcel": "Śledź paczkę {index} · {carrier}",
+    "orderCopyTracking": "Kopiuj numer przesyłki {number}",
+    "orderCopied": "Skopiowano numer {number}",
     "orderYourData": "Twoje dane",
     "orderDataHidden": "Adres i telefon ukryte",
     "orderShowData": "Pokaż dane",
@@ -404,9 +409,10 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "orderDelivery": "Delivery",
     "orderTracking": "Tracking number",
     "orderTrackingMany": "Tracking numbers",
-    "orderTrackWith": "Track it with {carrier}",
-    "orderCopyTracking": "Copy the tracking number",
-    "orderCopied": "Copied",
+    "orderTrackWith": "Track parcel · {carrier}",
+    "orderTrackParcel": "Track parcel {index} · {carrier}",
+    "orderCopyTracking": "Copy tracking number {number}",
+    "orderCopied": "Copied number {number}",
     "orderYourData": "Your details",
     "orderDataHidden": "Address and phone hidden",
     "orderShowData": "Show details",

@@ -335,21 +335,28 @@ function CopyValue({ value, texts }: { value: string; texts: PanelTexts }) {
       typeof navigator !== "undefined" && navigator.clipboard?.writeText != null,
     );
   }, []);
+  // Back to the copy icon, so that of several parcels only the last copied one is confirmed.
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 4000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const label = fillText(copied ? texts.orderCopied : texts.orderCopyTracking, { number: value });
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 font-semibold tabular-nums">
       <span className="min-w-0 break-all">{value}</span>
       {canCopy && (
         <button
           type="button"
-          aria-label={copied ? texts.orderCopied : texts.orderCopyTracking}
-          title={copied ? texts.orderCopied : texts.orderCopyTracking}
+          aria-label={label}
+          title={label}
           onClick={() => {
             void navigator.clipboard.writeText(value).then(
               () => setCopied(true),
               () => setCopied(false),
             );
           }}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-(--panel-muted) hover:bg-(--panel-surface-2) hover:text-(--panel-fg) focus-visible:outline-2 focus-visible:outline-(--panel-accent-text-now)"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-(--panel-muted) hover:bg-(--panel-surface-2) hover:text-(--panel-fg) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--panel-accent-text-now)"
         >
           {copied ? (
             <Check aria-hidden="true" className="size-4" />
@@ -358,6 +365,9 @@ function CopyValue({ value, texts }: { value: string; texts: PanelTexts }) {
           )}
         </button>
       )}
+      <span role="status" className="sr-only">
+        {copied ? label : ""}
+      </span>
     </span>
   );
 }
@@ -407,8 +417,8 @@ function DeliverySection({
             <p className="mt-1 text-xs text-(--panel-muted)">
               {parcels.length === 1 ? texts.orderTracking : texts.orderTrackingMany}
             </p>
-            <ul className="flex flex-col gap-2">
-              {parcels.map((parcel) => (
+            <ul className="flex flex-col gap-3">
+              {parcels.map((parcel, index) => (
                 <li key={parcel.number} className="flex flex-col items-start">
                   <CopyValue value={parcel.number} texts={texts} />
                   {parcel.url && (
@@ -418,8 +428,9 @@ function DeliverySection({
                       rel="noopener noreferrer"
                       className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-(--panel-accent-text-now) underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--panel-accent-text-now)"
                     >
-                      {fillText(texts.orderTrackWith, { carrier: parcel.carrierName })}
-                      {parcels.length > 1 && <span className="sr-only">, {parcel.number}</span>}
+                      {parcels.length > 1
+                        ? fillText(texts.orderTrackParcel, { index: index + 1, carrier: parcel.carrierName })
+                        : fillText(texts.orderTrackWith, { carrier: parcel.carrierName })}
                       <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
                     </a>
                   )}

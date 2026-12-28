@@ -362,7 +362,24 @@ describe("Panel", () => {
       assert.equal(links[0]!.getAttribute("href"), link);
       assert.equal(links[0]!.rel, "noopener noreferrer");
       // Two parcels: the link says which one.
-      assert.equal(links[0]!.textContent, "Śledź paczkę w DPD, 111");
+      assert.equal(links[0]!.textContent, "Śledź paczkę 1 · DPD");
+    });
+
+    it("each copy button names its number, and says which one was copied", async () => {
+      const copied: string[] = [];
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text: string) => void copied.push(text) },
+      });
+      const main = await open({ trackingNumbers: [{ number: "111" }, { number: "222" }] });
+      const buttons = [...main.querySelectorAll<HTMLButtonElement>("button")].filter((b) => /numer przesyłki/.test(b.getAttribute("aria-label") ?? ""));
+      assert.deepEqual(buttons.map((b) => b.getAttribute("aria-label")), ["Kopiuj numer przesyłki 111", "Kopiuj numer przesyłki 222"]);
+      await React.act(async () => buttons[1]!.click());
+      await settle();
+      assert.deepEqual(copied, ["222"]);
+      const said = [...main.querySelectorAll("li [role=status]")].map((el) => el.textContent);
+      assert.deepEqual(said, ["", "Skopiowano numer 222"]);
+      assert.equal(buttons[0]!.getAttribute("aria-label"), "Kopiuj numer przesyłki 111");
     });
 
     it("keeps the number of an older server, and never links to anything but https", async () => {
