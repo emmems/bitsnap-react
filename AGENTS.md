@@ -114,6 +114,8 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
 - For the panel, configure `setProjectID` and `setLoginURL("/panel/login")` on
   the client before mounting `<PanelProvider><Panel /></PanelProvider>`.
   Mount `<PanelProvider><PanelLogin /></PanelProvider>` at that login URL.
+  Keep "login" in that address; for another one (`/moje-konto/logowanie`) also call
+  `setPanelURL` with the panel's address (since 1.60.0). Code: `src/panel/login-page.ts`.
   `PanelLogin` takes optional `locale` (`"en"`; Polish by default) and `texts`.
   Since 1.34.0 it sends the shop's project id at login, so the buyer token is
   scoped to that shop (the all-shops panel sends none). Its security check is
@@ -122,10 +124,12 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
   that origin only. Code: `src/captcha/panel-origin.ts`.
 - Since 1.60.0 `PanelLogin` shows "Continue with Google / Apple / Facebook" for
   the providers the server lists (`socialLogin={false}` turns it off). It needs
-  `setProjectID` and the site's `https` address in the project settings; do not
-  add a provider's script or your own button. Never put `rel="noreferrer"` on
-  the links and never drop the query on the login route (`bs_auth` comes back
-  there). Code: `src/panel/social-login/`.
+  `setProjectID` and the site's `https` address, without a path, in the project
+  settings, and never shows on `localhost`. Do not add a provider's script or
+  your own button. Never put `rel="noreferrer"` on the links and never drop the
+  query on the login route (`bs_auth` comes back there). The links go above the
+  form only while the buyer cannot be using it yet (`place.ts`).
+  Code: `src/panel/social-login/`.
 - Since 1.41.0 the all-shops panel's "Konto" screen lets the buyer change their
   e-mail address (new address, then a 6-digit code sent to it). It needs a
   session minted on the panel origin; shop panels only link to the all-shops
