@@ -82,6 +82,11 @@ defaults, overridable through `texts`).
   the code, bring it back and ask again after a failed check, and the checkout gets the same code. The code leaves the
   cart after a paid order and, when nothing was bought, a day after the last link. A code your site sets itself stays, and
   `couponLinks={false}` turns reading the address off. See [Coupon links](#coupon-links-since-1620).
+- **Changed: a code for chosen products in Apple Pay and Google Pay.** The discount needs a cart with nothing but those
+  products, as on the order page. Before, such a code took the discount off the whole cart, also off other products.
+- **Changed: `couponCode` always gives a real discount.** The checkout then opens the Bitsnap order page, also in a shop
+  that goes straight to the page of its payment gateway without a code.
+- **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
 
 ## 1.61.0
 

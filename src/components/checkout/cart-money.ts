@@ -82,6 +82,8 @@ export type CartMoney = {
   /** The products after the discounts; `undefined`: not known. */
   productsMinor: number | undefined;
   isDiscounted: boolean;
+  /** The buyer's own discount is better than the code, so "free delivery over X" does not count the code. */
+  isCodeBeaten?: boolean;
   /** What to ask the delivery for; `undefined`: its price would not be the one of this cart. */
   deliveryKey: string | undefined;
   delivery: CartDelivery | null;
@@ -180,6 +182,7 @@ export function priceProducts(
 
   const view = own == null ? null : cartDiscountsView(own, { ...known, pending: false });
   const outcome = view?.outcome;
+  const isCodeBeaten = outcome != null && hasCoupon(outcome.struck);
   const settled = (coupon: CartCouponView | null, discounts: CartDiscountsView | null, productsMinor: number): CartMoney => ({
     ...regular,
     isWithCode: true,
@@ -187,8 +190,9 @@ export function priceProducts(
     discounts,
     productsMinor,
     isDiscounted: productsMinor < totalMinor,
+    isCodeBeaten,
     // Another discount can bring another delivery price: it is asked again.
-    deliveryKey: `${coupon?.status ?? "removed"}:${productsMinor}`,
+    deliveryKey: `${coupon?.status ?? "removed"}:${productsMinor}${isCodeBeaten ? ":beaten" : ""}`,
   });
   const withOwn = (coupon: CartCouponView | null) =>
     view != null && outcome != null

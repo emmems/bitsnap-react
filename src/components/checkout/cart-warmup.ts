@@ -68,7 +68,7 @@ export function warmCart(full = false): void {
       country,
       undefined,
       signature,
-      methods.getDelivery,
+      () => methods.getDelivery(),
     );
     // With a coupon code the delivery is asked for once the drawer knows what the code takes off.
     const hasCode = Boolean(getCheckoutSelection().couponCode);

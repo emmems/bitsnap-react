@@ -544,7 +544,7 @@ function useCartControllerState(
       selectedCountry,
       couponCode,
       cartSignature,
-      provider.getDelivery,
+      () => provider.getDelivery({ withoutCoupon: products.isCodeBeaten }),
       products.deliveryKey,
     ),
     enabled: canAskDelivery,

@@ -155,7 +155,10 @@ export interface CartMethods {
    * What the delivery of the current cart costs. `null` (also on any failure)
    * means nothing certain can be said before checkout.
    */
-  getDelivery: () => Promise<CartDelivery | null>;
+  getDelivery: (args?: {
+    /** Internal: the buyer's own discount beats the code, so "free over X" does not count the code. */
+    withoutCoupon?: boolean;
+  }) => Promise<CartDelivery | null>;
 
   /**
    * Creates the order of the cart (`/buy`). `paymentMethod` is sent only when
@@ -1341,9 +1344,10 @@ export const getCheckoutMethods: (
       return payload == null ? null : getPaymentMethodChoice(payload);
     },
 
-    async getDelivery(): Promise<CartDelivery | null> {
+    async getDelivery(args?: { withoutCoupon?: boolean }): Promise<CartDelivery | null> {
       const upload = buildLocalCartUpload(locale);
-      return upload == null ? null : fetchCartDelivery(projectID, upload);
+      if (upload == null) return null;
+      return fetchCartDelivery(projectID, args?.withoutCoupon ? { ...upload, couponCode: undefined } : upload);
     },
 
     async redirectToNextStep(args?: {

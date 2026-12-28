@@ -611,7 +611,8 @@ describe("a coupon link and the cart", () => {
     await React.act(async () => release(context(700)));
     await wait(60);
     assert.equal(withDelivery(), "Razem z dostawą: 55,99 zł");
-    assert.equal(deliveryAsked.length, 2);
+    // The code loses to their own discount, so "free delivery over X" does not count it.
+    assert.deepEqual(deliveryAsked, [undefined, undefined]);
 
     // Taken off: their own discount stays, so this is not "the regular price".
     ownDiscounts = () => context(700);
