@@ -8,7 +8,12 @@ export type ChatConfig = {
   chatUrl: string;
   challengeOrigin: string;
   captchaContext: string;
-  texts: { greeting: string; shopName?: string };
+  texts: {
+    greeting: string;
+    shopName?: string;
+    /** Ready messages under the greeting. A click sends the text as the visitor's first message. */
+    suggestions?: string[];
+  };
   look: {
     accent: string;
     position: "bottom-left" | "bottom-right";
