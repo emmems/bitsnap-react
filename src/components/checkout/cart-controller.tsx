@@ -15,6 +15,7 @@ import {
   readLocalCartSignature,
   useCartProvider,
   getCheckoutSelection,
+  storedCoupon,
   warmWalletAvailability,
   type LocalCartLine,
 } from "./CartProvider";
@@ -27,11 +28,14 @@ import {
   type CartDiscountsView,
 } from "./cart-discounts";
 import type { CartDelivery } from "./cart-delivery";
+import { canCheckCoupon, cartCouponView, type CartCouponView } from "./cart-coupon";
+import { forgetLinkCoupon } from "./link-coupon";
 import {
   cartCountriesQuery,
   cartDeliveryQuery,
   cartDiscountsQuery,
   cartPaymentMethodsQuery,
+  cartCouponQuery,
 } from "./cart-queries";
 import {
   catalogUnitPrice,
@@ -128,6 +132,12 @@ export type CartController = {
    * (nothing is shipped, no answer yet, any failure) keeps the plain note.
    */
   delivery: CartDelivery | null;
+
+  /** The coupon code in the cart and what it does; `null` without a code. */
+  coupon: CartCouponView | null;
+  removeCoupon(): void;
+  /** The code the buyer took off in this opening of the drawer. */
+  removedCoupon: string | undefined;
 
   /** Express buttons (D12, N1, N2). */
   wallets: {
@@ -476,6 +486,45 @@ function useCartControllerState(
           pending:
             isDiscountPlaceholder || askedDiscountItems !== discountItemsSignature,
         });
+  // The coupon of the cart, whatever the buyer: the answer above has it only for
+  // a signed-in buyer with a discount of their own.
+  const askedCouponItems =
+    couponCode != null && askedDiscountItems != null
+      ? (JSON.parse(askedDiscountItems) as CartDiscountItem[])
+      : undefined;
+  const canAskCoupon = askedCouponItems != null && canCheckCoupon(askedCouponItems);
+  // Lines without a price yet are not a cart the server cannot check.
+  const waitsForLines = askedCouponItems == null && view.status !== "fresh";
+  const {
+    data: couponData,
+    isPending: isCouponPending,
+    isPlaceholderData: isCouponPlaceholder,
+  } = useQuery({
+    ...cartCouponQuery(
+      canAskCoupon && projectID != null && couponCode != null
+        ? { host: HOST, projectID, code: couponCode, items: askedCouponItems }
+        : undefined,
+    ),
+    placeholderData: keepPreviousData,
+  });
+  const [removedCoupon, setRemovedCoupon] = React.useState<string>();
+  React.useEffect(() => setRemovedCoupon(undefined), [open]);
+  const coupon: CartCouponView | null =
+    couponCode == null
+      ? null
+      : cartCouponView(couponCode, {
+          answer: couponData,
+          isAsked: canAskCoupon || waitsForLines,
+          isPending: waitsForLines || isCouponPending,
+          isStale: isCouponPlaceholder || askedDiscountItems !== discountItemsSignature,
+          outcome: discounts?.outcome,
+        });
+  const removeCoupon = () => {
+    setRemovedCoupon(couponCode);
+    storedCoupon.write(undefined);
+    if (projectID != null) forgetLinkCoupon(projectID);
+  };
+
   // A signed-in buyer's express buttons wait for this opening's first answer
   // (any failure is an answer), so they do not show and then vanish when the
   // customer discount applies. The server's word on the customer discount
@@ -879,6 +928,9 @@ function useCartControllerState(
     isRefreshing: cart.isRefreshing,
     showReviewPrices: showReviewPrices && lines.length > 0,
     discounts,
+    coupon,
+    removeCoupon,
+    removedCoupon,
     delivery: askDelivery ? (deliveryData ?? null) : null,
     wallets: {
       mounted: walletsMounted.current && !holdExpressButtons,

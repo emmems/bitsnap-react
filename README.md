@@ -80,6 +80,10 @@ defaults, overridable through `texts`).
 - **Sign in with Google, Apple or Facebook.** `PanelLogin` shows "Continue with ..." for the providers Bitsnap has turned
   on, next to the code from the e-mail. It needs your site's address in the project settings. `socialLogin={false}`
   leaves only the code. See [Sign in with Google, Apple or Facebook](#sign-in-with-google-apple-or-facebook-since-1600).
+- **Coupon links.** A link to your site with `?coupon=CODE` puts the code in the cart. The drawer shows what it takes off
+  this cart, or why it does not yet, with a "Remove the code" button, and the checkout gets the same code. The code leaves
+  the cart after a paid order and, when nothing was bought, a day after the last link. See
+  [Coupon links](#coupon-links-since-1600).
 - **Connected accounts** in the all-shops panel: the customer sees and disconnects them on the "Konto" screen.
 - **Fixed: a login page without "login" in its address no longer reloads for ever.** After a sign-in on
   `/?page_id=12` or `/moje-konto/logowanie` the customer goes back to the page of the panel that sent them there, or to the
@@ -1211,6 +1215,16 @@ the express buttons are not shown (they would charge without it) and
 discount applies at checkout. A buyer who is not signed in, in a shop with
 customer discounts, sees `[data-bitsnap-checkout-notice="customer-discount-sign-in"]`
 under the total. On any failure the footer stays as before.
+
+#### Coupon links (since 1.60.0)
+
+`https://your-shop.example/?coupon=CODE` works on every page with `<BitsnapCheckout>`; the seller copies such links in the
+Bitsnap dashboard. The server decides what the code does to exactly this cart (`GET .../coupons/public/check`), the same
+way it decides it when the payment starts, so the drawer never shows a discount the order does not have. A code that does
+not work never stops a purchase: the buyer pays the regular price. The block is
+`[data-bitsnap-checkout-part="coupon"]` with `data-bitsnap-checkout-coupon="applied" | "waiting" | "refused" | "checking" |
+"unchecked" | "listed"`; its texts are the `coupon...` keys of `texts`. If your site uses `?coupon=` for something else,
+rename that parameter.
 
 **The delivery cost.** Since 1.56.0 the note under the total says what the
 delivery of the cart costs before checkout: "Delivery from PLN 12.99, 2–3

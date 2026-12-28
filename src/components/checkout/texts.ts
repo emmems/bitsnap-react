@@ -125,6 +125,22 @@ export type CheckoutTexts = {
   discountCoupon: string;
   /** Coupon discount line with its code, `{code}`. */
   discountCouponNamed: string;
+  /** While the cart asks what its coupon code gives, `{code}`. */
+  couponChecking: string;
+  /** The coupon code could not be checked, `{code}`. */
+  couponUnchecked: string;
+  /** The coupon code gives nothing here, `{code}`. */
+  couponRefused: string;
+  /** The cart is below the minimum of the coupon code, `{code}` and `{amount}`. */
+  couponMinimum: string;
+  /** The coupon code works for chosen e-mail addresses, `{code}`. */
+  couponEmail: string;
+  /** The coupon code works for club members, `{code}`. */
+  couponClub: string;
+  /** Button that takes the coupon code off the cart, `{code}`. */
+  couponRemove: string;
+  /** After the buyer took the coupon code off, `{code}`. */
+  couponRemoved: string;
   /** Read by screen readers after a struck discount amount. */
   discountNotApplied: string;
   /** Under the struck discounts: why they do not apply. */
@@ -247,6 +263,14 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     discountClubNamed: "Club discount · {name}",
     discountCoupon: "Discount code",
     discountCouponNamed: "Code {code}",
+    couponChecking: "Checking the code {code}…",
+    couponUnchecked: "We couldn't check the code {code} now. We'll check it at checkout.",
+    couponRefused: "The code {code} can't be used now. You'll pay the regular price.",
+    couponMinimum: "The code {code} works for orders from {amount}.",
+    couponEmail: "The code {code} works for selected e-mail addresses. We'll check it once you give yours at checkout.",
+    couponClub: "The code {code} is for club members. We'll check it once you confirm your e-mail at checkout.",
+    couponRemove: "Remove the code {code}",
+    couponRemoved: "The code {code} is removed.",
     discountNotApplied: "not applied",
     discountStruckReason: "Doesn't combine — we picked the better discount",
     customerDiscountSignInHint:
@@ -350,6 +374,14 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     discountClubNamed: "Rabat klubowy · {name}",
     discountCoupon: "Kod rabatowy",
     discountCouponNamed: "Kod {code}",
+    couponChecking: "Sprawdzamy kod {code}…",
+    couponUnchecked: "Nie udało się teraz sprawdzić kodu {code}. Sprawdzimy go przy płatności.",
+    couponRefused: "Nie możemy teraz użyć kodu {code}. Kupisz w zwykłej cenie.",
+    couponMinimum: "Kod {code} działa przy zamówieniu od {amount}.",
+    couponEmail: "Kod {code} działa dla wybranych adresów e-mail. Sprawdzimy go przy płatności, gdy podasz swój.",
+    couponClub: "Kod {code} jest dla członków klubu. Sprawdzimy go przy płatności, gdy potwierdzisz swój e-mail.",
+    couponRemove: "Usuń kod {code}",
+    couponRemoved: "Kod {code} usunięty.",
     discountNotApplied: "nie naliczono",
     discountStruckReason: "Nie łączy się — wybraliśmy korzystniejszy rabat",
     customerDiscountSignInHint:

@@ -55,6 +55,7 @@ import {
   type CheckoutProduct,
   type GooglePayConfig,
 } from "./validate";
+import { forgetLinkCoupon } from "./link-coupon";
 import { getLocale, normalizeLocale } from "./locale";
 import {
   readSnapshot as readCartSnapshot,
@@ -348,11 +349,20 @@ export function getCartLines(): PendingOrderLine[] {
   }));
 }
 
-/** Removes the lines of a paid order from the cart; what was added since stays. */
+/** The coupon code of the stored cart, for the code of a link (`link-coupon.ts`). */
+export const storedCoupon = {
+  read: (): string | undefined => getCheckout().couponCode,
+  write: (couponCode: string | undefined): void => saveCheckout({ ...getCheckout(), couponCode }),
+};
+
+/** Removes the lines of a paid order from the cart, with the code it was paid with; what was added since stays. */
 function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
   const checkout = getCheckout();
+  const projectID = getProjectID();
+  if (projectID != null) forgetLinkCoupon(projectID);
   saveCheckout({
     ...checkout,
+    couponCode: undefined,
     products: subtractOrderLines(checkout?.products ?? [], lines),
   });
   updateNumberOfProductsInCart();

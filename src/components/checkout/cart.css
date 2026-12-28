@@ -1127,6 +1127,38 @@
     font-size: var(--bsc-t13);
 }
 
+[data-bitsnap-checkout] .bsc-coupon-note {
+    line-height: 1.4;
+    color: var(--bsc-muted);
+}
+
+[data-bitsnap-checkout] .bsc-coupon-note:where(:empty) {
+    /* Out of the grid, not `display: none`: a screen reader must know the region before it speaks. */
+    position: absolute;
+}
+
+/* A quiet text button, still a 44 px target on a phone. */
+[data-bitsnap-checkout] .bsc-coupon-remove {
+    justify-self: start;
+    min-height: 32px;
+    font-size: var(--bsc-t13);
+    color: var(--bsc-fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+[data-bitsnap-checkout] .bsc-coupon-remove:where(:focus-visible) {
+    outline: 2px solid var(--bsc-ring);
+    outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+    [data-bitsnap-checkout] .bsc-coupon-remove {
+        min-height: 44px;
+    }
+}
+
 [data-bitsnap-checkout] .bsc-discount-sale {
     font-weight: 600;
     color: var(--bsc-sale);

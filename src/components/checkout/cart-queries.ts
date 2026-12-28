@@ -6,6 +6,7 @@ import {
   type CartDiscountRequest,
 } from "./cart-discounts";
 import type { CartDelivery } from "./cart-delivery";
+import { fetchCartCoupon, type CartCoupon, type CartCouponRequest } from "./cart-coupon";
 import { fetchCartProducts, type CartProductsAnswer } from "./CartProvider";
 import type { Err } from "./lib/err";
 import { normalizeLocale, getLocale } from "./locale";
@@ -127,6 +128,23 @@ export function cartDeliveryQuery(
       previous: CartDelivery | null | undefined,
       query: { queryKey: readonly unknown[] } | undefined,
     ) => (query?.queryKey[3] === country ? previous : undefined),
+  } as const;
+}
+
+/** What the cart's coupon code does to these lines. A failure is `null`: the payment decides. */
+export function cartCouponQuery(request: CartCouponRequest | undefined) {
+  return {
+    queryKey: [
+      "cart-coupon",
+      request?.host,
+      request?.projectID,
+      request?.code,
+      request?.items.map((item) => `${item.productId}:${item.quantity}:${item.amount ?? ""}`).join(","),
+    ],
+    queryFn: (): Promise<CartCoupon | null> => (request == null ? Promise.resolve(null) : fetchCartCoupon(request)),
+    enabled: request != null,
+    staleTime: CART_DISCOUNTS_STALE_MS,
+    retry: false,
   } as const;
 }
 

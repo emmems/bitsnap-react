@@ -16,7 +16,9 @@ import {
   getCheckoutMethods,
   getProjectID,
   setProjectID,
+  storedCoupon,
 } from "./CartProvider";
+import { adoptLinkCoupon } from "./link-coupon";
 import { HOST } from "./constants";
 import type { CartPresentation } from "./presentation";
 import { warmCart } from "./cart-warmup";
@@ -281,6 +283,11 @@ function BitsnapCart({
       }
     });
   }
+
+  // A coupon link (`?coupon=KOD`): the cart keeps the code and shows what it gives.
+  useEffect(() => {
+    adoptLinkCoupon(projectID, storedCoupon);
+  }, [projectID]);
 
   useEffect(() => {
     setupEventListener();
