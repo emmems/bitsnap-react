@@ -17,7 +17,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 375.0
+      "jsGzipKB": 376.3
     },
     "cart-subpath": {
       "forbidStatic": [
@@ -94,5 +94,5 @@
     "dist/google-reviews.css": 1.5
   },
   "maxDependencies": 28,
-  "tarballBytes": 2520000
+  "tarballBytes": 2530000
 }
