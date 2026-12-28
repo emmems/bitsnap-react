@@ -14,18 +14,16 @@ type PanelLoginTitles = {
 
 /** Strings since 1.60.0: the sign-in through a provider, and a buyer who is signed in already. */
 type PanelLoginNewTexts = {
-  /** Links to the providers. Google and Apple allow a translation, but not another meaning. */
+  /** Names of the links to the providers, which show only a logo. Google and Apple allow a translation, but not another meaning. */
   socialGoogle: string;
   socialApple: string;
   socialFacebook: string;
-  /** Under the links: where they lead and what the provider learns. */
+  /** At the foot of the page: where the links lead and what the provider learns. */
   socialNotice: string;
   /** Link to the privacy policy after {@link socialNotice}. */
   socialPrivacy: string;
   /** Between the links and the e-mail form below them. */
   socialDivider: string;
-  /** Between the e-mail form and the links below it. */
-  socialDividerBelow: string;
   /** While the sign-in is being finished, back on this page. */
   socialSigningIn: string;
   /** The buyer chose the code, or the provider's account cannot be used. */
@@ -46,10 +44,15 @@ type PanelLoginNewTexts = {
  * Strings of `PanelLogin`: the shared login texts plus its own. The later ones
  * are optional, so an object of this type written before them still fits.
  */
-export type PanelLoginTexts = EmailCodeTexts & PanelLoginTitles & Partial<PanelLoginNewTexts>;
+export type PanelLoginTexts = EmailCodeTexts &
+  PanelLoginTitles &
+  Partial<PanelLoginNewTexts> & {
+    /** @deprecated Not shown since 1.61.0: the links always stand above the form. */
+    socialDividerBelow?: string;
+  };
 
 /** The same with every string there, as the login page uses them. */
-export type PanelLoginAllTexts = Required<PanelLoginTexts>;
+export type PanelLoginAllTexts = EmailCodeTexts & PanelLoginTitles & PanelLoginNewTexts;
 
 const OWN_TEXTS: LocaleTables<keyof (PanelLoginTitles & PanelLoginNewTexts)> = {
   pl: {
@@ -63,7 +66,6 @@ const OWN_TEXTS: LocaleTables<keyof (PanelLoginTitles & PanelLoginNewTexts)> = {
     socialNotice: "Przejdziesz na stronę wybranego dostawcy. Dostawca dowie się, że logujesz się do Bitsnap.",
     socialPrivacy: "Polityka prywatności",
     socialDivider: "albo kodem z maila",
-    socialDividerBelow: "albo",
     socialSigningIn: "Logujemy Cię…",
     socialUseCode: "Zaloguj się kodem z maila. Wpisz adres, na który kupujesz, a wyślemy kod.",
     socialCancelled: "Logowanie zostało przerwane. Spróbuj jeszcze raz albo użyj kodu z maila.",
@@ -84,7 +86,6 @@ const OWN_TEXTS: LocaleTables<keyof (PanelLoginTitles & PanelLoginNewTexts)> = {
     socialNotice: "You will go to the provider you choose. The provider will learn that you are signing in to Bitsnap.",
     socialPrivacy: "Privacy policy",
     socialDivider: "or with a code from your e-mail",
-    socialDividerBelow: "or",
     socialSigningIn: "Signing you in…",
     socialUseCode: "Sign in with a code from your e-mail. Enter the address you buy with and we will send it.",
     socialCancelled: "The sign-in was cancelled. Try again or use a code from your e-mail.",
@@ -102,7 +103,8 @@ export function resolvePanelLoginTexts(
   overrides?: Partial<PanelLoginTexts>,
 ): PanelLoginAllTexts {
   return {
-    ...resolveEmailCodeTexts(locale, overrides),
+    // The link says it all; a question before it repeats it.
+    ...resolveEmailCodeTexts(locale, { haveCodePrompt: "" }, overrides),
     ...resolveTexts(OWN_TEXTS, locale, overrides),
   };
 }

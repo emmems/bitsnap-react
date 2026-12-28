@@ -139,6 +139,12 @@ const settle = (ms = 40) =>
   React.act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 const doc = () => page.win.document;
 const links = () => Array.from(doc().querySelectorAll<HTMLAnchorElement>('a[href*="/panel/login/social/"]'));
+const names = () => links().map((link) => link.getAttribute("aria-label"));
+/** The space for the links, above the form or (without links) above the logo. */
+const rooms = () => Array.from(doc().querySelectorAll<HTMLElement>("main .h-22:not([role=status])"));
+const follows = (first: Node, second: Node) =>
+  (first.compareDocumentPosition(second) & page.win.Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+const heading = () => doc().querySelector("h1")!;
 const status = () =>
   Array.from(doc().querySelectorAll("p[role=status]"), (p) => p.textContent).find((text) => text) ?? "";
 const emailInput = () => doc().querySelector<HTMLInputElement>('input[type="email"]');
@@ -188,17 +194,27 @@ describe("PanelLogin: links to the providers", () => {
   it("shows the server's providers in its order, above the e-mail form", async () => {
     branding = { loginProviders: ["facebook", "google", "apple"] };
     await mount();
-    assert.deepEqual(
-      links().map((link) => link.textContent),
-      ["Kontynuuj z Facebookiem", "Kontynuuj z Google", "Kontynuuj z Apple"],
-    );
+    assert.deepEqual(names(), ["Kontynuuj z Facebookiem", "Kontynuuj z Google", "Kontynuuj z Apple"]);
     const html = doc().body.textContent!;
-    assert.ok(html.indexOf("Kontynuuj z Apple") < html.indexOf(texts.socialNotice));
-    assert.ok(html.indexOf(texts.socialNotice) < html.indexOf(texts.socialDivider));
+    assert.ok(follows(heading(), links()[0]!), "under the heading");
+    assert.ok(follows(links()[2]!, emailInput()!), "above the form");
     assert.ok(html.indexOf(texts.socialDivider) < html.indexOf(texts.emailLabel, html.indexOf(texts.socialDivider)));
+    assert.ok(html.indexOf(texts.haveCode) < html.indexOf(texts.socialNotice), "the note is at the foot");
     const policy = Array.from(doc().querySelectorAll("a")).find((a) => a.textContent === texts.socialPrivacy)!;
     assert.equal(policy.href, "https://bitsnap.pl/regulations/polityka-prywatnosci");
     assertCodeFormWorks();
+  });
+
+  it("shows only the logos, each with its name for screen readers and as a tooltip", async () => {
+    await mount();
+    for (const link of links()) {
+      assert.equal(link.textContent, "");
+      assert.equal(link.querySelectorAll("svg[aria-hidden=true]").length, 1);
+      assert.equal(link.title, link.getAttribute("aria-label"));
+      assert.match(link.className, /\bsize-12\b/);
+      assert.match(link.className, /focus-visible:outline-2/);
+    }
+    assert.equal(new Set(links().map((link) => link.className)).size, 1, "one look");
   });
 
   it("starts at the panel origin with the project, this page and the challenge of a kept verifier", async () => {
@@ -242,7 +258,7 @@ describe("PanelLogin: links to the providers", () => {
   it("ignores providers it does not know, and repeated ones", async () => {
     branding = { loginProviders: ["myspace", "google", "google", "__proto__"] };
     await mount();
-    assert.deepEqual(links().map((link) => link.textContent), ["Kontynuuj z Google"]);
+    assert.deepEqual(names(), ["Kontynuuj z Google"]);
   });
 
   it("shows and stores nothing with a server that lists none, is older, or has no panel origin", async () => {
@@ -270,14 +286,12 @@ describe("PanelLogin: links to the providers", () => {
   it("can be switched off, and has English and own texts", async () => {
     const root = await mount({ socialLogin: false, showLogo: false });
     assert.equal(links().length, 0);
+    assert.equal(rooms().length, 0, "no room for them");
     assert.deepEqual(brandingRequests, [], "nothing to ask for");
     await React.act(async () => root.unmount());
 
     await mount({ locale: "en", texts: { socialApple: "Sign in with Apple" } });
-    assert.deepEqual(
-      links().map((link) => link.textContent),
-      ["Continue with Google", "Sign in with Apple", "Continue with Facebook"],
-    );
+    assert.deepEqual(names(), ["Continue with Google", "Sign in with Apple", "Continue with Facebook"]);
     assert.match(doc().body.textContent!, /or with a code from your e-mail/);
   });
 
@@ -297,6 +311,7 @@ describe("PanelLogin: links to the providers", () => {
       prepare();
       const root = await mount();
       assert.equal(links().length, 0, name);
+      assert.equal(rooms().length, 0, `${name}: nothing is awaited, so no room`);
       assertCodeFormWorks();
       await React.act(async () => root.unmount());
     }
@@ -367,47 +382,85 @@ describe("PanelLogin: links to the providers", () => {
     assert.equal(navigations, 0, "only the copy may go");
   });
 
-  it("puts late links below the form, so the form does not move under a finger", async () => {
-    const press = () => void page.win.dispatchEvent(new page.win.Event("pointerdown"));
-    const type = () => void page.win.dispatchEvent(new page.win.KeyboardEvent("keydown"));
-    const cases: Array<[string, "above" | "below", number, () => void]> = [
-      ["at once", "above", 0, () => {}],
-      ["after a touch", "below", 0, press],
-      ["after a key", "below", 0, type],
-      ["after a while", "below", 520, () => {}],
+  it("puts the links above the form also when the answer is late, in the room kept for them", async () => {
+    let release = () => {};
+    holdBranding = new Promise((resolve) => (release = resolve));
+    await mount({ showLogo: false });
+    await settle(620);
+    page.win.dispatchEvent(new page.win.Event("pointerdown"));
+    const [room, ...others] = rooms();
+    assert.equal(others.length, 0);
+    assert.equal(room!.childElementCount, 0, "empty while the answer is awaited");
+    assert.ok(follows(heading(), room!) && follows(room!, emailInput()!));
+    const form = emailInput()!;
+
+    release();
+    await settle();
+    assert.equal(links().length, 3);
+    assert.deepEqual(rooms(), [room], "the same room, as high as before");
+    assert.ok(room!.contains(links()[0]!) && room!.textContent!.includes(texts.socialDivider));
+    assert.equal(emailInput(), form);
+    assert.ok(follows(links()[2]!, form));
+  });
+
+  it("moves the room above the heading when there are no links after all, so the form stays", async () => {
+    const answers: Array<[string, () => void]> = [
+      ["no providers", () => (branding = { name: "Herbata" })],
+      ["a failure", () => (branding = null)],
+      ["no panel origin", () => (panelOrigin = "")],
     ];
-    for (const [name, place, wait, use] of cases) {
+    for (const [name, answer] of answers) {
+      branding = { loginProviders: ["google"] };
+      panelOrigin = PANEL;
+      resetPanelOriginCache();
       let release = () => {};
       holdBranding = new Promise((resolve) => (release = resolve));
-      const root = await mount({ showLogo: false });
-      const before = doc().querySelector("main")!.textContent!;
-      assert.ok(before.includes(texts.description), name);
-      use();
-      await settle(wait);
+      answer();
+      const root = await mount();
+      assert.ok(name === "no panel origin" || follows(heading(), rooms()[0]!), name);
+      const space = rooms()[0]!.className.split(" ").filter((part) => /^(h|m[a-z]?|p[a-z]?)-/.test(part));
       release();
       await settle();
-      const html = doc().querySelector("main")!.textContent!;
-      const form = html.indexOf(texts.sendCode);
-      const link = html.indexOf(texts.socialGoogle);
-      assert.ok(link > 0, name);
-      assert.equal(link < form ? "above" : "below", place, name);
-      if (place === "below") {
-        assert.equal(html.slice(0, before.length), before, "what was there has not changed");
-        assert.ok(html.slice(before.length).startsWith(texts.socialDividerBelow), name);
-        assert.ok(!html.includes(texts.socialDivider), name);
-      }
+      assert.equal(links().length, 0, name);
+      assert.equal(rooms().length, 1, name);
+      assert.ok(follows(rooms()[0]!, heading()), name);
+      for (const part of space) assert.ok(rooms()[0]!.classList.contains(part), `${name}: as much space as before, ${part}`);
+      assertCodeFormWorks();
       await React.act(async () => root.unmount());
     }
   });
 
-  it("puts the links below a form that the server had rendered", async () => {
+  it("does not ask when the host page names the providers, and leaves no room when there are none", async () => {
+    branding = { loginProviders: ["google", "apple", "facebook"] };
+    const root = await mount({ showLogo: false, socialProviders: ["apple", "google"] });
+    assert.deepEqual(names(), ["Kontynuuj z Apple", "Kontynuuj z Google"]);
+    assert.deepEqual(brandingRequests, []);
+    await React.act(async () => root.unmount());
+
+    await mount({ showLogo: false, socialProviders: [] });
+    assert.equal(links().length, 0);
+    assert.equal(rooms().length, 0);
+    assert.deepEqual(brandingRequests, []);
+    assertCodeFormWorks();
+  });
+
+  it("keeps the room in a page that the server had rendered", async () => {
     const container = doc().createElement("div");
     doc().body.appendChild(container);
     container.innerHTML = renderToString(tree());
+    assert.equal(rooms().length, 1);
+    assert.ok(follows(heading(), rooms()[0]!));
+    // Impossible on this page, but the buyer has already seen the room.
+    goTo("/panel/login?return_url=kurs");
     await React.act(async () => void roots.push(hydrateRoot(container, tree())));
     await settle();
-    const html = container.textContent!;
-    assert.ok(html.indexOf(texts.socialGoogle) > html.indexOf(texts.sendCode));
+    assert.equal(rooms().length, 1);
+    assert.ok(follows(rooms()[0]!, heading()));
+
+    goTo("/panel/login");
+    await React.act(async () => void page.win.dispatchEvent(new page.win.Event("popstate")));
+    await settle();
+    assert.ok(follows(links()[2]!, emailInput()!));
   });
 
   it("renders no links on the server", () => {
@@ -430,6 +483,7 @@ describe("PanelLogin: back from a provider", () => {
     assert.deepEqual(signIns, [{ code: "codeA", verifier }], "the part before the dot, and the verifier");
     assert.equal(status(), texts.socialSigningIn);
     assert.equal(links().length, 0, "no second start meanwhile");
+    assert.equal(rooms().length, 1, "their room stays: they come back if it fails");
     assertCodeFormWorks();
     assert.equal(session(), null);
 

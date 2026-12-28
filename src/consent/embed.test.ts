@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { init, readScriptOptions } from "./embed.ts";
-import { setupDom, shadowOf } from "./core/testing.ts";
+import { clickButton, setupDom, shadowOf, visible, waitForExit } from "./core/testing.ts";
 
 afterEach(() => {
   (globalThis as { window?: Window }).window?.BitsnapConsent?.destroy();
@@ -98,6 +98,128 @@ describe("consent embed", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  describe('data-position="bar"', () => {
+    const SHORT = "Krótko o cookies.";
+    const FULL = "Pełny opis cookies tej strony.";
+    const originalFetch = globalThis.fetch;
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    /** jsdom lays nothing out: the bar is 60 px high while it is on the screen. */
+    async function bar(attributes = "", locale = "pl") {
+      globalThis.fetch = (async () =>
+        Response.json({
+          enabled: true,
+          config: { version: 2, position: "center", privacyPolicyUrl: "https://a.test/privacy", texts: { pl: { description: FULL } } },
+        })) as typeof fetch;
+      const dom = setupDom(
+        `<main></main><script id="s" data-project="bitsnap" data-locale="${locale}" data-position="bar" data-short-description="${SHORT}" ${attributes}></script>`,
+      );
+      const sizes: Array<() => void> = [];
+      Object.assign(dom.window, {
+        ResizeObserver: class {
+          constructor(changed: () => void) {
+            sizes.push(changed);
+          }
+          observe() {}
+        },
+      });
+      Object.defineProperty(dom.window.HTMLElement.prototype, "offsetHeight", {
+        get(this: HTMLElement) {
+          return this.hidden ? 0 : 60;
+        },
+      });
+      const doc = dom.window.document;
+      const api = init(doc.getElementById("s"))!;
+      await api.ready;
+      const shadow = shadowOf(doc)!;
+      return { doc, api, shadow, banner: shadow.querySelector<HTMLElement>(".banner")!, resize: () => sizes.forEach((run) => run()) };
+    }
+
+    it("shows the short text, two links and two equal buttons, and nothing else", async () => {
+      const { banner } = await bar();
+      assert.ok(banner.matches(".bar.bottom") && !banner.hidden);
+      assert.equal(banner.querySelector(".desc")!.textContent, SHORT);
+      assert.deepEqual(
+        Array.from(banner.querySelectorAll("a, button"), (node) => node.textContent),
+        ["Ustawienia", "Polityka prywatności", "Odrzuć", "Akceptuj"],
+      );
+      assert.equal(banner.querySelector("a")!.href, "https://a.test/privacy");
+      assert.equal(banner.querySelectorAll(".head, .foot, .powered, img, .x").length, 0);
+      assert.equal(banner.querySelectorAll(".actions > .btn").length, 2);
+      const { banner: english } = await bar("", "en");
+      assert.deepEqual(
+        Array.from(english.querySelectorAll("a, button"), (node) => node.textContent),
+        ["Settings", "Privacy policy", "Reject", "Accept"],
+      );
+    });
+
+    it("keeps the full description and the full names under the settings, and the bar comes back", async () => {
+      const { shadow, banner } = await bar();
+      clickButton(banner, "Ustawienia");
+      const dialog = shadow.querySelector(".dialog")!;
+      assert.equal(visible(shadow, ".overlay"), true);
+      assert.equal(dialog.querySelector(".full")!.textContent, FULL);
+      assert.ok(dialog.textContent!.includes("Odrzuć wszystkie"));
+      dialog.querySelector<HTMLElement>(".x")!.click();
+      assert.equal(banner.hidden, false);
+      assert.equal(shadow.activeElement?.textContent, "Ustawienia");
+    });
+
+    it("stores the same choice as the window, and gives its room back", async () => {
+      for (const [name, analytics] of [["Odrzuć", false], ["Akceptuj", true]] as const) {
+        const { doc, api, banner, resize } = await bar();
+        const host = doc.getElementById("bitsnap-consent")!;
+        resize();
+        assert.equal(host.style.height, "60px");
+        assert.equal(host.style.display, "block");
+        assert.equal(doc.body.lastElementChild, host, "the room is at the end of the page");
+        assert.equal(doc.documentElement.style.scrollPaddingBottom, "60px");
+        clickButton(banner, name);
+        await waitForExit();
+        resize();
+        assert.equal(host.style.height, "0px");
+        assert.equal(doc.documentElement.style.scrollPaddingBottom, "");
+        assert.deepEqual(api.get()?.c, { analytics, marketing: analytics, preferences: false });
+        assert.equal(api.get()?.bv, 2);
+        api.destroy();
+      }
+    });
+
+    it("dresses a banner that is drawn later, after a choice is taken back", async () => {
+      const markup = `<script id="s" data-locale="en" data-position="bar"></script>`;
+      const before = setupDom(markup);
+      const first = init(before.window.document.getElementById("s"))!;
+      first.rejectAll();
+      await first.ready;
+      const cookie = before.window.document.cookie;
+      first.destroy();
+
+      const dom = setupDom(markup);
+      dom.window.document.cookie = cookie;
+      const api = init(dom.window.document.getElementById("s"))!;
+      await api.ready;
+      assert.equal(shadowOf(dom.window.document), null, "nothing is drawn while the choice stands");
+      api.reset();
+      await Promise.resolve();
+      const banner = shadowOf(dom.window.document)!.querySelector(".banner")!;
+      assert.ok(banner.classList.contains("bar"));
+      assert.match(banner.querySelector(".desc")!.textContent!, /Essential cookies/, "without a short text the full one stays");
+    });
+
+    it("leaves every other position as it is", async () => {
+      const dom = setupDom(`<script id="s" data-locale="en" data-position="bottom" data-short-description="x"></script>`);
+      const api = init(dom.window.document.getElementById("s"))!;
+      await api.ready;
+      const shadow = shadowOf(dom.window.document)!;
+      assert.equal(shadow.querySelector(".bar"), null);
+      assert.ok(shadow.querySelector(".banner .head") && shadow.querySelector(".banner .powered"));
+      assert.equal(shadow.querySelectorAll("style").length, 1);
+      assert.equal(shadow.host.getAttribute("style"), null);
+    });
   });
 
   it("parses data-branding safely into options.config.branding and preserves data-accent", () => {

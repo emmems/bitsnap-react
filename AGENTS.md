@@ -122,13 +122,14 @@ For Astro, omit `"use client"`, and mount with `client:load` or `client:visible`
   framed from the panel origin the server reports at `GET <host>/api/panel-origin`
   (the API host when the server has none); the widget's message is accepted from
   that origin only. Code: `src/captcha/panel-origin.ts`.
-- Since 1.60.0 `PanelLogin` shows "Continue with Google / Apple / Facebook" for
-  the providers the server lists (`socialLogin={false}` turns it off). It needs
+- Since 1.60.0 `PanelLogin` shows "Continue with Google / Apple / Facebook" (since
+  1.61.0 as a row of icons) for the providers the server lists (`socialLogin={false}` turns it off). It needs
   `setProjectID` and the site's `https` address, without a path, in the project
   settings, and never shows on `localhost`. Do not add a provider's script or
   your own button. Never put `rel="noreferrer"` on the links and never drop the
-  query on the login route (`bs_auth` comes back there). The links go above the
-  form only while the buyer cannot be using it yet (`place.ts`).
+  query on the login route (`bs_auth` comes back there). The links always stand
+  above the form. The form never moves: `LINKS_ROOM` in `PanelLogin.tsx` keeps their
+  height while they are awaited, so change it together with the row and the divider.
   Code: `src/panel/social-login/`.
 - Since 1.41.0 the all-shops panel's "Konto" screen lets the buyer change their
   e-mail address (new address, then a 6-digit code sent to it). It needs a

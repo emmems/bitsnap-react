@@ -12,13 +12,6 @@ import {
 import { getLocale } from "../../components/checkout/locale";
 import { rpcProvider, useMutation } from "../../rpc-provider";
 import { Button } from "../../ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../../ui/card";
 import { kindFromRpcError } from "../../ui/email-code-login/errors";
 import {
   LoginBrandLogo,
@@ -50,7 +43,6 @@ import {
   readPersistedReturnURL,
 } from "../return-url";
 import { getPanelEmail, getPanelSession, savePanelSession } from "../session-storage";
-import { useLinksPlace } from "../social-login/place";
 import { useSocialStart } from "../social-login/useSocialStart";
 import { forgetVerifier } from "../social-login/verifier";
 import {
@@ -83,6 +75,7 @@ export type PanelLoginComponentProps = Pick<
   | "logoUrl"
   | "logoDarkUrl"
   | "socialLogin"
+  | "socialProviders"
   | "colorScheme"
 >;
 
@@ -104,8 +97,21 @@ const SOCIAL_ERROR_TEXT = {
  */
 let shownFor: { projectID?: string; host?: string } = {};
 
-/** Top-aligned: a vertically centred card moved when the step changed height. */
-const MAIN = "mx-auto flex w-full max-w-sm flex-1 flex-col justify-start pt-4 sm:pt-[12vh]";
+/** One narrow column on the page itself, as wide as the code field. Top-aligned: a vertically centred one moved when the step changed height. */
+const MAIN = "mx-auto flex w-full max-w-[21rem] flex-1 flex-col justify-start pt-6 pb-4 sm:pt-[12vh]";
+const LOGO = "mb-5 justify-center";
+const TITLE = "text-center text-2xl leading-8 font-semibold text-balance";
+const LEAD = "text-muted-foreground mt-2 text-center text-sm";
+
+/**
+ * As high as the row of provider icons with the divider under it (3 + 1.25 +
+ * 1.25 rem), and the space after it. It is on the page while the server is
+ * asked for the providers, so the links fill it and the form never moves.
+ */
+const LINKS_ROOM = "mb-4 h-22 shrink-0";
+
+/** Without a card around it the field needs a stronger edge than `--input` in the light theme (3:1). */
+const FORM = "relative mt-6 flex flex-col [--input:#8a8a8a] dark:[--input:var(--panel-border)]";
 
 /** In place of the form when the buyer is signed in and the panel's address is not known. */
 const SignedIn = ({
@@ -125,38 +131,30 @@ const SignedIn = ({
   const email = getPanelEmail(projectID, host);
   return (
     <main className={MAIN}>
-      <Card>
-        <LoginBrandLogo projectId={projectID} locale={locale} className="px-4 sm:px-6" {...logo} />
-        <CardHeader className="px-4 sm:px-6">
-          <CardTitle role="heading" aria-level={1} className="text-2xl">
-            {texts.signedInTitle}
-          </CardTitle>
-          {email && (
-            <CardDescription className="[overflow-wrap:anywhere]">
-              {fillText(texts.signedInAs, { email })}
-            </CardDescription>
-          )}
-        </CardHeader>
-        <CardContent className="grid gap-3 px-4 sm:px-6">
-          <Button asChild className="h-11 w-full">
-            <a href="/">{texts.signedInHome}</a>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 w-full"
-            disabled={leaving}
-            aria-busy={leaving}
-            onClick={() => {
-              setLeaving(true);
-              void endSession().then(onSignedOut);
-            }}
-          >
-            {leaving && <Spinner aria-hidden />}
-            {texts.signOut}
-          </Button>
-        </CardContent>
-      </Card>
+      <LoginBrandLogo projectId={projectID} locale={locale} className={LOGO} {...logo} />
+      <h1 className={TITLE}>{texts.signedInTitle}</h1>
+      {email && (
+        <p className={`${LEAD} [overflow-wrap:anywhere]`}>{fillText(texts.signedInAs, { email })}</p>
+      )}
+      <div className="mt-6 grid gap-3">
+        <Button asChild className="h-11 w-full">
+          <a href="/">{texts.signedInHome}</a>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full"
+          disabled={leaving}
+          aria-busy={leaving}
+          onClick={() => {
+            setLeaving(true);
+            void endSession().then(onSignedOut);
+          }}
+        >
+          {leaving && <Spinner aria-hidden />}
+          {texts.signOut}
+        </Button>
+      </div>
     </main>
   );
 };
@@ -168,6 +166,7 @@ const PanelLoginForm = ({
   locale,
   logo,
   socialLogin,
+  socialProviders,
   socialState,
   onSocialStateSeen,
 }: {
@@ -177,6 +176,7 @@ const PanelLoginForm = ({
   locale?: string;
   logo: LoginLogoOptions;
   socialLogin: boolean;
+  socialProviders: PanelLoginProps["socialProviders"];
   socialState: SocialLoginState | undefined;
   /** The buyer went on with the code: what the way back said is old. */
   onSocialStateSeen: () => void;
@@ -274,76 +274,76 @@ const PanelLoginForm = ({
 
   const onCodeStep = login.step === "code";
   const title = onCodeStep && !login.needsEmail ? texts.codeTitle : texts.title;
-  const description =
-    onCodeStep && !login.needsEmail ? texts.codeDescription : texts.description;
 
   useEffect(() => {
     if (onCodeStep) onSocialStateSeen();
   }, [onCodeStep, onSocialStateSeen]);
 
-  const start = useSocialStart(projectID, host, socialLogin);
-  const socialStart = onCodeStep || socialState === "signingIn" ? undefined : start;
-  const place = useLinksPlace(socialStart != null);
-  const linksAbove = socialStart != null && place === "above";
+  const start = useSocialStart(projectID, host, socialLogin, socialProviders);
+  const signingIn = socialState === "signingIn";
+  const links = typeof start === "string" || onCodeStep || signingIn ? undefined : start;
+  // The room stays while the sign-in is finished: the links come back if it fails.
+  const roomKept = !onCodeStep && start !== "none" && start !== "off";
   // The form's own message is newer than what the way back brought.
   const socialMessage =
     socialState == null || onCodeStep || login.notice != null || login.isBusy
       ? undefined
-      : socialState === "signingIn"
+      : signingIn
         ? texts.socialSigningIn
         : texts[SOCIAL_ERROR_TEXT[socialState]];
 
   return (
     <main className={MAIN}>
-      <Card>
-        <LoginBrandLogo
-          projectId={projectID}
-          locale={locale}
-          className="px-4 sm:px-6"
-          {...logo}
-        />
-        <CardHeader className="px-4 sm:px-6">
-          <CardTitle role="heading" aria-level={1} className="text-2xl">
-            {title}
-          </CardTitle>
-          {/* It is about the code, so it moves to the form when the links stand above it. */}
-          {!linksAbove && <CardDescription>{description}</CardDescription>}
-        </CardHeader>
-        <CardContent className="px-4 sm:px-6">
-          {linksAbove && (
-            <div className="mb-4 flex flex-col gap-4">
-              <socialStart.Buttons start={socialStart} place="above" texts={texts} />
-              <CardDescription>{description}</CardDescription>
-            </div>
-          )}
-          {/* Mounted before it has a text, so screen readers announce it. */}
-          <p
-            role="status"
-            className={
-              socialMessage
-                ? "bg-muted text-foreground mb-4 flex items-start gap-2 rounded-md px-3 py-2.5 text-sm leading-5"
-                : "sr-only"
-            }
-          >
-            {socialMessage && socialState === "signingIn" && (
-              <Spinner aria-hidden className="mt-0.5 shrink-0" />
+      {/* No links after all: the room moves above the logo, and the form stays where it is. */}
+      {start === "none" && <div className={LINKS_ROOM} />}
+      <LoginBrandLogo projectId={projectID} locale={locale} className={LOGO} {...logo} />
+      <h1 className={TITLE}>{title}</h1>
+      {onCodeStep && (
+        <p className={LEAD}>{login.needsEmail ? texts.description : texts.codeDescription}</p>
+      )}
+      <div className={FORM}>
+        {roomKept && (
+          <div className={`${LINKS_ROOM} flex flex-col gap-5`}>
+            {links && (
+              <>
+                <links.Links start={links} texts={texts} />
+                <div className="text-muted-foreground flex items-center gap-3 text-sm leading-5">
+                  <span aria-hidden="true" className="bg-foreground h-px flex-1 opacity-20" />
+                  <span className="truncate">{texts.socialDivider}</span>
+                  <span aria-hidden="true" className="bg-foreground h-px flex-1 opacity-20" />
+                </div>
+              </>
             )}
-            {socialMessage}
-          </p>
-          <EmailCodeLoginForm
-            login={login}
-            texts={texts}
-            emailInputId="email"
-            codeInputId="verify-code"
-          />
-          {challengeVisible && <TurnstileChallenge action="panel_login" locale={locale} host={host} onToken={(token) => challengeWaiter.current?.(token)} onFailure={() => challengeWaiter.current?.(null)} />}
-          {socialStart && !linksAbove && (
-            <div className="mt-4">
-              <socialStart.Buttons start={socialStart} place="below" texts={texts} />
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        )}
+        {/* Mounted before it has a text, so screen readers announce it. */}
+        <p
+          role="status"
+          className={
+            !socialMessage
+              ? "sr-only"
+              : signingIn && roomKept
+                ? "absolute inset-x-0 top-0 flex h-22 items-center justify-center gap-2 text-sm leading-5"
+                : "bg-muted text-foreground mb-4 flex items-start gap-2 rounded-md px-3 py-2.5 text-sm leading-5"
+          }
+        >
+          {socialMessage && signingIn && <Spinner aria-hidden className="shrink-0" />}
+          {socialMessage}
+        </p>
+        <EmailCodeLoginForm
+          login={login}
+          texts={texts}
+          emailInputId="email"
+          codeInputId="verify-code"
+          emailHint={texts.description}
+        />
+        {challengeVisible && <TurnstileChallenge action="panel_login" locale={locale} host={host} onToken={(token) => challengeWaiter.current?.(token)} onFailure={() => challengeWaiter.current?.(null)} />}
+        {links && (
+          <div className="mt-4">
+            <links.Notice texts={texts} />
+          </div>
+        )}
+      </div>
     </main>
   );
 };
@@ -356,6 +356,7 @@ const PanelLoginComponentWrapper = ({
   logoUrl,
   logoDarkUrl,
   socialLogin = true,
+  socialProviders,
   colorScheme,
 }: PanelLoginComponentProps) => {
   const { theme, allowedReturnOrigins, projectID, host, panelURL } = usePanelConfig();
@@ -493,6 +494,7 @@ const PanelLoginComponentWrapper = ({
               locale={locale}
               logo={logo}
               socialLogin={socialLogin}
+              socialProviders={socialProviders}
               socialState={socialState}
               onSocialStateSeen={forgetSocialError}
             />

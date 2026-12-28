@@ -1,3 +1,4 @@
+import { showAsBar } from "./bar";
 import { createConsent } from "./core/controller";
 import { mergeConfig, parseCategoryList, safeColor } from "./core/config";
 import type {
@@ -72,6 +73,9 @@ export function readScriptOptions(script: HTMLElement | null): ConsentOptions {
     position === "bottom-right"
   ) {
     options.position = position;
+  } else if (position === "bar") {
+    // The slim bar is the full-width bottom banner in another dress (`bar.ts`).
+    options.position = "bottom";
   }
   if (get("scope") === "project") options.scope = "project";
   const gcm = get("gcm");
@@ -103,6 +107,9 @@ export function init(script: HTMLElement | null): BitsnapConsentApi | undefined 
   try {
     if (typeof window === "undefined") return undefined;
     if (window.BitsnapConsent) return window.BitsnapConsent;
+    if (script?.getAttribute("data-position") === "bar") {
+      showAsBar(script.ownerDocument, script.getAttribute("data-short-description")?.trim() || undefined);
+    }
     const api = createConsent(readScriptOptions(script));
     window.BitsnapConsent = api;
     return api;

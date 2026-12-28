@@ -106,11 +106,17 @@ export interface PanelLoginProps extends LoginLogoOptions {
    */
   locale?: string;
   /**
-   * "Continue with Google / Apple / Facebook" next to the e-mail form. On by
+   * "Continue with Google / Apple / Facebook" above the e-mail form. On by
    * default, for the providers Bitsnap offers on this page's address (it has to
    * be in the project settings); `false` leaves only the code from the e-mail.
    */
   socialLogin?: boolean;
+  /**
+   * The providers Bitsnap offers on this page's address, in their order, when
+   * your server already knows them: the page then does not ask, and an empty
+   * list leaves no space for them. Left out, the page asks Bitsnap.
+   */
+  socialProviders?: readonly ("google" | "apple" | "facebook")[];
   /**
    * Light or dark mode. `"inherit"` (default) follows a `.dark` class on the
    * host page; `"system"` follows the operating system.
