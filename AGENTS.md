@@ -646,6 +646,8 @@ Contributors, code in `src/live-chat/`:
 - The panel's first message is the privacy notice (row `privacy`): at once, without
   dots, in every conversation. Do not move it behind the greeting: the visitor must
   see it before they write.
+- Every `border-radius` in the chat is `calc(<px>*var(--corners,1))`: `setCorners`
+  scales them to `look.radius`, the shop's branding. A fixed one breaks sharp shops.
 - `panel/reveal.ts` decides when a reply appears: at least 500 ms after the visitor's
   action and one by one, history at once. Every list from the server goes through its
   `sync`. A held message is not in the log, not read and not stored as `:seen`.

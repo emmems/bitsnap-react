@@ -16,6 +16,8 @@ export type ChatConfig = {
     /** `https://` address of the shop's avatar. Any other value is ignored. */
     avatarUrl?: string;
     logoUrl?: string | null;
+    /** Corner radius of the shop's branding in px. 0: sharp corners. Without it the chat keeps its own (12). */
+    radius?: number;
   };
   agent?: { enabled: boolean; uploads: boolean; analysis: boolean; version: number };
   privacyUrl?: string | null;

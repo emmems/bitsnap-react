@@ -75,6 +75,11 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.59.5
+
+- **Live chat:** the corners follow the corner radius of the shop's branding in the Bitsnap dashboard: the panel, the
+  messages, the buttons, the avatar, the chat button and the proactive message. 0 makes the whole chat sharp.
+
 ## 1.59.4
 
 - **Live chat:** the privacy notice (why the shop processes the data, how long messages are kept, the shop's privacy
