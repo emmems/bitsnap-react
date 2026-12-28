@@ -342,6 +342,44 @@ describe("Panel", () => {
     assert.equal(page.win.location.search, `?state=${q("orders")}`);
   });
 
+  describe("tracking numbers", () => {
+    const link = "https://tracktrace.dpd.com.pl/parcelDetails?typ=1&p1=111";
+    const open = async (order: object) => {
+      detail = () => ({ result: { case: "order", value: { ...baseOrder, ...order } } });
+      const container = await mountAt(`?state=${q("order-details")}&orderId=${q("ord_1")}`);
+      return container.querySelector("main")!;
+    };
+
+    it("shows every parcel, with the carrier's page where the server knows it", async () => {
+      const main = await open({
+        trackingNumber: "111",
+        trackingNumbers: [{ number: "111", url: link, carrierName: "DPD" }, { number: "LOK-2" }],
+      });
+      assert.match(main.textContent ?? "", /Numery przesyłek/);
+      assert.match(main.textContent ?? "", /LOK-2/);
+      const links = [...main.querySelectorAll<HTMLAnchorElement>("a[target=_blank]")].filter((a) => /Śledź/.test(a.textContent ?? ""));
+      assert.equal(links.length, 1);
+      assert.equal(links[0]!.getAttribute("href"), link);
+      assert.equal(links[0]!.rel, "noopener noreferrer");
+      // Two parcels: the link says which one.
+      assert.equal(links[0]!.textContent, "Śledź paczkę w DPD, 111");
+    });
+
+    it("keeps the number of an older server, and never links to anything but https", async () => {
+      let main = await open({ trackingNumber: "111" });
+      assert.match(main.textContent ?? "", /Numer przesyłki111/);
+      await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      main = await open({ trackingNumbers: [{ number: "111", url: "javascript:alert(1)", carrierName: "DPD" }] });
+      assert.match(main.textContent ?? "", /Numer przesyłki111/);
+      assert.equal(main.querySelector('a[href^="javascript"]'), null);
+    });
+
+    it("shows none while the buyer is not verified", async () => {
+      const main = await open({ isVerified: false, trackingNumber: "111", trackingNumbers: [{ number: "111", url: link, carrierName: "DPD" }] });
+      assert.doesNotMatch(main.textContent ?? "", /111/);
+    });
+  });
+
   it("offers the e-mail check when the session gives masked data, and sends the e-mail without it", async () => {
     const masked = { ...baseOrder, isVerified: false, customerPhone: "", deliveryAddress: "ul. D***" };
     detail = (request) =>

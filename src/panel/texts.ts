@@ -102,6 +102,9 @@ export type PanelTexts = {
   orderTimelineLess: string;
   orderDelivery: string;
   orderTracking: string;
+  orderTrackingMany: string;
+  /** `{carrier}` */
+  orderTrackWith: string;
   orderCopyTracking: string;
   orderCopied: string;
   orderYourData: string;
@@ -251,6 +254,8 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "orderTimelineLess": "Pokaż mniej",
     "orderDelivery": "Dostawa",
     "orderTracking": "Numer przesyłki",
+    "orderTrackingMany": "Numery przesyłek",
+    "orderTrackWith": "Śledź paczkę w {carrier}",
     "orderCopyTracking": "Kopiuj numer przesyłki",
     "orderCopied": "Skopiowano",
     "orderYourData": "Twoje dane",
@@ -398,6 +403,8 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "orderTimelineLess": "Show less",
     "orderDelivery": "Delivery",
     "orderTracking": "Tracking number",
+    "orderTrackingMany": "Tracking numbers",
+    "orderTrackWith": "Track it with {carrier}",
     "orderCopyTracking": "Copy the tracking number",
     "orderCopied": "Copied",
     "orderYourData": "Your details",

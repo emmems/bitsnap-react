@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronLeft,
   Copy,
+  ExternalLink,
   FileText,
   Lock,
   Package,
@@ -361,6 +362,28 @@ function CopyValue({ value, texts }: { value: string; texts: PanelTexts }) {
   );
 }
 
+interface Parcel {
+  number: string;
+  /** The carrier's page of this parcel; only with `carrierName`. */
+  url?: string;
+  carrierName: string;
+}
+
+/** The parcels of a verified order. An older server sends only the first number, without a link. */
+function parcelsOf(order: PublicOrderDetails): Parcel[] {
+  if (!order.isVerified) return [];
+  const listed = order.trackingNumbers.filter((parcel) => parcel.number.trim() !== "");
+  if (listed.length > 0) {
+    return listed.map(({ number, url, carrierName }) => ({
+      number,
+      url: url?.startsWith("https://") && carrierName ? url : undefined,
+      carrierName: carrierName ?? "",
+    }));
+  }
+  const first = order.trackingNumber?.trim();
+  return first ? [{ number: first, carrierName: "" }] : [];
+}
+
 function DeliverySection({
   order,
   texts,
@@ -370,8 +393,8 @@ function DeliverySection({
 }) {
   const headingId = useId();
   const method = order.deliveryMethod?.trim();
-  const tracking = order.isVerified ? order.trackingNumber?.trim() : undefined;
-  if (!method && !tracking) return null;
+  const parcels = parcelsOf(order);
+  if (!method && parcels.length === 0) return null;
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId} className={SECTION_LABEL}>
@@ -379,10 +402,30 @@ function DeliverySection({
       </h2>
       <div className="flex flex-col gap-0.5 text-sm">
         {method && <p className="font-semibold break-words">{method}</p>}
-        {tracking && (
+        {parcels.length > 0 && (
           <>
-            <p className="mt-1 text-xs text-(--panel-muted)">{texts.orderTracking}</p>
-            <CopyValue value={tracking} texts={texts} />
+            <p className="mt-1 text-xs text-(--panel-muted)">
+              {parcels.length === 1 ? texts.orderTracking : texts.orderTrackingMany}
+            </p>
+            <ul className="flex flex-col gap-2">
+              {parcels.map((parcel) => (
+                <li key={parcel.number} className="flex flex-col items-start">
+                  <CopyValue value={parcel.number} texts={texts} />
+                  {parcel.url && (
+                    <a
+                      href={parcel.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-(--panel-accent-text-now) underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--panel-accent-text-now)"
+                    >
+                      {fillText(texts.orderTrackWith, { carrier: parcel.carrierName })}
+                      {parcels.length > 1 && <span className="sr-only">, {parcel.number}</span>}
+                      <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
           </>
         )}
       </div>
@@ -648,8 +691,7 @@ export function OrderDetailsView({
   const help = <HelpSection order={order} texts={texts} locale={locale} />;
   const hasTimeline = timeline.rows.length > 0;
   const hasDelivery =
-    !!order.deliveryMethod?.trim() ||
-    (order.isVerified && !!order.trackingNumber?.trim());
+    !!order.deliveryMethod?.trim() || parcelsOf(order).length > 0;
   const hasHelp = order.comments.length > 0;
   const sideSections = [
     hasTimeline && { key: "timeline", node: timelineSection, order: "order-2" },
