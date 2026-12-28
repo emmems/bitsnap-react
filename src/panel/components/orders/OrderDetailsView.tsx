@@ -326,8 +326,20 @@ function TimelineSection({
   );
 }
 
-function CopyValue({ value, texts }: { value: string; texts: PanelTexts }) {
-  const [copied, setCopied] = useState(false);
+type CopyResult = "copied" | "failed";
+
+/** A number with its copy button. The list keeps the result, so only the parcel that was copied last shows one. */
+function CopyValue({
+  value,
+  result,
+  onResult,
+  texts,
+}: {
+  value: string;
+  result?: CopyResult;
+  onResult: (result: CopyResult) => void;
+  texts: PanelTexts;
+}) {
   // Decided after mount: the server render and the first client render match.
   const [canCopy, setCanCopy] = useState(false);
   useEffect(() => {
@@ -335,41 +347,48 @@ function CopyValue({ value, texts }: { value: string; texts: PanelTexts }) {
       typeof navigator !== "undefined" && navigator.clipboard?.writeText != null,
     );
   }, []);
-  // Back to the copy icon, so that of several parcels only the last copied one is confirmed.
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 4000);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  const copied = result === "copied";
   const label = fillText(copied ? texts.orderCopied : texts.orderCopyTracking, { number: value });
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 font-semibold tabular-nums">
-      <span className="min-w-0 break-all">{value}</span>
-      {canCopy && (
-        <button
-          type="button"
-          aria-label={label}
-          title={label}
-          onClick={() => {
-            void navigator.clipboard.writeText(value).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            );
-          }}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-(--panel-muted) hover:bg-(--panel-surface-2) hover:text-(--panel-fg) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--panel-accent-text-now)"
-        >
-          {copied ? (
-            <Check aria-hidden="true" className="size-4" />
-          ) : (
-            <Copy aria-hidden="true" className="size-4" />
-          )}
-        </button>
-      )}
-      <span role="status" className="sr-only">
-        {copied ? label : ""}
+    <div className="max-w-full">
+      <span className="inline-flex max-w-full items-center gap-1.5 font-semibold tabular-nums">
+        <span className="min-w-0 break-all">{value}</span>
+        {canCopy && (
+          <button
+            type="button"
+            aria-label={label}
+            title={label}
+            onClick={() => {
+              void navigator.clipboard.writeText(value).then(
+                () => onResult("copied"),
+                () => onResult("failed"),
+              );
+            }}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-(--panel-muted) hover:bg-(--panel-surface-2) hover:text-(--panel-fg) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--panel-accent-text-now)"
+          >
+            {copied ? (
+              <Check aria-hidden="true" className="size-4" />
+            ) : (
+              <Copy aria-hidden="true" className="size-4" />
+            )}
+          </button>
+        )}
       </span>
-    </span>
+      {/* In the page from the start, so that a screen reader announces what appears in it. */}
+      <p
+        role="status"
+        className={result === "failed" ? "text-xs text-(--panel-fg)" : "sr-only"}
+      >
+        {copied ? label : result === "failed" ? texts.orderCopyFailed : ""}
+      </p>
+    </div>
   );
+}
+
+/** How a parcel is called in its link: by the end of its number, as the shop's e-mails call it. */
+function parcelName(number: string): string {
+  const key = number.replace(/\s+/g, "");
+  return key.length > 4 ? `…${key.slice(-4)}` : key;
 }
 
 interface Parcel {
@@ -404,6 +423,13 @@ function DeliverySection({
   const headingId = useId();
   const method = order.deliveryMethod?.trim();
   const parcels = parcelsOf(order);
+  const [lastCopy, setLastCopy] = useState<{ number: string; result: CopyResult }>();
+  // The confirmation goes back to the copy icon; a failure stays until the next try.
+  useEffect(() => {
+    if (lastCopy?.result !== "copied") return;
+    const timer = setTimeout(() => setLastCopy(undefined), 4000);
+    return () => clearTimeout(timer);
+  }, [lastCopy]);
   if (!method && parcels.length === 0) return null;
   return (
     <section aria-labelledby={headingId}>
@@ -418,9 +444,14 @@ function DeliverySection({
               {parcels.length === 1 ? texts.orderTracking : texts.orderTrackingMany}
             </p>
             <ul className="flex flex-col gap-3">
-              {parcels.map((parcel, index) => (
+              {parcels.map((parcel) => (
                 <li key={parcel.number} className="flex flex-col items-start">
-                  <CopyValue value={parcel.number} texts={texts} />
+                  <CopyValue
+                    value={parcel.number}
+                    result={lastCopy?.number === parcel.number ? lastCopy.result : undefined}
+                    onResult={(result) => setLastCopy({ number: parcel.number, result })}
+                    texts={texts}
+                  />
                   {parcel.url && (
                     <a
                       href={parcel.url}
@@ -429,7 +460,7 @@ function DeliverySection({
                       className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-(--panel-accent-text-now) underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--panel-accent-text-now)"
                     >
                       {parcels.length > 1
-                        ? fillText(texts.orderTrackParcel, { index: index + 1, carrier: parcel.carrierName })
+                        ? fillText(texts.orderTrackParcel, { parcel: parcelName(parcel.number), carrier: parcel.carrierName })
                         : fillText(texts.orderTrackWith, { carrier: parcel.carrierName })}
                       <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
                     </a>
