@@ -910,6 +910,32 @@ test("the privacy notice is the first message, stays above the conversation and 
   assert.doesNotMatch(target.querySelector("footer")!.textContent!, /przetwarza|90 dni/);
 });
 
+test("the corners follow the shop's branding, and a chat without a radius keeps its own", (t) => {
+  setup(t);
+  const corners = (radius?: unknown) => {
+    const root = document.body.appendChild(document.createElement("div")).attachShadow({ mode: "open" });
+    const target = root.appendChild(document.createElement("div"));
+    mount({
+      protocol: PROTOCOL, root, target, config: { ...config, look: { ...config.look, radius: radius as number } }, locale: "pl",
+      projectKey: "demo", apiOrigin: config.challengeOrigin, close() {}, clearBadge() {},
+    });
+    return target.querySelector<HTMLElement>(".chat")!.style.getPropertyValue("--corners");
+  };
+  assert.equal(corners(0), "0");
+  assert.equal(corners(6), "0.5");
+  assert.equal(corners(12), "1");
+  assert.equal(corners(48), "1.5");
+  for (const wrong of [undefined, null, -4, Number.NaN, "0;}"]) assert.equal(corners(wrong), "", String(wrong));
+});
+
+test("no corner of the chat is fixed, or a shop with sharp corners would get a round one", async () => {
+  const { styles } = await import("./panel/styles");
+  const { styles: message } = await import("./message/styles");
+  const fixed = [...(styles + message).matchAll(/([^{}]*)\{[^{}]*border-radius:([^;}]*)/g)]
+    .filter(([, selector, value]) => !value.includes("--corners") && value !== "0" && !selector.includes("dots i"));
+  assert.deepEqual(fixed.map(([rule]) => rule), []);
+});
+
 test("the privacy notice links nothing without a safe address", (t) => {
   const { chat, target } = agentPanel(t, { ...agentConfig, privacyUrl: "javascript:alert(1)" });
   globalThis.fetch = async () => Response.json({ thread: null });

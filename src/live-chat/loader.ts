@@ -2,6 +2,7 @@ import { createVisitorChatClient } from "../chat/client";
 import { contrastRatio, ensure, onColor } from "../consent/core/contrast";
 import type { BitsnapConsentApi } from "../consent/core/types";
 import { PROTOCOL, type ChatConfig, type MessageContext, type MessageRuntime, type Panel, type PanelHandoff, type PanelOptions } from "./protocol";
+import { setCorners } from "./speaker";
 import { buyerSession, identityChanged, loadSession, read, sessionKey, write } from "./storage";
 import type { BitsnapChatApi, BitsnapChatQueueEntry, ChatMessage, ChatOpenOptions } from "./types";
 
@@ -50,13 +51,13 @@ export function init(script: HTMLScriptElement | null) {
     :host{all:initial;--inset:0px;--offset:0px;--right:16px;--left:auto}
     :host([data-left]){--left:16px;--right:auto}
     [hidden]{display:none!important}
-    .launcher{position:fixed;bottom:calc(16px + var(--inset) + var(--offset) + env(safe-area-inset-bottom));left:var(--left);right:var(--right);z-index:2147482000;border:0;border-radius:50%;width:56px;height:56px;display:grid;place-items:center;background:var(--launcher);color:var(--on-launcher);box-shadow:0 8px 20px #10182038;cursor:pointer}
+    .launcher{position:fixed;bottom:calc(16px + var(--inset) + var(--offset) + env(safe-area-inset-bottom));left:var(--left);right:var(--right);z-index:2147482000;border:0;border-radius:calc(28px*var(--corners,1));width:56px;height:56px;display:grid;place-items:center;background:var(--launcher);color:var(--on-launcher);box-shadow:0 8px 20px #10182038;cursor:pointer}
     .launcher:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
     .launcher svg{width:26px;height:26px}
     .launcher .open-icon,.launcher[aria-expanded=true] .closed-icon{display:none}
     .launcher[aria-expanded=true] .open-icon{display:block}
-    .launcher span{position:absolute;top:-2px;right:-2px;background:#171a20;color:white;border:2px solid white;border-radius:12px;min-width:16px;padding:0 3px;font:700 12px/19px system-ui}
-    .loader-status{position:fixed;bottom:calc(84px + var(--inset) + var(--offset));left:var(--left);right:var(--right);z-index:2147482000;padding:10px 14px;background:#171a20;color:white;border-radius:8px;font:14px system-ui}
+    .launcher span{position:absolute;top:-2px;right:-2px;background:#171a20;color:white;border:2px solid white;border-radius:calc(12px*var(--corners,1));min-width:16px;padding:0 3px;font:700 12px/19px system-ui}
+    .loader-status{position:fixed;bottom:calc(84px + var(--inset) + var(--offset));left:var(--left);right:var(--right);z-index:2147482000;padding:10px 14px;background:#171a20;color:white;border-radius:calc(8px*var(--corners,1));font:14px system-ui}
     @media(max-width:479px){.launcher{width:52px;height:52px}.launcher[aria-expanded=true]{display:none}}
     @keyframes in{from{opacity:0;transform:translateY(12px) scale(.98)}}
     @keyframes out{to{opacity:0;transform:translateY(12px) scale(.98)}}
@@ -120,6 +121,7 @@ export function init(script: HTMLScriptElement | null) {
     host.style.setProperty("--launcher", accent);
     const ink = onColor(accent);
     host.style.setProperty("--on-launcher", contrastRatio(ink, accent) >= 4.5 ? ink : "#000");
+    setCorners(host, value.look);
     host.toggleAttribute("data-left", (script.dataset.position ?? value.look?.position) === "bottom-left");
     host.style.setProperty("--offset", `${Math.max(0, Number(script.dataset.offsetBottom) || 0)}px`);
     updateInset();

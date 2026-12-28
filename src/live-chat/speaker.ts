@@ -1,4 +1,5 @@
-/** How the shop looks when it speaks: its avatar and the typing dots. Shared by the message and the panel. */
+/** How the shop looks when it speaks: its avatar, corners and typing dots. Shared by the loader, the message and the panel. */
+import type { ChatConfig } from "./protocol";
 
 /** How long the dots stay before the text replaces them. */
 export const TYPING_MS = 1000;
@@ -27,6 +28,16 @@ export function avatarImage(urls: unknown[], className: string, fallback?: Node)
     image.setAttribute(name, value);
   }
   return image;
+}
+
+/**
+ * Scales every corner of the chat to the radius of the shop's branding: 0 is sharp, 12 (or no
+ * radius) is the chat's own look. From 18 px on nothing gets rounder, or the text would touch the corners.
+ */
+export function setCorners(element: HTMLElement, look: ChatConfig["look"]) {
+  const radius = look?.radius;
+  if (typeof radius === "number" && radius >= 0) element.style.setProperty("--corners", String(Math.min(radius, 18) / 12));
+  else element.style.removeProperty("--corners");
 }
 
 export function typingDots(className: string): HTMLElement {
