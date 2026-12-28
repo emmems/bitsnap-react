@@ -40,8 +40,7 @@ export const userPanelLogin = PublicApiService.method.userPanelLogin;
 export const userPanelLoginWithCode = PublicApiService.method.userPanelLoginWithCode;
 
 /**
- * Finishes a sign-in through Google, Apple or Facebook on the page it started
- * from: the one-time code of the return address and the verifier of that page.
+ * The end of a login through Google, Apple or Facebook: the one-time code the page came back with (`bs_auth`).
  *
  * @generated from rpc public_api.v1.PublicApiService.UserPanelLoginWithProvider
  */
@@ -68,6 +67,20 @@ export const userPanelRequestEmailChange = PublicApiService.method.userPanelRequ
  * @generated from rpc public_api.v1.PublicApiService.UserPanelConfirmEmailChange
  */
 export const userPanelConfirmEmailChange = PublicApiService.method.userPanelConfirmEmailChange;
+
+/**
+ * The Google, Apple and Facebook accounts connected to the buyer's account (global panel session only).
+ *
+ * @generated from rpc public_api.v1.PublicApiService.UserPanelListLoginIdentities
+ */
+export const userPanelListLoginIdentities = PublicApiService.method.userPanelListLoginIdentities;
+
+/**
+ * Disconnects one. Every session that came through a connected account ends, this one included if it did.
+ *
+ * @generated from rpc public_api.v1.PublicApiService.UserPanelRemoveLoginIdentity
+ */
+export const userPanelRemoveLoginIdentity = PublicApiService.method.userPanelRemoveLoginIdentity;
 
 /**
  * @generated from rpc public_api.v1.PublicApiService.UserPanelGetProducts
