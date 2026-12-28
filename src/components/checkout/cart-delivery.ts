@@ -90,6 +90,23 @@ export function fetchCartDelivery(
 }
 
 /**
+ * The delivery when its price is the one of this cart, else `null`. `discountedTotal`: the products after the discounts
+ * shown in the cart, when there are any. The backend knows the coupon, but not the discount of a signed-in buyer.
+ */
+export function cartDeliveryOf(
+  delivery: CartDelivery | null,
+  cart: { currency: string; discountedTotal?: number },
+): CartDelivery | null {
+  if (delivery == null || delivery.currency !== cart.currency) return null;
+  const { free, freeOver } = delivery;
+  // The buyer's discount takes the cart back below the threshold: the delivery is not free, and nobody said what it
+  // costs then.
+  const isBelow =
+    free && freeOver != null && freeOver.missing === 0 && cart.discountedTotal != null && cart.discountedTotal < freeOver.amount;
+  return isBelow ? null : delivery;
+}
+
+/**
  * The delivery part of the note under the total: the cost with the time, and
  * how much is missing to the free delivery. `null` keeps the plain note.
  */
@@ -99,16 +116,13 @@ export function cartDeliveryNote(
     locale: string;
     /** The currency of the cart. */
     currency: string;
-    /**
-     * The products after the discounts shown in the cart. The backend knows
-     * the coupon, but not the discount of a signed-in buyer.
-     */
+    /** As in `cartDeliveryOf`. */
     discountedTotal?: number;
     text: (key: CheckoutTextKey) => string;
     money: (minor: number) => string;
   },
 ): { cost: string; missing?: string } | null {
-  if (delivery == null || delivery.currency !== args.currency) {
+  if (delivery == null || cartDeliveryOf(delivery, args) == null) {
     return null;
   }
   const { free, days, freeOver } = delivery;
@@ -117,13 +131,7 @@ export function cartDeliveryNote(
 
   let missing = freeOver?.missing ?? 0;
   if (freeOver != null && args.discountedTotal != null) {
-    const after = Math.max(0, freeOver.amount - args.discountedTotal);
-    if (free && missing === 0 && after > 0) {
-      // The buyer's discount takes the cart back below the threshold: the
-      // delivery is not free, and nobody said what it costs then.
-      return null;
-    }
-    missing = after;
+    missing = Math.max(0, freeOver.amount - args.discountedTotal);
   }
 
   const amount = args.money(delivery.amount);

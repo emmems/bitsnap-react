@@ -24,9 +24,15 @@ export type CartCoupon = {
     }
   /** `delivery`: the code covers all the products, so it works only with a paid delivery. */
   | { status: "waiting"; reason: "email" | "club" | "delivery" }
-  /** `products`: the seller limited the code to products, and this cart has others. */
-  | { status: "refused"; reason?: "products" }
+  /**
+   * `products`: the seller limited the code to products, and this cart has others. `sale`: a product has a sale price.
+   * `tooLow`: what is left is below the smallest payment of the shop.
+   */
+  | { status: "refused"; reason?: RefusedReason }
 );
+
+const REFUSED_REASONS = ["products", "sale", "subscription", "tooLow"] as const;
+type RefusedReason = (typeof REFUSED_REASONS)[number];
 
 const isAmount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
@@ -41,7 +47,8 @@ function parseCart(raw: unknown): CartCoupon | undefined {
   const cart = (raw as { cart?: Record<string, unknown> } | null)?.cart;
   if (cart == null || typeof cart !== "object") return undefined;
   if (cart.status === "refused") {
-    return cart.reason === "products" ? { status: "refused", reason: "products" } : { status: "refused" };
+    const reason = REFUSED_REASONS.find((known) => known === cart.reason);
+    return reason != null ? { status: "refused", reason } : { status: "refused" };
   }
   if (cart.status === "applied" && isAmount(cart.discountMinor)) {
     return {
@@ -107,46 +114,4 @@ export async function fetchCartCoupon({ host, projectID, code, items }: CartCoup
   } finally {
     clearTimeout(timer);
   }
-}
-
-// ------------------------------------------------------------------ the view
-
-export type CartCouponView = { code: string } & (
-  | CartCoupon
-  /**
-   * `checking`: no answer for exactly this cart yet, so nothing is taken off. `listed`: the signed-in buyer's discount
-   * lines already have it. `unchecked`: the payment decides.
-   */
-  | { status: "checking" | "unchecked" | "listed" }
-);
-
-export function cartCouponView(
-  code: string,
-  state: {
-    answer: CartCoupon | null | undefined;
-    isAsked: boolean;
-    isPending: boolean;
-    /** The products as the cart shows them now; `isSettled`: the server confirmed these prices. */
-    shown: { totalMinor: number; currency: string; isSettled: boolean };
-    /** The answer is about the cart before the last change. */
-    isStale: boolean;
-    /** The discounts of a signed-in buyer: they decide the total then. */
-    outcome?: { applied: readonly { kind: string }[]; struck: readonly { kind: string }[] };
-  },
-): CartCouponView {
-  const { answer, outcome, shown } = state;
-  if (outcome != null && [...outcome.applied, ...outcome.struck].some((line) => line.kind === "coupon")) {
-    return { code, status: "listed" };
-  }
-  if (!state.isAsked) return { code, status: "unchecked" };
-  if (state.isPending || state.isStale) return { code, status: "checking" };
-  // Two answers that do not agree promise nothing.
-  if (answer == null || (answer.status === "applied" && outcome != null)) return { code, status: "unchecked" };
-  // The discount of a cart at other prices than the ones on screen is not the discount of what the buyer sees.
-  const isOfAnotherCart =
-    answer.status === "applied" &&
-    ((answer.itemsMinor != null && answer.itemsMinor !== shown.totalMinor) ||
-      (answer.itemsCurrency != null && answer.itemsCurrency !== shown.currency));
-  if (isOfAnotherCart) return { code, status: shown.isSettled ? "unchecked" : "checking" };
-  return { code, ...answer };
 }

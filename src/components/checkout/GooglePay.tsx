@@ -1,5 +1,5 @@
 import React from "react";
-import CartProvider, { getCheckoutSelection, useCartProvider } from "./CartProvider";
+import CartProvider, { clearPaidCart, getCheckoutSelection, useCartProvider } from "./CartProvider";
 import { isErr } from "./lib/err";
 import { currentProjectID } from "./project-id";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -218,7 +218,7 @@ function GooglePayButtonComponent({
               return;
             }
 
-            result.isSuccess && clearCart();
+            if (result.isSuccess) void clearPaidCart(clearCart);
             if (result.redirectURL) {
               open(result.redirectURL, "_self");
             }

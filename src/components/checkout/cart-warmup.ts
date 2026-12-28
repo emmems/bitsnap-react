@@ -66,13 +66,15 @@ export function warmCart(full = false): void {
       projectID,
       locale,
       country,
-      getCheckoutSelection().couponCode || undefined,
+      undefined,
       signature,
       methods.getDelivery,
     );
+    // With a coupon code the delivery is asked for once the drawer knows what the code takes off.
+    const hasCode = Boolean(getCheckoutSelection().couponCode);
     void productsReady.then(() => {
       const answer = client.getQueryData<CartProductsAnswer>(products.queryKey);
-      if (answer?.entries.some(({ details }) => details.isDeliverable)) {
+      if (!hasCode && answer?.entries.some(({ details }) => details.isDeliverable)) {
         void client.prefetchQuery(delivery);
       }
     });

@@ -104,9 +104,12 @@ export function cartPaymentMethodsQuery(
   } as const;
 }
 
+/** An offline buyer gets the answer "not now" at once instead of a question that waits for the network, and a new one with it. */
+const ANSWERS_OFFLINE = { networkMode: "always", refetchOnReconnect: "always" } as const;
+
 /**
  * What the delivery of the cart costs. The key follows the project, the locale,
- * the country, the coupon and the cart content. A failure is `null`, never
+ * the country, the coupon with what it does (`pricedFor`) and the cart content. A failure is `null`, never
  * retried: the next change of the key asks again. The answer of the previous
  * content stays until the new one is there, so a quantity change does not make
  * the note jump; the price for another country never stands in.
@@ -118,11 +121,14 @@ export function cartDeliveryQuery(
   couponCode: string | undefined,
   signature: string | undefined,
   fetchDelivery: () => Promise<CartDelivery | null>,
+  pricedFor = "",
 ) {
   return {
-    queryKey: ["cart-delivery", projectID, locale, country, couponCode, signature],
+    queryKey: ["cart-delivery", projectID, locale, country, couponCode, signature, pricedFor],
     queryFn: (): Promise<CartDelivery | null> => fetchDelivery().catch(() => null),
-    staleTime: 60_000,
+    ...ANSWERS_OFFLINE,
+    // With a code it is asked after each check of the code, which the return to the tab starts.
+    ...(couponCode == null ? { staleTime: 60_000 } : { staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false }),
     retry: false,
     placeholderData: (
       previous: CartDelivery | null | undefined,
@@ -148,16 +154,10 @@ export function cartCouponQuery(request: CartCouponRequest | undefined) {
     queryFn: (): Promise<CartCoupon | null> => (request == null ? Promise.resolve(null) : fetchCartCoupon(request)),
     enabled: request != null,
     staleTime: 0,
-    refetchInterval: (query: { state: { data?: CartCoupon | null } }) => {
-      const left = (query.state.data?.expiresAtMs ?? 0) - Date.now();
-      return left > 0 ? Math.min(left + 1000, MAX_TIMER_MS) : false;
-    },
+    ...ANSWERS_OFFLINE,
     retry: false,
   } as const;
 }
-
-/** A longer timer fires at once. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** How long the buyer's discounts count as fresh (reopen, focus). */
 export const CART_DISCOUNTS_STALE_MS = 30_000;
@@ -189,7 +189,9 @@ export function cartDiscountsQuery(
     queryFn: (): Promise<CartDiscountContext | null> =>
       request == null ? Promise.resolve(null) : fetchCartDiscountContext(request),
     enabled: request != null,
-    staleTime: CART_DISCOUNTS_STALE_MS,
+    // With a code both decide one price, so both are always asked again together.
+    staleTime: request?.couponCode != null ? 0 : CART_DISCOUNTS_STALE_MS,
+    ...ANSWERS_OFFLINE,
     retry: false,
   } as const;
 }

@@ -169,6 +169,18 @@ export type CheckoutTexts = {
   couponRemove: string;
   /** After the buyer took the coupon code off, `{code}`. */
   couponRemoved: string;
+  /** After the sentence of a code that takes nothing off, when no other discount applies. */
+  couponRegularPrice: string;
+  /** The coupon code does not work with a product on sale, `{code}`. */
+  couponSale: string;
+  /** The coupon code does not work on subscriptions, `{code}`. */
+  couponSubscription: string;
+  /** With the coupon code the shop could not take the payment, `{code}`. */
+  couponTooLow: string;
+  /** Read out: the better discount of a signed-in buyer applies instead of the coupon code, `{code}`. */
+  couponLost: string;
+  /** The discounts of a signed-in buyer in a sentence: their names `{discounts}` and `{amount}`. */
+  discountsSaved: string;
   /** Read by screen readers after a struck discount amount. */
   discountNotApplied: string;
   /** Under the struck discounts: why they do not apply. */
@@ -295,7 +307,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     discountCouponNamed: "Code {code}",
     couponChecking: "Checking the code {code}…",
     couponUnchecked: "We couldn't check the code {code} now. We'll check it at checkout.",
-    couponRefused: "The code {code} can't be used now. You'll pay the regular price.",
+    couponRefused: "The code {code} can't be used now.",
     couponMinimum: "The code {code} works for orders from {amount}.",
     couponEmail: "The code {code} works for selected e-mail addresses. We'll check it once you give yours at checkout.",
     couponClub: "The code {code} is for club members. We'll check it once you confirm your e-mail at checkout.",
@@ -306,7 +318,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponNotInWallets: "The code {code} doesn't work with these buttons. To use it, go to checkout.",
     products: "Products:",
     couponDelivery: "The code {code} covers the full price of the products. We'll take it off at checkout, once you choose a paid delivery.",
-    couponProducts: "The code {code} works for selected products only, and your cart has others too. You'll pay the regular price.",
+    couponProducts: "The code {code} works for selected products only, and your cart has others too.",
     couponApplied: "The code {code} takes {amount} off.",
     couponRetry: "Check again",
     couponRestore: "Bring back the code {code}",
@@ -314,7 +326,13 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     totalWithDelivery: "Total with delivery:",
     totalWithDeliveryFrom: "Total with delivery from:",
     couponRemove: "Remove the code {code}",
-    couponRemoved: "The code {code} is removed. You'll pay the regular price.",
+    couponRemoved: "The code {code} is removed.",
+    couponRegularPrice: "You'll pay the regular price.",
+    couponSale: "The code {code} doesn't work on orders with a product on sale.",
+    couponSubscription: "The code {code} doesn't work on subscriptions.",
+    couponTooLow: "With the code {code} the total would be below the smallest payment this shop takes.",
+    couponLost: "The code {code} doesn't combine with this discount.",
+    discountsSaved: "{discounts}: you save {amount}.",
     discountNotApplied: "not applied",
     discountStruckReason: "Doesn't combine — we picked the better discount",
     customerDiscountSignInHint:
@@ -421,7 +439,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     discountCouponNamed: "Kod {code}",
     couponChecking: "Sprawdzamy kod {code}…",
     couponUnchecked: "Nie udało się teraz sprawdzić kodu {code}. Sprawdzimy go przy płatności.",
-    couponRefused: "Nie możemy teraz użyć kodu {code}. Kupisz w zwykłej cenie.",
+    couponRefused: "Nie możemy teraz użyć kodu {code}.",
     couponMinimum: "Kod {code} działa przy zamówieniu od {amount}.",
     couponEmail: "Kod {code} działa dla wybranych adresów e-mail. Sprawdzimy go przy płatności, gdy podasz swój.",
     couponClub: "Kod {code} jest dla członków klubu. Sprawdzimy go przy płatności, gdy potwierdzisz swój e-mail.",
@@ -432,7 +450,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponNotInWallets: "Kod {code} nie działa z tymi przyciskami. Żeby z niego skorzystać, przejdź do kasy.",
     products: "Produkty:",
     couponDelivery: "Kod {code} obejmuje całą wartość produktów. Odejmiemy go przy płatności, gdy wybierzesz płatną dostawę.",
-    couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne. Kupisz w zwykłej cenie.",
+    couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne.",
     couponApplied: "Kod {code} obniża cenę o {amount}.",
     couponRetry: "Sprawdź ponownie",
     couponRestore: "Przywróć kod {code}",
@@ -440,7 +458,13 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     totalWithDelivery: "Razem z dostawą:",
     totalWithDeliveryFrom: "Razem z dostawą od:",
     couponRemove: "Usuń kod {code}",
-    couponRemoved: "Kod {code} usunięty. Kupisz w zwykłej cenie.",
+    couponRemoved: "Kod {code} usunięty.",
+    couponRegularPrice: "Kupisz w zwykłej cenie.",
+    couponSale: "Kod {code} nie działa na zamówienia z produktem w promocji.",
+    couponSubscription: "Kod {code} nie działa na subskrypcje.",
+    couponTooLow: "Z kodem {code} kwota byłaby niższa niż najmniejsza płatność w tym sklepie.",
+    couponLost: "Kod {code} nie łączy się z tym rabatem.",
+    discountsSaved: "{discounts}: oszczędzasz {amount}.",
     discountNotApplied: "nie naliczono",
     discountStruckReason: "Nie łączy się — wybraliśmy korzystniejszy rabat",
     customerDiscountSignInHint:

@@ -1,4 +1,5 @@
 import { getPanelSession } from "@/src/panel/session-storage";
+import type { CheckoutTextKey } from "./texts";
 
 /**
  * The buyer's discounts before checkout (`GetCartDiscountContext`), asked with
@@ -456,4 +457,31 @@ export function cartDiscountsView(
     signInHint,
     pending: cart.pending,
   };
+}
+
+/** Basis points as a percentage: 1000 → "10", 1250 → "12,5" (Polish), "12.5" (English). */
+function formatPercent(bp: number, locale: string): string {
+  try {
+    return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(bp / 100);
+  } catch {
+    return String(bp / 100);
+  }
+}
+
+/** The name of a discount: in its line, and in the sentence that is read out. */
+export function discountLabel(
+  line: CartDiscountLine,
+  { text, locale }: { text: (key: CheckoutTextKey) => string; locale: string },
+): string {
+  if (line.kind === "customer") {
+    return line.bp != null
+      ? text("discountCustomer").replace("{percent}", formatPercent(line.bp, locale))
+      : text("discountCustomerNoPercent");
+  }
+  if (line.kind === "club") {
+    return line.name != null ? text("discountClubNamed").replace("{name}", () => line.name!) : text("discountClub");
+  }
+  return line.code != null
+    ? text("discountCouponNamed").replace("{code}", () => line.code!.toUpperCase())
+    : text("discountCoupon");
 }

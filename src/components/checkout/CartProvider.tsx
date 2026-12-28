@@ -56,7 +56,7 @@ import {
   type CheckoutProduct,
   type GooglePayConfig,
 } from "./validate";
-import { forgetLinkCoupon, ownCartCoupon } from "./link-coupon";
+import { forgetLinkCoupon, ownCartCoupon, takeOrderCoupon, tellCartPaid } from "./link-coupon";
 import { getLocale, normalizeLocale } from "./locale";
 import {
   readSnapshot as readCartSnapshot,
@@ -366,14 +366,27 @@ export const storedCoupon = {
 function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
   const checkout = getCheckout();
   const projectID = getProjectID();
-  // The page is told nothing: the buyer has bought, not changed their mind.
-  const isPaidWithLink = projectID != null && forgetLinkCoupon(projectID, checkout.couponCode, { tell: false });
+  const paidWith = takeOrderCoupon(checkout.couponCode);
+  // Not "removed": the buyer has bought, not changed their mind. A code that came after the order stays.
+  const isPaidWithLink =
+    projectID != null && checkout.couponCode === paidWith && forgetLinkCoupon(projectID, paidWith, { tell: false });
   saveCheckout({
     ...checkout,
     couponCode: isPaidWithLink ? undefined : checkout.couponCode,
     products: subtractOrderLines(checkout?.products ?? [], lines),
   });
   updateNumberOfProductsInCart();
+  if (projectID != null) tellCartPaid(projectID, paidWith);
+}
+
+/** A cart paid in the page, by a wallet: all of it goes, and the code of the link does not come back with a reload. */
+export async function clearPaidCart(clearCart: () => Promise<unknown>) {
+  const { couponCode } = getCheckoutSelection();
+  await clearCart();
+  const projectID = getProjectID();
+  if (projectID == null) return;
+  forgetLinkCoupon(projectID, couponCode, { tell: false });
+  tellCartPaid(projectID, couponCode);
 }
 
 /** Asks the backend about the order the buyer left for, once at a time. */

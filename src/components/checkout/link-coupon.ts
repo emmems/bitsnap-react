@@ -17,6 +17,11 @@ export const LINK_COUPON_REMOVED_EVENT = "bitsnap:link-coupon-removed";
 /** And that they put it back. */
 export const LINK_COUPON_RESTORED_EVENT = "bitsnap:link-coupon-restored";
 
+/** An order was paid and the cart no longer has what it was made of, with the code it was paid with. */
+export const CART_PAID_EVENT = "bitsnap:cart-paid";
+/** The code of the order the buyer left to pay; the cart can get another one meanwhile. */
+const ORDER_COUPON_KEY = "bitsnap_order_coupon";
+
 /** `own`: the buyer or the site typed the same code later, so another link does not replace it. */
 type Mark = { projectID: string; code: string; at: number; own?: true };
 
@@ -131,4 +136,30 @@ export function restoreLinkCoupon(projectID: string, code: string): void {
     // Blocked storage: the cart keeps it for this page.
   }
   window.dispatchEvent(new CustomEvent(LINK_COUPON_RESTORED_EVENT, { detail: { projectID, code } }));
+}
+
+/** Before the buyer leaves for the payment. */
+export function rememberOrderCoupon(code: string | undefined): void {
+  try {
+    localStorage.setItem(ORDER_COUPON_KEY, JSON.stringify({ code }));
+  } catch {
+    // Blocked storage: there is no stored cart to come back to either.
+  }
+}
+
+/** The code of the order that is paid now, once; `inCart` when the order was made by an older version. */
+export function takeOrderCoupon(inCart: string | undefined): string | undefined {
+  try {
+    const stored = JSON.parse(localStorage.getItem(ORDER_COUPON_KEY) ?? "null") as { code?: unknown } | null;
+    localStorage.removeItem(ORDER_COUPON_KEY);
+    if (stored == null) return inCart;
+    return typeof stored.code === "string" ? stored.code : undefined;
+  } catch {
+    return inCart;
+  }
+}
+
+/** Tells the page around the cart, after the cart is written: it stops promising the code that was used. */
+export function tellCartPaid(projectID: string, code: string | undefined): void {
+  window.dispatchEvent(new CustomEvent(CART_PAID_EVENT, { detail: { projectID, code } }));
 }

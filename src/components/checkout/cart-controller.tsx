@@ -20,16 +20,15 @@ import {
   type LocalCartLine,
 } from "./CartProvider";
 import {
-  cartDiscountsView,
   findPanelSession,
   MAX_DISCOUNT_ITEMS,
   MAX_DISCOUNT_QUANTITY,
+  shortHash,
   type CartDiscountItem,
-  type CartDiscountsView,
 } from "./cart-discounts";
-import type { CartDelivery } from "./cart-delivery";
-import { canCheckCoupon, cartCouponView, type CartCouponView } from "./cart-coupon";
-import { forgetLinkCoupon, restoreLinkCoupon } from "./link-coupon";
+import { canCheckCoupon } from "./cart-coupon";
+import { addDelivery, cartSignature as signatureOf, priceProducts, type CartMoney, type CartOnScreen } from "./cart-money";
+import { forgetLinkCoupon, rememberOrderCoupon, restoreLinkCoupon } from "./link-coupon";
 import {
   cartCountriesQuery,
   cartDeliveryQuery,
@@ -62,7 +61,7 @@ import {
 } from "./payment-method";
 import { rememberPendingOrder } from "./pending-order";
 import { useCheckoutStore } from "./state";
-import { useCheckoutText, useCheckoutTextResolver } from "./texts.context";
+import { useCheckoutText, useCheckoutTextResolver, useCheckoutTextsConfig } from "./texts.context";
 import {
   useCartView,
   type CartViewState,
@@ -120,28 +119,15 @@ export type CartController = {
   showReviewPrices: boolean;
 
   /**
-   * The buyer's discounts before checkout (`GetCartDiscountContext`): the lines
-   * that apply and the ones that lost, the products after discounts, or a hint
-   * to sign in at checkout. `null` (any failure, an answer about another cart)
-   * shows the footer as before.
+   * The amounts of the footer, the coupon code, the buyer's discounts and the delivery: only what the server said about
+   * exactly this cart (`cart-money.ts`).
    */
-  discounts: CartDiscountsView | null;
-
-  /**
-   * What the delivery of this cart costs, for the note under the total. `null`
-   * (nothing is shipped, no answer yet, any failure) keeps the plain note.
-   */
-  delivery: CartDelivery | null;
-
-  /** The coupon code in the cart and what it does; `null` without a code. */
-  coupon: CartCouponView | null;
+  money: CartMoney;
   removeCoupon(): void;
   /** Puts back the code the buyer has just taken off. */
   restoreCoupon(): void;
-  /** Asks again after a failed check; `undefined` when the server cannot be asked about this cart. */
-  retryCoupon: (() => void) | undefined;
-  /** The code the buyer took off in this opening of the drawer. */
-  removedCoupon: string | undefined;
+  /** Asks again after a failed check. */
+  retryCoupon(): void;
 
   /** Express buttons (D12, N1, N2). */
   wallets: {
@@ -225,6 +211,8 @@ export function CartControllerProvider({
 const PAYMENT_METHODS_DEBOUNCE_MS = 300;
 /** `cart_opened` waits this long for the server before it reports what it has. */
 const CART_OPENED_FALLBACK_MS = 2000;
+/** A longer timer fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** The lines with a known price, for the analytics tools of the shop. */
 const shopEventItems = (lines: CartViewLine[]): ShopEventItem[] =>
@@ -398,30 +386,23 @@ function useCartControllerState(
   // The lines follow quantity changes with the same delay as the payment
   // methods; until the new answer, the last one keeps its labels and shows "…"
   // for its amounts.
+  const [visits, setVisits] = React.useState(0);
+  React.useEffect(() => {
+    // They may have signed in or out in another tab.
+    const onReturn = () => {
+      if (document.visibilityState === "visible") setVisits((count) => count + 1);
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    return () => document.removeEventListener("visibilitychange", onReturn);
+  }, []);
   const panelSession = React.useMemo(
     () =>
       open === false || projectID == null
         ? undefined
         : findPanelSession(projectID, HOST),
-    [open, projectID],
+    [open, projectID, visits],
   );
   const couponCode = getCheckoutSelection().couponCode || undefined;
-
-  // What the delivery costs, for a cart with something to ship. Asked with the
-  // same delayed key as the payment methods; nothing waits for the answer.
-  const askDelivery =
-    open !== false && cartSignature != null && view.isSomeProductDeliverable;
-  const { data: deliveryData } = useQuery({
-    ...cartDeliveryQuery(
-      projectID,
-      locale,
-      selectedCountry,
-      couponCode,
-      cartSignature,
-      provider.getDelivery,
-    ),
-    enabled: askDelivery,
-  });
 
   const discountItems: CartDiscountItem[] = view.lines.map((item) => {
     // The amount `/buy` sends: the buyer's own, else the shown suggested price.
@@ -451,8 +432,11 @@ function useCartControllerState(
     discountItemsSignature,
     PAYMENT_METHODS_DEBOUNCE_MS,
   );
-  const { data: discountData, isPlaceholderData: isDiscountPlaceholder } =
-    useQuery({
+  const {
+    data: discountData,
+    isPlaceholderData: isDiscountPlaceholder,
+    isFetching: isDiscountFetching,
+  } = useQuery({
       ...cartDiscountsQuery(
         askedDiscountItems != null && projectID != null
           ? {
@@ -482,16 +466,6 @@ function useCartControllerState(
     isDiscountPlaceholder && !discountsAnswered.current
       ? undefined
       : discountData;
-  const discounts =
-    discountItemsSignature == null
-      ? null
-      : cartDiscountsView(discountContext, {
-          currency: view.currency,
-          total: view.sum,
-          totalComplete: view.sumComplete,
-          pending:
-            isDiscountPlaceholder || askedDiscountItems !== discountItemsSignature,
-        });
   // The coupon of the cart, whatever the buyer: the answer above has it only for
   // a signed-in buyer with a discount of their own.
   const askedCouponItems =
@@ -500,12 +474,12 @@ function useCartControllerState(
       : undefined;
   const canAskCoupon = askedCouponItems != null && canCheckCoupon(askedCouponItems);
   // Lines without a price yet are not a cart the server cannot check.
-  const waitsForLines = askedCouponItems == null && view.status !== "fresh";
+  const waitsForLines =
+    askedCouponItems == null && view.status !== "fresh" && view.status !== "unavailable-refresh";
   const {
     data: couponData,
-    isPending: isCouponPending,
+    dataUpdatedAt: couponAnsweredAt,
     isFetching: isCouponFetching,
-    refetch: askCouponAgain,
   } = useQuery(
     cartCouponQuery(
       canAskCoupon && projectID != null && couponCode != null
@@ -515,27 +489,98 @@ function useCartControllerState(
   );
   const [removed, setRemoved] = React.useState<{ code: string; isFromLink: boolean }>();
   React.useEffect(() => setRemoved(undefined), [open]);
-  const coupon: CartCouponView | null =
-    couponCode == null
-      ? null
-      : cartCouponView(couponCode, {
-          answer: couponData,
-          isAsked: canAskCoupon || waitsForLines,
-          // An answer that is being checked again is not one to show.
-          isPending: waitsForLines || isCouponPending || isCouponFetching,
-          isStale: askedDiscountItems !== discountItemsSignature,
-          shown: { totalMinor: view.sum, currency: view.currency, isSettled: view.status === "fresh" || view.status === "unavailable-refresh" },
-          outcome: discounts?.outcome,
-        });
-  // "Free delivery over X" counts the cart with the code: a code that began or stopped to work changes the price.
-  const couponWorks = coupon == null ? false : coupon.status === "checking" ? undefined : coupon.status === "applied";
-  const couponWorked = React.useRef(couponWorks);
+
+  const signature = (items: string | undefined, localLines: string | undefined) =>
+    signatureOf({
+      items,
+      lines: localLines,
+      country: selectedCountry,
+      code: couponCode,
+      locale,
+      session: panelSession == null ? undefined : `${panelSession.host}:${shortHash(panelSession.token)}`,
+    });
+  const onScreen: CartOnScreen = {
+    signature: signature(discountItemsSignature, cart.localSignature),
+    code: couponCode,
+    removed: couponCode == null ? removed?.code : undefined,
+    totalMinor: view.sum,
+    isComplete: view.sumComplete,
+    isSettled: view.status === "fresh" || view.status === "unavailable-refresh",
+    currency: view.currency,
+    isSignedIn: panelSession != null,
+    now: Date.now(),
+  };
+  const askedItemsSignature = signature(askedDiscountItems, cart.localSignature);
+  const products = priceProducts(onScreen, {
+    coupon: {
+      askedFor: canAskCoupon || waitsForLines ? askedItemsSignature : undefined,
+      value: couponData,
+      isAsking: waitsForLines || isCouponFetching,
+      at: couponAnsweredAt,
+    },
+    discounts: {
+      askedFor: discountItemsSignature == null ? undefined : askedItemsSignature,
+      value: discountContext,
+      isAsking: isDiscountFetching,
+      isOld: isDiscountPlaceholder,
+    },
+  });
+
+  // What the delivery costs, for a cart with something to ship. Asked with the
+  // same delayed key as the payment methods; nothing waits for the answer.
+  // With a coupon code it is asked when the price of the products is known:
+  // "free delivery over X" counts them after the discount.
+  const askDelivery =
+    open !== false && cartSignature != null && view.isSomeProductDeliverable;
+  const canAskDelivery = askDelivery && products.deliveryKey != null;
+  const {
+    data: deliveryData,
+    isPlaceholderData: isDeliveryPlaceholder,
+    isFetching: isDeliveryFetching,
+  } = useQuery({
+    ...cartDeliveryQuery(
+      projectID,
+      locale,
+      selectedCountry,
+      couponCode,
+      cartSignature,
+      provider.getDelivery,
+      products.deliveryKey,
+    ),
+    enabled: canAskDelivery,
+  });
+  const { texts: ownTexts } = useCheckoutTextsConfig();
+  const money = addDelivery(
+    products,
+    onScreen,
+    {
+      askedFor: askDelivery ? signature(discountItemsSignature, cartSignature) : undefined,
+      value: deliveryData,
+      isAsking: isDeliveryFetching,
+      isOld: isDeliveryPlaceholder,
+    },
+    // A shop with its own note about the delivery keeps it as it wrote it.
+    { isShown: ownTexts?.extrasCalculatedNext == null && ownTexts?.shippingTaxesNext == null },
+  );
+
+  // Everything the price is made of, asked again together: one new part next to an old one is the price of no cart.
+  const askPriceAgain = React.useCallback(() => {
+    for (const part of ["cart-coupon", "cart-discounts", "cart-delivery"]) {
+      void queryClient.invalidateQueries({ queryKey: [part] });
+    }
+  }, [queryClient]);
+  // The code ends: ask then. A server that still takes it, by its own clock, is asked again a little later.
+  const couponExpiresAt = couponCode == null || open === false ? undefined : couponData?.expiresAtMs;
   React.useEffect(() => {
-    if (couponWorks == null || couponWorked.current === couponWorks) return;
-    const isFirst = couponWorked.current == null;
-    couponWorked.current = couponWorks;
-    if (!isFirst) void queryClient.invalidateQueries({ queryKey: ["cart-delivery"] });
-  }, [couponWorks, queryClient]);
+    if (couponExpiresAt == null) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      const left = couponExpiresAt - Date.now();
+      timer = setTimeout(left > MAX_TIMER_MS ? wait : askPriceAgain, left > 0 ? Math.min(left + 1000, MAX_TIMER_MS) : 30_000);
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [couponExpiresAt, couponAnsweredAt, askPriceAgain]);
   // A wallet payment was refused because the price changed: the cart must show the new one.
   const walletPriceChanges = useCheckoutStore((state) => state.walletPriceChanges);
   const seenPriceChanges = React.useRef(walletPriceChanges);
@@ -543,9 +588,8 @@ function useCartControllerState(
     if (seenPriceChanges.current === walletPriceChanges) return;
     seenPriceChanges.current = walletPriceChanges;
     cart.retry();
-    void queryClient.invalidateQueries({ queryKey: ["cart-coupon"] });
-    void queryClient.invalidateQueries({ queryKey: ["cart-delivery"] });
-  }, [walletPriceChanges, cart, queryClient]);
+    askPriceAgain();
+  }, [walletPriceChanges, cart, askPriceAgain]);
   const removeCoupon = () => {
     if (couponCode == null) return;
     const isFromLink = projectID != null && forgetLinkCoupon(projectID, couponCode, { tell: true });
@@ -832,6 +876,7 @@ function useCartControllerState(
       }
       // What this order is made of; only these lines go once it is paid.
       const cartLinesBeforeBuy = getCartLines();
+      const { couponCode: couponBeforeBuy } = getCheckoutSelection();
       const response = await continueToCheckoutAsync({
         ...(paymentMethod != null ? { paymentMethod } : {}),
         shownAmounts,
@@ -890,6 +935,8 @@ function useCartControllerState(
         })
       ) {
         await clearCart();
+      } else {
+        rememberOrderCoupon(couponBeforeBuy);
       }
       window.location.href = response.url;
     } catch (e: unknown) {
@@ -961,26 +1008,22 @@ function useCartControllerState(
     priceWas: cart.priceWas,
     isRefreshing: cart.isRefreshing,
     showReviewPrices: showReviewPrices && lines.length > 0,
-    discounts,
-    coupon,
+    money,
     removeCoupon,
     restoreCoupon,
-    retryCoupon: canAskCoupon
-      ? () => {
-          // The answer may be about newer prices than the ones on screen.
-          cart.retry();
-          void askCouponAgain();
-        }
-      : undefined,
-    removedCoupon: removed?.code,
-    delivery: askDelivery ? (deliveryData ?? null) : null,
+    retryCoupon: () => {
+      // The answer may be about newer prices than the ones on screen.
+      cart.retry();
+      askPriceAgain();
+    },
     wallets: {
       mounted: walletsMounted.current && !holdExpressButtons,
       inert: cart.walletsInert || unavailable.length > 0,
       oneClick,
       items: walletItems(view),
       // The wallet gives the e-mail only with the payment, after the sheet showed the price.
-      ignoresCoupon: coupon?.status === "waiting" && (coupon.reason === "email" || coupon.reason === "club"),
+      ignoresCoupon:
+        money.coupon?.status === "waiting" && (money.coupon.reason === "email" || money.coupon.reason === "club"),
     },
     countries,
     country: selectedCountry,

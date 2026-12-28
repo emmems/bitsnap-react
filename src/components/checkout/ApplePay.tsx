@@ -1,6 +1,7 @@
 import ApplePayButtonModule from "apple-pay-button";
 import { PublicApiClient } from "src/public.api.client";
 import CartProvider, {
+  clearPaidCart,
   getCheckoutSelection,
   getProjectID,
   useCartProvider,
@@ -392,7 +393,7 @@ function ApplePayButtonComponent({
             : ApplePaySession.STATUS_FAILURE,
         });
 
-        result.isSuccess && clearCart();
+        if (result.isSuccess) void clearPaidCart(clearCart);
       } catch (e) {
         report("fail");
         session.completePayment({

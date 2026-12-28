@@ -96,6 +96,7 @@ beforeEach(() => {
       return json([{ name: "Polska", code: "PL" }, { name: "Niemcy", code: "DE" }]);
     }
     if (url.includes("/public-commerce/payment-methods")) return json({ success: true, choice: null });
+    if (url.includes("/coupons/public/check")) return json({ isValid: true, cart: { status: "applied", discountMinor: 500 } });
     if (url.endsWith(`/api/integrations/${TEST_KEY}/public-commerce/delivery`)) {
       assert.equal(init?.method, "POST");
       deliveryBodies.push(JSON.parse(String(init?.body)));
