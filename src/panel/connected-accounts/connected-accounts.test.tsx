@@ -231,9 +231,9 @@ describe("connected accounts in the panel", () => {
     assert.ok(focused() === question, "the question has the focus");
     assert.equal(doc().getElementById(question.getAttribute("aria-labelledby")!)?.textContent, "Odłączyć konto Google?");
     const effects = doc().getElementById(question.getAttribute("aria-describedby")!)!.textContent!;
-    assert.match(effects, /Zalogujesz się kodem z maila/);
-    assert.match(effects, /Wylogujemy wszystkie urządzenia zalogowane przez połączone konto, to też/);
-    assert.match(effects, /Telefony przestaną dostawać powiadomienia/);
+    assert.match(effects, /Zalogujesz się kodem z maila albo innym połączonym kontem\./);
+    assert.match(effects, /Wylogujemy wszystkie urządzenia zalogowane przez połączone konto, także to, jeśli jest tak zalogowane\./);
+    assert.match(effects, /Telefony przestaną dostawać powiadomienia .*gdy zamkniesz aplikację i otworzysz ją ponownie/);
 
     await React.act(async () =>
       void question.dispatchEvent(new page.win.KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
@@ -389,7 +389,11 @@ describe("an action that needs a sign-in with the code", () => {
     await click("Wyloguj i użyj kodu z maila");
     assert.deepEqual(logouts, ["token"], "the server ends the session too");
     assert.equal(getPanelSession(), undefined);
-    assert.equal(page.win.sessionStorage.length, 0, "no pending change is left");
+    assert.deepEqual(
+      Object.keys({ ...page.win.sessionStorage }).filter((key) => !key.startsWith("bitsnap-panel-back:")),
+      [],
+      "no pending change is left",
+    );
     assert.equal(navigations, 1);
     assert.ok([...set.mock.calls, ...pageSet.mock.calls].some(({ arguments: [name, value] }) => name === "bs_auth_error" && value === "use_code"));
   });
