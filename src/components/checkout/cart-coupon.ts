@@ -22,7 +22,7 @@ export type CartCoupon = {
       deliveryCounts: boolean;
       currency: string;
     }
-  /** `delivery`: the code covers all the products, so it works only with a paid delivery. */
+  /** `delivery`: too little is left to pay for the products, so it works only with a paid delivery. */
   | { status: "waiting"; reason: "email" | "club" | "delivery" }
   /**
    * `products`: the seller limited the code to products, and this cart has others. `sale`: a product has a sale price.

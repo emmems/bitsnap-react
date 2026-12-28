@@ -149,7 +149,7 @@ export type CheckoutTexts = {
   couponNotInWallets: string;
   /** Label of the total of a cart with a coupon code that takes nothing off. */
   products: string;
-  /** The coupon code covers all the products, so it works only with a paid delivery, `{code}`. */
+  /** Too little is left to pay with the code, often nothing, so it works only with a paid delivery, `{code}`. */
   couponDelivery: string;
   /** The coupon code is for chosen products and the cart has others, `{code}`. */
   couponProducts: string;
@@ -317,7 +317,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponEnoughWithDelivery: "With delivery that's enough. We'll check the code at checkout.",
     couponNotInWallets: "The code {code} doesn't work with these buttons. To use it, go to checkout.",
     products: "Products:",
-    couponDelivery: "The code {code} covers the full price of the products. We'll take it off at checkout, once you choose a paid delivery.",
+    couponDelivery: "After the discount, too little would be left to pay. We'll take the code {code} off once you choose a paid delivery.",
     couponProducts: "The code {code} works for selected products only, and your cart has others too.",
     couponApplied: "The code {code} takes {amount} off.",
     couponRetry: "Check again",
@@ -449,7 +449,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponEnoughWithDelivery: "Z dostawą to już wystarczy. Sprawdzimy kod przy płatności.",
     couponNotInWallets: "Kod {code} nie działa z tymi przyciskami. Żeby z niego skorzystać, przejdź do kasy.",
     products: "Produkty:",
-    couponDelivery: "Kod {code} obejmuje całą wartość produktów. Odejmiemy go przy płatności, gdy wybierzesz płatną dostawę.",
+    couponDelivery: "Po zniżce zostałoby za mało do zapłaty. Kod {code} odejmiemy, gdy wybierzesz płatną dostawę.",
     couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne.",
     couponApplied: "Kod {code} obniża cenę o {amount}.",
     couponRetry: "Sprawdź ponownie",
