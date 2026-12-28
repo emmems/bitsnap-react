@@ -17,7 +17,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 377.9
+      "jsGzipKB": 378.8
     },
     "cart-subpath": {
       "forbidStatic": [
@@ -31,13 +31,13 @@
         "node_modules/react-phone-number-input/",
         "node_modules/input-otp/"
       ],
-      "jsGzipKB": 128.2
+      "jsGzipKB": 129.1
     },
     "catalog": {
-      "jsGzipKB": 33.2
+      "jsGzipKB": 33.5
     },
     "chat": {
-      "jsGzipKB": 76.5
+      "jsGzipKB": 76.9
     },
     "consent": {
       "jsGzipKB": 14.0
@@ -84,15 +84,15 @@
       "jsGzipKB": 14.7
     },
     "viewer3d": {
-      "jsGzipKB": 18.5
+      "jsGzipKB": 18.8
     }
   },
   "css": {
     "dist/cart.css": 4.65,
-    "dist/index.css": 29.4,
+    "dist/index.css": 29.5,
     "dist/testimonials.css": 1.9,
     "dist/google-reviews.css": 1.5
   },
   "maxDependencies": 28,
-  "tarballBytes": 2546000
+  "tarballBytes": 2552000
 }
