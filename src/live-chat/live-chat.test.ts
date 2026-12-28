@@ -910,6 +910,80 @@ test("the privacy notice is the first message, stays above the conversation and 
   assert.doesNotMatch(target.querySelector("footer")!.textContent!, /przetwarza|90 dni/);
 });
 
+/** A panel of a shop with suggestions, for a visitor without a stored session unless `stored`. */
+function suggestionPanel(t: { after(fn: () => void): void }, stored = false, texts: object = {}) {
+  const panel = agentPanel(t, {
+    ...agentConfig, texts: { ...agentConfig.texts, suggestions: ["Ile trwa dostawa?", " <b>Zwrot</b> "], ...texts },
+  });
+  if (!stored) localStorage.removeItem("bitsnap-chat:demo");
+  // Dots are not the subject here: this tab has already seen the greeting.
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: window.sessionStorage });
+  t.after(() => { Reflect.deleteProperty(globalThis, "sessionStorage"); });
+  sessionStorage.setItem("bitsnap-chat:demo:greeted", "1");
+  const group = panel.target.querySelector<HTMLElement>(".suggestions")!;
+  return { ...panel, group, buttons: [...group.querySelectorAll("button")] };
+}
+
+test("a suggestion is sent at once, goes away with the first message and leaves typed text alone", async (t) => {
+  const { chat, target, group, buttons } = suggestionPanel(t, true);
+  const sent: Record<string, unknown>[] = [];
+  globalThis.fetch = async (_url, init) => {
+    if (!init?.body) return Response.json({ thread: sent.length ? { id: "th" } : null, messages: [] });
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({ message: { id: sent[0].client_id, author_email: "visitor", status: "pending" } });
+  };
+  chat.open();
+  assert.equal(group.hidden, true, "a stored session may have a conversation");
+  await next();
+  assert.equal(group.hidden, false);
+  assert.deepEqual(buttons.map((button) => button.textContent), ["Ile trwa dostawa?", "<b>Zwrot</b>"]);
+  assert.equal(group.querySelector("b"), null);
+  const field = target.querySelector("textarea")!;
+  field.value = "Mój tekst";
+  buttons[0].click();
+  assert.equal(group.hidden, true);
+  await next();
+  assert.deepEqual(sent.map(({ body }) => body), ["Ile trwa dostawa?"]);
+  assert.equal(field.value, "Mój tekst");
+  assert.equal((target.getRootNode() as ShadowRoot).activeElement, field);
+  assert.equal(group.hidden, true);
+});
+
+test("a new visitor sees at most four suggestions, a returning conversation none", async (t) => {
+  await t.test("new", (t) => {
+    const { chat, group, buttons } = suggestionPanel(t, false, { suggestions: ["a", " ", 5, "b", "c"] });
+    chat.open();
+    assert.equal(group.hidden, false);
+    assert.deepEqual(buttons.map((button) => button.textContent), ["a", "b"], "the first four, without what is not a text");
+  });
+  await t.test("conversation", async (t) => {
+    const { chat, group } = suggestionPanel(t, true);
+    globalThis.fetch = async () => Response.json({
+      thread: { id: "th" }, messages: [{ id: "a", body: "Odpowiedź", author_email: "shop" }],
+    });
+    chat.open();
+    await next();
+    assert.equal(group.hidden, true);
+  });
+  await t.test("none set, or not a list", (t) => {
+    const { chat, group } = suggestionPanel(t, false, { suggestions: "abc" });
+    chat.open();
+    assert.equal(group.hidden, true);
+  });
+});
+
+test("suggestions wait for the greeting and do not follow a clicked proactive message", (t) => {
+  const { chat, group } = suggestionPanel(t);
+  sessionStorage.removeItem("bitsnap-chat:demo:greeted");
+  chat.open();
+  assert.equal(group.hidden, true, "dots");
+  chat.close();
+  chat.open();
+  assert.equal(group.hidden, false);
+  chat.open({ message: "Masz pytanie o rozmiar?" });
+  assert.equal(group.hidden, true);
+});
+
 test("the corners follow the shop's branding, and a chat without a radius keeps its own", (t) => {
   setup(t);
   const corners = (radius?: unknown) => {

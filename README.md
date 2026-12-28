@@ -75,6 +75,11 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.60.1
+
+- **Live chat:** up to four suggestion buttons under the greeting, set by the shop in the Bitsnap dashboard. A click
+  sends the text at once as the visitor's first message. See [Live chat](#live-chat-bitsnap-reactlive-chat).
+
 ## 1.60.0
 
 - **Sign in with Google, Apple or Facebook.** `PanelLogin` shows "Continue with ..." for the providers Bitsnap has turned
@@ -3676,6 +3681,11 @@ The chat can also speak first with a **proactive message**. It has two looks:
 
 The panel always opens with the privacy notice as its first message. The
 greeting, or the text of the clicked message, comes right after it.
+
+Since 1.60.1 a visitor without a conversation sees up to four **suggestions** as
+buttons under the greeting. The shop sets them in the Bitsnap dashboard, next to
+the greeting. A click sends the text at once, and the buttons disappear after the
+first message. They do not show after a click on a proactive message.
 
 Both looks start with **typing dots for about 1 second**, then the text (and the
 answers) replace them. The panel does the same with its greeting the first time
