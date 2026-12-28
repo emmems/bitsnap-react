@@ -29,7 +29,7 @@ import {
 } from "./cart-discounts";
 import type { CartDelivery } from "./cart-delivery";
 import { canCheckCoupon, cartCouponView, type CartCouponView } from "./cart-coupon";
-import { forgetLinkCoupon } from "./link-coupon";
+import { forgetLinkCoupon, restoreLinkCoupon } from "./link-coupon";
 import {
   cartCountriesQuery,
   cartDeliveryQuery,
@@ -136,6 +136,10 @@ export type CartController = {
   /** The coupon code in the cart and what it does; `null` without a code. */
   coupon: CartCouponView | null;
   removeCoupon(): void;
+  /** Puts back the code the buyer has just taken off. */
+  restoreCoupon(): void;
+  /** Asks again after a failed check; `undefined` when the server cannot be asked about this cart. */
+  retryCoupon: (() => void) | undefined;
   /** The code the buyer took off in this opening of the drawer. */
   removedCoupon: string | undefined;
 
@@ -499,6 +503,8 @@ function useCartControllerState(
     data: couponData,
     isPending: isCouponPending,
     isPlaceholderData: isCouponPlaceholder,
+    isFetching: isCouponFetching,
+    refetch: askCouponAgain,
   } = useQuery({
     ...cartCouponQuery(
       canAskCoupon && projectID != null && couponCode != null
@@ -507,22 +513,29 @@ function useCartControllerState(
     ),
     placeholderData: keepPreviousData,
   });
-  const [removedCoupon, setRemovedCoupon] = React.useState<string>();
-  React.useEffect(() => setRemovedCoupon(undefined), [open]);
+  const [removed, setRemoved] = React.useState<{ code: string; isFromLink: boolean }>();
+  React.useEffect(() => setRemoved(undefined), [open]);
   const coupon: CartCouponView | null =
     couponCode == null
       ? null
       : cartCouponView(couponCode, {
           answer: couponData,
           isAsked: canAskCoupon || waitsForLines,
-          isPending: waitsForLines || isCouponPending,
+          isPending: waitsForLines || isCouponPending || (couponData == null && isCouponFetching),
           isStale: isCouponPlaceholder || askedDiscountItems !== discountItemsSignature,
           outcome: discounts?.outcome,
         });
   const removeCoupon = () => {
-    setRemovedCoupon(couponCode);
+    if (couponCode == null) return;
+    const isFromLink = projectID != null && forgetLinkCoupon(projectID, couponCode, { tell: true });
+    setRemoved({ code: couponCode, isFromLink });
     storedCoupon.write(undefined);
-    if (projectID != null) forgetLinkCoupon(projectID);
+  };
+  const restoreCoupon = () => {
+    if (removed == null) return;
+    storedCoupon.write(removed.code);
+    if (removed.isFromLink && projectID != null) restoreLinkCoupon(projectID, removed.code);
+    setRemoved(undefined);
   };
 
   // A signed-in buyer's express buttons wait for this opening's first answer
@@ -930,7 +943,9 @@ function useCartControllerState(
     discounts,
     coupon,
     removeCoupon,
-    removedCoupon,
+    restoreCoupon,
+    retryCoupon: canAskCoupon ? () => void askCouponAgain() : undefined,
+    removedCoupon: removed?.code,
     delivery: askDelivery ? (deliveryData ?? null) : null,
     wallets: {
       mounted: walletsMounted.current && !holdExpressButtons,

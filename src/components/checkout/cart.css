@@ -1132,14 +1132,23 @@
     color: var(--bsc-muted);
 }
 
-[data-bitsnap-checkout] .bsc-coupon-note:where(:empty) {
-    /* Out of the grid, not `display: none`: a screen reader must know the region before it speaks. */
+/* The line above says it to the eye. */
+[data-bitsnap-checkout] .bsc-coupon-note[data-hidden] {
     position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+[data-bitsnap-checkout] .bsc-coupon-actions {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 16px;
 }
 
 /* A quiet text button, still a 44 px target on a phone. */
-[data-bitsnap-checkout] .bsc-coupon-remove {
-    justify-self: start;
+[data-bitsnap-checkout] .bsc-coupon-action {
     min-height: 32px;
     font-size: var(--bsc-t13);
     color: var(--bsc-fg);
@@ -1148,15 +1157,21 @@
     cursor: pointer;
 }
 
-[data-bitsnap-checkout] .bsc-coupon-remove:where(:focus-visible) {
+[data-bitsnap-checkout] .bsc-coupon-action:where(:focus-visible) {
     outline: 2px solid var(--bsc-ring);
     outline-offset: 2px;
 }
 
 @media (pointer: coarse) {
-    [data-bitsnap-checkout] .bsc-coupon-remove {
+    [data-bitsnap-checkout] .bsc-coupon-action {
         min-height: 44px;
     }
+}
+
+[data-bitsnap-checkout] .bsc-total-with-delivery {
+    font-size: var(--bsc-t14);
+    font-weight: 600;
+    color: var(--bsc-fg);
 }
 
 [data-bitsnap-checkout] .bsc-discount-sale {

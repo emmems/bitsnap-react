@@ -137,6 +137,26 @@ export type CheckoutTexts = {
   couponEmail: string;
   /** The coupon code works for club members, `{code}`. */
   couponClub: string;
+  /** What the cart lacks to the minimum of the coupon code, `{amount}`. */
+  couponMissing: string;
+  /** After `couponMissing`: the price of the delivery counts as well. */
+  couponDeliveryCounts: string;
+  /** The coupon code covers all the products, so it works only with a paid delivery, `{code}`. */
+  couponDelivery: string;
+  /** The coupon code is for chosen products and the cart has others, `{code}`. */
+  couponProducts: string;
+  /** Read by screen readers when the coupon code works, `{code}` and `{amount}`. */
+  couponApplied: string;
+  /** Button that checks the coupon code again. */
+  couponRetry: string;
+  /** Button that puts back the coupon code taken off, `{code}`. */
+  couponRestore: string;
+  /** Label of the total when a coupon code lowers it. */
+  productsAfterDiscount: string;
+  /** Under that total: with the price of the delivery, `{amount}`. */
+  totalWithDelivery: string;
+  /** The same when the delivery can cost more, `{amount}`. */
+  totalWithDeliveryFrom: string;
   /** Button that takes the coupon code off the cart, `{code}`. */
   couponRemove: string;
   /** After the buyer took the coupon code off, `{code}`. */
@@ -269,8 +289,18 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponMinimum: "The code {code} works for orders from {amount}.",
     couponEmail: "The code {code} works for selected e-mail addresses. We'll check it once you give yours at checkout.",
     couponClub: "The code {code} is for club members. We'll check it once you confirm your e-mail at checkout.",
+    couponMissing: "Add {amount} more to get the discount.",
+    couponDeliveryCounts: "The delivery cost counts too.",
+    couponDelivery: "The code {code} covers the full price of the products. We'll take it off at checkout, once you choose a paid delivery.",
+    couponProducts: "The code {code} works for selected products only, and your cart has others too. You'll pay the regular price.",
+    couponApplied: "The code {code} takes {amount} off.",
+    couponRetry: "Check again",
+    couponRestore: "Bring back the code {code}",
+    productsAfterDiscount: "Products after the discount:",
+    totalWithDelivery: "Total with delivery {amount}",
+    totalWithDeliveryFrom: "Total with delivery from {amount}",
     couponRemove: "Remove the code {code}",
-    couponRemoved: "The code {code} is removed.",
+    couponRemoved: "The code {code} is removed. You'll pay the regular price.",
     discountNotApplied: "not applied",
     discountStruckReason: "Doesn't combine — we picked the better discount",
     customerDiscountSignInHint:
@@ -380,8 +410,18 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponMinimum: "Kod {code} działa przy zamówieniu od {amount}.",
     couponEmail: "Kod {code} działa dla wybranych adresów e-mail. Sprawdzimy go przy płatności, gdy podasz swój.",
     couponClub: "Kod {code} jest dla członków klubu. Sprawdzimy go przy płatności, gdy potwierdzisz swój e-mail.",
+    couponMissing: "Do rabatu brakuje {amount}.",
+    couponDeliveryCounts: "Koszt dostawy też się liczy.",
+    couponDelivery: "Kod {code} obejmuje całą wartość produktów. Odejmiemy go przy płatności, gdy wybierzesz płatną dostawę.",
+    couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne. Kupisz w zwykłej cenie.",
+    couponApplied: "Kod {code} obniża cenę o {amount}.",
+    couponRetry: "Sprawdź ponownie",
+    couponRestore: "Przywróć kod {code}",
+    productsAfterDiscount: "Produkty po rabacie:",
+    totalWithDelivery: "Razem z dostawą {amount}",
+    totalWithDeliveryFrom: "Razem z dostawą od {amount}",
     couponRemove: "Usuń kod {code}",
-    couponRemoved: "Kod {code} usunięty.",
+    couponRemoved: "Kod {code} usunięty. Kupisz w zwykłej cenie.",
     discountNotApplied: "nie naliczono",
     discountStruckReason: "Nie łączy się — wybraliśmy korzystniejszy rabat",
     customerDiscountSignInHint:

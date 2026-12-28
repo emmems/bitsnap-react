@@ -75,6 +75,14 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.61.0
+
+- **Coupon links.** A link to your site with `?coupon=CODE` puts the code in the cart. The drawer shows what it takes off
+  this cart and the total after the discount, or why it does not work yet and how much is missing. The buyer can remove
+  the code, bring it back and ask again after a failed check, and the checkout gets the same code. The code leaves the
+  cart after a paid order and, when nothing was bought, a day after the last link. A code your site sets itself stays, and
+  `couponLinks={false}` turns reading the address off. See [Coupon links](#coupon-links-since-1610).
+
 ## 1.60.1
 
 - **Live chat:** up to four suggestion buttons under the greeting, set by the shop in the Bitsnap dashboard. A click
@@ -85,10 +93,6 @@ defaults, overridable through `texts`).
 - **Sign in with Google, Apple or Facebook.** `PanelLogin` shows "Continue with ..." for the providers Bitsnap has turned
   on, next to the code from the e-mail. It needs your site's address in the project settings. `socialLogin={false}`
   leaves only the code. See [Sign in with Google, Apple or Facebook](#sign-in-with-google-apple-or-facebook-since-1600).
-- **Coupon links.** A link to your site with `?coupon=CODE` puts the code in the cart. The drawer shows what it takes off
-  this cart, or why it does not yet, with a "Remove the code" button, and the checkout gets the same code. The code leaves
-  the cart after a paid order and, when nothing was bought, a day after the last link. See
-  [Coupon links](#coupon-links-since-1600).
 - **Connected accounts** in the all-shops panel: the customer sees and disconnects them on the "Konto" screen.
 - **Fixed: a login page without "login" in its address no longer reloads for ever.** After a sign-in on
   `/?page_id=12` or `/moje-konto/logowanie` the customer goes back to the page of the panel that sent them there, or to the
@@ -1226,15 +1230,23 @@ discount applies at checkout. A buyer who is not signed in, in a shop with
 customer discounts, sees `[data-bitsnap-checkout-notice="customer-discount-sign-in"]`
 under the total. On any failure the footer stays as before.
 
-#### Coupon links (since 1.60.0)
+#### Coupon links (since 1.61.0)
 
 `https://your-shop.example/?coupon=CODE` works on every page with `<BitsnapCheckout>`; the seller copies such links in the
 Bitsnap dashboard. The server decides what the code does to exactly this cart (`GET .../coupons/public/check`), the same
 way it decides it when the payment starts, so the drawer never shows a discount the order does not have. A code that does
-not work never stops a purchase: the buyer pays the regular price. The block is
-`[data-bitsnap-checkout-part="coupon"]` with `data-bitsnap-checkout-coupon="applied" | "waiting" | "refused" | "checking" |
-"unchecked" | "listed"`; its texts are the `coupon...` keys of `texts`. If your site uses `?coupon=` for something else,
-rename that parameter.
+not work never stops a purchase: the buyer pays the regular price.
+
+With a code that works, the total is labelled "Products after the discount" (`productsAfterDiscount`), and the total with
+the delivery stands under it when its price is known. The block is `[data-bitsnap-checkout-part="coupon"]` with
+`data-bitsnap-checkout-coupon="applied" | "waiting" | "refused" | "checking" | "unchecked" | "removed" | "listed"`; its
+texts are the `coupon...` keys of `texts`.
+
+- **Your site uses `?coupon=` for something else:** `<BitsnapCheckout couponLinks={false} />`. The cart then neither reads
+  nor changes that parameter.
+- **Your site sets a code itself** (`setCouponCodeIfPossible`): a link never replaces it, and it stays after a purchase.
+- **The Bitsnap API must know coupon links first.** Against an older API the cart cannot show what the code gives: it says
+  that the code is checked at the payment.
 
 **The delivery cost.** Since 1.56.0 the note under the total says what the
 delivery of the cart costs before checkout: "Delivery from PLN 12.99, 2–3

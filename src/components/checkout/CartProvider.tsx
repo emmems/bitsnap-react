@@ -355,14 +355,15 @@ export const storedCoupon = {
   write: (couponCode: string | undefined): void => saveCheckout({ ...getCheckout(), couponCode }),
 };
 
-/** Removes the lines of a paid order from the cart, with the code it was paid with; what was added since stays. */
+/** Removes the lines of a paid order from the cart, with the code of a link it was paid with; what was added since stays. */
 function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
   const checkout = getCheckout();
   const projectID = getProjectID();
-  if (projectID != null) forgetLinkCoupon(projectID);
+  // The page is told nothing: the buyer has bought, not changed their mind.
+  const isPaidWithLink = projectID != null && forgetLinkCoupon(projectID, checkout.couponCode, { tell: false });
   saveCheckout({
     ...checkout,
-    couponCode: undefined,
+    couponCode: isPaidWithLink ? undefined : checkout.couponCode,
     products: subtractOrderLines(checkout?.products ?? [], lines),
   });
   updateNumberOfProductsInCart();

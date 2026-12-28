@@ -10,6 +10,7 @@ import { AlertIcon } from "./icons";
 import { formatCurrency } from "./lib/round.number";
 import { PaymentMethodChoice } from "./PaymentMethodChoice";
 import { FooterSkeleton } from "./Skeleton";
+import type { CheckoutTextKey } from "./texts";
 import {
   useCheckoutText,
   useCheckoutTextResolver,
@@ -268,14 +269,12 @@ export function CartFooter({
     return null;
   }
 
-  const couponMinor = coupon?.status === "applied" ? coupon.discountMinor : 0;
+  const appliedCoupon = coupon?.status === "applied" ? coupon : undefined;
+  const couponMinor = appliedCoupon?.discountMinor ?? 0;
   const showsDiscounts = discounts?.outcome != null || couponMinor > 0;
   // What the buyer pays for the products: a signed-in buyer's discounts decide it, else the coupon.
   const discountedTotal = discounts?.outcome != null ? discounts.totalAfterDiscounts : Math.max(0, total - couponMinor);
-  const isTotalKnown =
-    discounts?.outcome != null
-      ? !discounts.pending
-      : totalComplete && !(coupon?.status === "applied" && coupon.isStale);
+  const isTotalKnown = discounts?.outcome != null ? !discounts.pending : totalComplete;
   // A shop with its own note (or its own language) keeps it as it wrote it.
   const deliveryNote =
     ownTexts?.extrasCalculatedNext != null || ownTexts?.shippingTaxesNext != null
@@ -287,6 +286,14 @@ export function CartFooter({
           text,
           money: (minor) => formatCurrency(minor, currency, locale),
         });
+  // The large number is not what the buyer pays when the products are sent: the whole amount stands under it. Nothing
+  // when only the payment can work it out.
+  const totalWithDelivery =
+    appliedCoupon == null || appliedCoupon.includesDelivery || !isTotalKnown || delivery == null || deliveryNote == null
+      ? undefined
+      : text(delivery.from ? "totalWithDeliveryFrom" : "totalWithDelivery").replace("{amount}", () =>
+          formatCurrency(discountedTotal + (delivery.free ? 0 : delivery.amount), currency, locale),
+        );
 
   return (
     <div
@@ -308,7 +315,7 @@ export function CartFooter({
           className={cx("bsc-total-label", totalLabel.className)}
           style={totalLabel.style}
         >
-          {totalText}
+          {appliedCoupon != null ? text("productsAfterDiscount") : totalText}
         </p>
         <p
           data-bitsnap-checkout-slot="totalValue"
@@ -323,6 +330,11 @@ export function CartFooter({
           className={cx("bsc-note", summaryNote.className)}
           style={summaryNote.style}
         >
+          {totalWithDelivery != null && (
+            <div data-bitsnap-checkout-part="total-with-delivery" className="bsc-total-with-delivery">
+              {totalWithDelivery}
+            </div>
+          )}
           {deliveryNote == null ? (
             text(showsDiscounts ? "shippingTaxesNext" : "extrasCalculatedNext")
           ) : (
@@ -400,67 +412,91 @@ export function CartFooter({
 }
 
 /**
- * The coupon code in the cart: what it takes off, or in one sentence why it does not yet, and a way to take it off.
- * The server says the same when the payment starts, so the drawer never shows a discount the order does not have.
+ * The coupon code in the cart: what it takes off, or in a sentence why it does not yet, and what the buyer can do about
+ * it. The server says the same when the payment starts, so the drawer never shows a discount the order does not have.
  */
 function CartCouponLine() {
-  const { coupon, removeCoupon, removedCoupon, currency, locale } = useCartController();
+  const { coupon, removeCoupon, restoreCoupon, retryCoupon, removedCoupon, currency, locale } = useCartController();
   const text = useCheckoutTextResolver();
-  const removed = React.useRef<HTMLParagraphElement>(null);
-  // The button the buyer used is gone: focus goes to the sentence that says what happened.
+  const block = React.useRef<HTMLDivElement>(null);
+  const [acted, setActed] = React.useState(0);
+  const status = coupon?.status ?? (removedCoupon != null ? "removed" : undefined);
+  // The button the buyer used may go away with what it did: focus goes to the action in its place.
   React.useEffect(() => {
-    if (removedCoupon != null) removed.current?.focus();
-  }, [removedCoupon]);
+    const focused = document.activeElement;
+    if (acted > 0 && (focused == null || focused === document.body || !focused.isConnected)) {
+      block.current?.querySelector("button")?.focus();
+    }
+  }, [acted, status]);
 
-  if (coupon == null) {
-    return removedCoupon == null ? null : (
-      <p ref={removed} tabIndex={-1} role="status" data-bitsnap-checkout-notice="coupon" className="bsc-discount-note">
-        {text("couponRemoved").replace("{code}", removedCoupon.toUpperCase())}
-      </p>
-    );
-  }
-  const code = coupon.code.toUpperCase();
-  const say = (key: CouponText, amount = "") => text(key).replace("{code}", code).replace("{amount}", amount);
+  const code = coupon?.code ?? removedCoupon;
+  if (code == null) return null;
+  const say = (key: CouponText, amount = "") =>
+    text(key).replace("{code}", () => code.toUpperCase()).replace("{amount}", () => amount);
+  const money = (minor: number, of = currency) => formatCurrency(minor, of, locale);
+
   let message = "";
-  if (coupon.status === "checking") message = say("couponChecking");
+  if (coupon == null) message = say("couponRemoved");
+  else if (coupon.status === "checking") message = say("couponChecking");
   else if (coupon.status === "unchecked") message = say("couponUnchecked");
-  else if (coupon.status === "refused") message = say("couponRefused");
+  else if (coupon.status === "refused") message = say(coupon.reason === "products" ? "couponProducts" : "couponRefused");
+  else if (coupon.status === "waiting" && coupon.reason !== "minimum") message = say(WAITING_TEXTS[coupon.reason]);
   else if (coupon.status === "waiting") {
-    message =
-      coupon.reason === "minimum"
-        ? say("couponMinimum", formatCurrency(coupon.minimumMinor, coupon.currency, locale))
-        : say(coupon.reason === "email" ? "couponEmail" : "couponClub");
+    message = [
+      say("couponMinimum", money(coupon.minimumMinor, coupon.currency)),
+      coupon.missingMinor > 0 && say("couponMissing", money(coupon.missingMinor, coupon.currency)),
+      coupon.deliveryCounts && say("couponDeliveryCounts"),
+    ]
+      .filter(Boolean)
+      .join(" ");
   }
+  const actions: [CouponText, () => void][] =
+    coupon == null
+      ? [["couponRestore", restoreCoupon]]
+      : coupon.status === "unchecked" && retryCoupon != null
+        ? [["couponRetry", retryCoupon], ["couponRemove", removeCoupon]]
+        : [["couponRemove", removeCoupon]];
 
   return (
-    <div data-bitsnap-checkout-part="coupon" data-bitsnap-checkout-coupon={coupon.status} className="bsc-discounts">
-      {coupon.status === "applied" && (
+    <div
+      ref={block}
+      data-bitsnap-checkout-part="coupon"
+      data-bitsnap-checkout-coupon={status}
+      className="bsc-discounts"
+    >
+      {coupon?.status === "applied" && (
         <div data-bitsnap-checkout-discount="applied" data-bitsnap-checkout-discount-kind="coupon" className="bsc-discount">
           <span>{say("discountCouponNamed")}</span>
-          <span className="bsc-line-price bsc-discount-sale">
-            {coupon.isStale ? "…" : `\u2212${formatCurrency(coupon.discountMinor, currency, locale)}`}
-          </span>
+          <span className="bsc-line-price bsc-discount-sale">{`\u2212${money(coupon.discountMinor)}`}</span>
         </div>
       )}
-      <p role="status" className="bsc-coupon-note">
-        {message}
+      {/* One region for the life of the block, so a screen reader hears every change, a success too. */}
+      <p role="status" className="bsc-coupon-note" data-hidden={message === "" || undefined}>
+        {coupon?.status === "applied" ? say("couponApplied", money(coupon.discountMinor)) : message}
       </p>
-      <button type="button" onClick={removeCoupon} className="bsc-coupon-remove">
-        {say("couponRemove")}
-      </button>
+      <div className="bsc-coupon-actions">
+        {actions.map(([label, press]) => (
+          <button
+            key={label}
+            type="button"
+            className="bsc-coupon-action"
+            data-bitsnap-checkout-action={label}
+            onClick={() => {
+              press();
+              setActed((count) => count + 1);
+            }}
+          >
+            {say(label)}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
 
-type CouponText =
-  | "couponChecking"
-  | "couponUnchecked"
-  | "couponRefused"
-  | "couponMinimum"
-  | "couponEmail"
-  | "couponClub"
-  | "couponRemove"
-  | "discountCouponNamed";
+const WAITING_TEXTS = { email: "couponEmail", club: "couponClub", delivery: "couponDelivery" } as const;
+
+type CouponText = Extract<CheckoutTextKey, `coupon${string}`> | "discountCouponNamed";
 
 /** Basis points as a percentage: 1000 → "10", 1250 → "12,5" (Polish), "12.5" (English). */
 function formatPercent(bp: number, locale: string): string {

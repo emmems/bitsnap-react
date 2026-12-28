@@ -53,6 +53,7 @@ const roots: Array<{ unmount: () => void }> = [];
 let checks: string[] = [];
 let purchases: { couponCode?: string }[] = [];
 let answer: () => Response | Promise<Response>;
+let delivery: object | null = null;
 const originalError = console.error;
 const originalWarn = console.warn;
 
@@ -65,6 +66,7 @@ beforeEach(() => {
   checks = [];
   purchases = [];
   answer = () => applied(500);
+  delivery = null;
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("/coupons/public/check")) {
@@ -76,6 +78,7 @@ beforeEach(() => {
       return json({ success: false, code: "internal", error: "x" }, 500);
     }
     if (url.includes("/public-commerce/products")) return json({ success: true, result: [product] });
+    if (url.includes("/public-commerce/delivery")) return json({ success: true, delivery });
     if (url.includes("/public-commerce/countries")) return json([{ name: "Polska", code: "PL" }]);
     if (url.includes("/public-commerce/payment-methods")) return json({ success: true, choice: null });
     if (init?.method === "POST" && url.endsWith("/e")) return new Response(null, { status: 202 });
@@ -101,14 +104,25 @@ const total = () => text('[data-bitsnap-checkout-slot="totalValue"]');
 const line = () => text('[data-bitsnap-checkout-discount="applied"]');
 const message = () => text(".bsc-coupon-note");
 const stored = () => JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as { couponCode?: string; products?: unknown[] };
-const removeButton = () => $(".bsc-coupon-remove") as HTMLButtonElement | null;
+const action = (name: string) => $(`[data-bitsnap-checkout-action="${name}"]`) as HTMLButtonElement | null;
+const removeButton = () => action("couponRemove");
+const press = (name: string) => React.act(async () => action(name)!.click());
+const region = () => $('[data-bitsnap-checkout-part="coupon"] [role="status"]');
+const focused = () => page.win.document.activeElement;
+const label = () => text('[data-bitsnap-checkout-slot="totalLabel"]');
+const withDelivery = () => text('[data-bitsnap-checkout-part="total-with-delivery"]');
 
-async function mount() {
+async function mount(props: { couponLinks?: boolean } = {}) {
   const container = page.win.document.createElement("div");
   page.win.document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
-  await React.act(async () => root.render(<BitsnapCheckout projectID={TEST_KEY} locale="pl-PL" analytics={false} />));
+  await React.act(async () => root.render(<BitsnapCheckout projectID={TEST_KEY} locale="pl-PL" analytics={false} {...props} />));
+}
+async function closePage() {
+  await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  page.win.document.body.innerHTML = "";
+  useCheckoutStore.setState({ isCartVisible: false });
 }
 async function openCart() {
   await mount();
@@ -127,6 +141,30 @@ describe("a coupon link and the cart", () => {
     assert.equal(asked.searchParams.get("items"), "var1,2");
     assert.equal(line(), "Kod LATO\u22125,00 zł");
     assert.equal(total(), "45,00 zł");
+    assert.equal(label(), "Produkty po rabacie:");
+  });
+
+  it("says the total with the delivery when its price is known, and no more than that", async () => {
+    const sent = { amount: 1299, currency: "PLN", from: false, free: false, pickupOnly: false };
+    const cases: [object | null, object, string | null][] = [
+      [sent, {}, "Razem z dostawą 57,99 zł"],
+      [{ ...sent, from: true }, {}, "Razem z dostawą od 57,99 zł"],
+      [{ ...sent, amount: 0, free: true }, {}, "Razem z dostawą 45,00 zł"],
+      [null, {}, null],
+      // The code lowers the delivery as well: only the payment knows by how much.
+      [sent, { includesDelivery: true }, null],
+    ];
+    for (const [price, coupon, expected] of cases) {
+      page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
+      delivery = price;
+      answer = () => json({ isValid: true, cart: { status: "applied", code: "lato", discountMinor: 500, ...coupon } });
+      visit("/?coupon=lato");
+      product.isDeliverable = true;
+      await openCart();
+      product.isDeliverable = false;
+      assert.equal(withDelivery(), expected);
+      await closePage();
+    }
   });
 
   it("sends the code it shows with the purchase, and none after it was taken off", async () => {
@@ -156,8 +194,10 @@ describe("a coupon link and the cart", () => {
     answer = () => new Promise<Response>((resolve) => (release = resolve));
     await React.act(async () => void (await Bitsnap.addProductToCart("var1", 1)));
     await wait(400);
-    assert.equal(total(), "…");
-    assert.ok(line()?.endsWith("…"));
+    // No saving that nobody has confirmed for these three pieces.
+    assert.equal(line(), null);
+    assert.equal(message(), "Sprawdzamy kod LATO…");
+    assert.equal(total(), "75,00 zł");
     await React.act(async () => release(applied(750)));
     await wait(30);
     assert.equal(total(), "67,50 zł");
@@ -166,7 +206,12 @@ describe("a coupon link and the cart", () => {
   it("says why a code takes nothing off, at the normal price", async () => {
     const cases: [object, RegExp][] = [
       [{ status: "refused" }, /Nie możemy teraz użyć kodu LATO/],
-      [{ status: "waiting", reason: "minimum", minimumMinor: 10000, currency: "PLN" }, /działa przy zamówieniu od 100/],
+      [{ status: "refused", reason: "products" }, /tylko na wybrane produkty/],
+      [
+        { status: "waiting", reason: "minimum", minimumMinor: 10000, missingMinor: 5000, deliveryCounts: true, currency: "PLN" },
+        /^Kod LATO działa przy zamówieniu od 100,00 zł\. Do rabatu brakuje 50,00 zł\. Koszt dostawy też się liczy\.$/,
+      ],
+      [{ status: "waiting", reason: "delivery" }, /gdy wybierzesz płatną dostawę/],
       [{ status: "waiting", reason: "email" }, /adresów e-mail/],
       [{ status: "waiting", reason: "club" }, /członków klubu/],
       [{ status: "something-new" }, /Sprawdzimy go przy płatności/],
@@ -179,9 +224,7 @@ describe("a coupon link and the cart", () => {
       assert.match(message() ?? "", expected);
       assert.equal(line(), null);
       assert.equal(total(), "50,00 zł");
-      await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
-      page.win.document.body.innerHTML = "";
-      useCheckoutStore.setState({ isCartVisible: false });
+      await closePage();
     }
   });
 
@@ -192,6 +235,58 @@ describe("a coupon link and the cart", () => {
     assert.match(message() ?? "", /Nie udało się teraz sprawdzić kodu LATO/);
     assert.equal(total(), "50,00 zł");
     assert.equal(stored().couponCode, "lato");
+    answer = () => applied(500);
+    action("couponRetry")!.focus();
+    await press("couponRetry");
+    await wait(60);
+    assert.equal(total(), "45,00 zł");
+    assert.equal(focused(), removeButton());
+  });
+
+  it("reads a success out in the region that was there before it", async () => {
+    let release!: (response: Response) => void;
+    answer = () => new Promise<Response>((resolve) => (release = resolve));
+    visit("/?coupon=lato");
+    await openCart();
+    const before = region();
+    assert.equal(before?.textContent, "Sprawdzamy kod LATO…");
+    await React.act(async () => release(applied(500)));
+    await wait(30);
+    assert.equal(region(), before);
+    assert.equal(message(), "Kod LATO obniża cenę o 5,00 zł.");
+  });
+
+  it("brings the code back right after the buyer took it off", async () => {
+    visit("/?coupon=lato");
+    await openCart();
+    const told: unknown[] = [];
+    page.win.addEventListener(link.LINK_COUPON_RESTORED_EVENT, (event) => told.push((event as CustomEvent).detail));
+    await press("couponRemove");
+    await press("couponRestore");
+    await wait(60);
+    assert.equal(stored().couponCode, "lato");
+    assert.equal(total(), "45,00 zł");
+    assert.deepEqual(told, [{ projectID: TEST_KEY, code: "lato" }]);
+    assert.equal(link.isLinkCoupon(TEST_KEY, "lato"), true);
+    assert.equal(focused(), removeButton());
+  });
+
+  it("leaves a code of the site and a parameter of the site alone", async () => {
+    const own = () => page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL", couponCode: "own" }));
+    own();
+    visit("/?coupon=lato");
+    await openCart();
+    assert.equal(stored().couponCode, "own");
+    const told: unknown[] = [];
+    page.win.addEventListener(link.LINK_COUPON_REMOVED_EVENT, () => told.push(1));
+    await press("couponRemove");
+    assert.equal(page.win.location.search, "?coupon=lato");
+    assert.deepEqual(told, []);
+    await closePage();
+    page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
+    await mount({ couponLinks: false });
+    assert.equal(stored().couponCode, undefined);
+    assert.equal(page.win.location.search, "?coupon=lato");
   });
 
   it("takes the code off for good, tells the page and keeps the focus", async () => {
@@ -206,7 +301,8 @@ describe("a coupon link and the cart", () => {
     assert.equal(page.win.location.search, "?ref=ola");
     assert.equal(page.win.sessionStorage.getItem(`bitsnap_link_coupon:${TEST_KEY}`), null);
     assert.deepEqual(told, [{ projectID: TEST_KEY }]);
-    assert.equal(page.win.document.activeElement?.textContent, "Kod LATO usunięty.");
+    assert.equal(message(), "Kod LATO usunięty. Kupisz w zwykłej cenie.");
+    assert.equal(focused(), action("couponRestore"));
   });
 
   it("lets go of an old link, not of a visit in another tab or of a code the shop put in", () => {
@@ -238,11 +334,15 @@ describe("a coupon link and the cart", () => {
     globalThis.fetch = (async (input: string, init?: RequestInit) =>
       String(input).includes("/GetOrder") ? new Response(paid as BodyInit, { headers: { "Content-Type": "application/proto" } }) : shopFetch(input, init)) as typeof fetch;
     let outcome: string | undefined;
+    const told: unknown[] = [];
+    page.win.addEventListener(link.LINK_COUPON_REMOVED_EVENT, () => told.push(1));
     await React.act(async () => void (outcome = await provider.reconcileOrderOfLastPayment(TEST_KEY)));
     assert.equal(outcome, "paid");
     assert.deepEqual(stored().products, []);
     assert.equal(stored().couponCode, undefined);
     assert.equal(page.win.localStorage.getItem("bitsnap_link_coupon_cart"), null);
+    // They bought with it, they did not change their mind.
+    assert.deepEqual(told, []);
   });
 
   it("asks about a price the buyer chose only where the address can say it", () => {

@@ -85,6 +85,12 @@ export type BitsnapCartProps = {
    * on phones and in landscape. Any other value renders the drawer.
    */
   presentation?: CartPresentation;
+  /**
+   * Puts the code of a coupon link (`?coupon=CODE`) in the cart. On by
+   * default; `false` when your site uses that parameter for something else.
+   * A code your site sets itself is never replaced.
+   */
+  couponLinks?: boolean;
 };
 
 const visuallyHidden: React.CSSProperties = {
@@ -112,6 +118,7 @@ function BitsnapCart({
   analyticsTools,
   prefetch,
   presentation,
+  couponLinks,
 }: BitsnapCartProps) {
   const instrument = useInstrument(projectID, analytics, "cart");
   // Cart changes made outside of components (`Bitsnap.addProductToCart`) are reported here.
@@ -286,8 +293,8 @@ function BitsnapCart({
 
   // A coupon link (`?coupon=KOD`): the cart keeps the code and shows what it gives.
   useEffect(() => {
-    adoptLinkCoupon(projectID, storedCoupon);
-  }, [projectID]);
+    adoptLinkCoupon(projectID, storedCoupon, { readsAddress: couponLinks !== false });
+  }, [projectID, couponLinks]);
 
   useEffect(() => {
     setupEventListener();

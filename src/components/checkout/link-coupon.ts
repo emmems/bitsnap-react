@@ -14,6 +14,8 @@ export const LINK_COUPON_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_CODE_LENGTH = 64;
 /** Tells the page around the cart that the buyer took the code off here. */
 export const LINK_COUPON_REMOVED_EVENT = "bitsnap:link-coupon-removed";
+/** And that they put it back. */
+export const LINK_COUPON_RESTORED_EVENT = "bitsnap:link-coupon-restored";
 
 type Mark = { projectID: string; code: string; at: number };
 
@@ -34,35 +36,48 @@ export function linkCouponOf(search: string): string | undefined {
   return code && code.length <= MAX_CODE_LENGTH ? code : undefined;
 }
 
+/** Whether the code in the cart is the one a link put there. A site's own code (`setCouponCodeIfPossible`) is not ours. */
+export const isLinkCoupon = (projectID: string, code: string | undefined): boolean =>
+  code != null && readMark(projectID)?.code === code;
+
+function remember(projectID: string, code: string): void {
+  localStorage.setItem(MARK_KEY, JSON.stringify({ projectID, code, at: Date.now() } satisfies Mark));
+  sessionStorage.setItem(visitKey(projectID), code);
+}
+
+type StoredCode = { read: () => string | undefined; write: (code: string | undefined) => void };
+
 /**
- * What a page load does to the code in the cart: `set` a new one from the address, `drop` one from an old link, or
- * nothing. A code the shop put in the cart itself (`setCouponCodeIfPossible`) is only replaced, never dropped.
+ * What a page load does to the code in the cart: puts in the one of the address, drops the one of an old link, or
+ * nothing. A code the site put in the cart itself is never replaced and never dropped. `readsAddress: false`: `?coupon=`
+ * means something else on this site.
  */
-export function adoptLinkCoupon(
-  projectID: string,
-  cart: { read: () => string | undefined; write: (code: string | undefined) => void },
-): void {
+export function adoptLinkCoupon(projectID: string, cart: StoredCode, { readsAddress = true } = {}): void {
   if (typeof window === "undefined") return;
   try {
-    const code = linkCouponOf(window.location.search);
-    if (code != null) {
-      if (cart.read() !== code) cart.write(code);
-      localStorage.setItem(MARK_KEY, JSON.stringify({ projectID, code, at: Date.now() } satisfies Mark));
-      sessionStorage.setItem(visitKey(projectID), code);
+    const stored = cart.read();
+    const mark = readMark(projectID);
+    const isOwn = stored != null && stored !== mark?.code;
+    const code = readsAddress ? linkCouponOf(window.location.search) : undefined;
+    if (code != null && !isOwn) {
+      if (stored !== code) cart.write(code);
+      remember(projectID, code);
       return;
     }
-    const mark = readMark(projectID);
     if (mark == null || Date.now() - mark.at < LINK_COUPON_MAX_AGE_MS) return;
     localStorage.removeItem(MARK_KEY);
-    if (cart.read() === mark.code) cart.write(undefined);
+    if (stored === mark.code) cart.write(undefined);
   } catch {
     // Blocked storage: there is no stored cart to put the code in either.
   }
 }
 
-/** The buyer took the code off, or paid with it: a reload, the next page or the next order must not bring it back. */
-export function forgetLinkCoupon(projectID: string): void {
-  if (typeof window === "undefined") return;
+/**
+ * The buyer took the code of a link off (`tell`: the page around the cart hears it), or paid with it: a reload, the next
+ * page or the next order must not bring it back. `false`, and nothing happens, for a code no link put in the cart.
+ */
+export function forgetLinkCoupon(projectID: string, code: string | undefined, { tell }: { tell: boolean }): boolean {
+  if (typeof window === "undefined" || code == null || !isLinkCoupon(projectID, code)) return false;
   try {
     localStorage.removeItem(MARK_KEY);
     sessionStorage.removeItem(visitKey(projectID));
@@ -71,12 +86,24 @@ export function forgetLinkCoupon(projectID: string): void {
   }
   try {
     const url = new URL(window.location.href);
-    if (url.searchParams.has("coupon")) {
+    // Only our code: the parameter can be the site's own.
+    if (linkCouponOf(url.search) === code) {
       url.searchParams.delete("coupon");
       window.history.replaceState(window.history.state, "", url);
     }
-    window.dispatchEvent(new CustomEvent(LINK_COUPON_REMOVED_EVENT, { detail: { projectID } }));
   } catch {
     // An address that cannot change (a sandboxed frame) keeps the code; the cart does not have it.
   }
+  if (tell) window.dispatchEvent(new CustomEvent(LINK_COUPON_REMOVED_EVENT, { detail: { projectID } }));
+  return true;
+}
+
+/** The buyer wants the code back right after taking it off. */
+export function restoreLinkCoupon(projectID: string, code: string): void {
+  try {
+    remember(projectID, code);
+  } catch {
+    // Blocked storage: the cart keeps it for this page.
+  }
+  window.dispatchEvent(new CustomEvent(LINK_COUPON_RESTORED_EVENT, { detail: { projectID, code } }));
 }

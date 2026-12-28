@@ -1,9 +1,25 @@
 /** What the code does to exactly this cart, decided by the server the way it decides it when the payment starts. */
 export type CartCoupon =
-  | { status: "applied"; discountMinor: number }
-  | { status: "waiting"; reason: "minimum"; minimumMinor: number; currency: string }
-  | { status: "waiting"; reason: "email" | "club" }
-  | { status: "refused" };
+  | {
+      status: "applied";
+      discountMinor: number;
+      /** It lowers the delivery too, so only the payment knows the total with it. */
+      includesDelivery: boolean;
+    }
+  | {
+      status: "waiting";
+      reason: "minimum";
+      minimumMinor: number;
+      /** What this cart lacks; 0 when the server did not say. */
+      missingMinor: number;
+      /** The price of a delivery still to be chosen counts as well. */
+      deliveryCounts: boolean;
+      currency: string;
+    }
+  /** `delivery`: the code covers all the products, so it works only with a paid delivery. */
+  | { status: "waiting"; reason: "email" | "club" | "delivery" }
+  /** `products`: the seller limited the code to products, and this cart has others. */
+  | { status: "refused"; reason?: "products" };
 
 const isAmount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
@@ -11,15 +27,30 @@ const isAmount = (value: unknown): value is number => typeof value === "number" 
 export function parseCartCoupon(raw: unknown): CartCoupon | undefined {
   const cart = (raw as { cart?: Record<string, unknown> } | null)?.cart;
   if (cart == null || typeof cart !== "object") return undefined;
-  if (cart.status === "refused") return { status: "refused" };
+  if (cart.status === "refused") {
+    return cart.reason === "products" ? { status: "refused", reason: "products" } : { status: "refused" };
+  }
   if (cart.status === "applied" && isAmount(cart.discountMinor)) {
-    return { status: "applied", discountMinor: cart.discountMinor };
+    return {
+      status: "applied",
+      discountMinor: cart.discountMinor,
+      includesDelivery: cart.includesDelivery === true,
+    };
   }
   if (cart.status !== "waiting") return undefined;
   if (cart.reason === "minimum" && isAmount(cart.minimumMinor) && typeof cart.currency === "string") {
-    return { status: "waiting", reason: "minimum", minimumMinor: cart.minimumMinor, currency: cart.currency };
+    return {
+      status: "waiting",
+      reason: "minimum",
+      minimumMinor: cart.minimumMinor,
+      missingMinor: isAmount(cart.missingMinor) ? cart.missingMinor : 0,
+      deliveryCounts: cart.deliveryCounts === true,
+      currency: cart.currency,
+    };
   }
-  return cart.reason === "email" || cart.reason === "club" ? { status: "waiting", reason: cart.reason } : undefined;
+  return cart.reason === "email" || cart.reason === "club" || cart.reason === "delivery"
+    ? { status: "waiting", reason: cart.reason }
+    : undefined;
 }
 
 export type CartCouponRequest = {
@@ -59,11 +90,12 @@ export async function fetchCartCoupon({ host, projectID, code, items }: CartCoup
 // ------------------------------------------------------------------ the view
 
 export type CartCouponView = { code: string } & (
-  | { status: "applied"; discountMinor: number; isStale: boolean }
-  | { status: "waiting"; reason: "minimum"; minimumMinor: number; currency: string }
-  | { status: "waiting"; reason: "email" | "club" }
-  /** `listed`: the signed-in buyer's discount lines already have it. `unchecked`: the payment decides. */
-  | { status: "refused" | "checking" | "unchecked" | "listed" }
+  | CartCoupon
+  /**
+   * `checking`: no answer for exactly this cart yet, so nothing is taken off. `listed`: the signed-in buyer's discount
+   * lines already have it. `unchecked`: the payment decides.
+   */
+  | { status: "checking" | "unchecked" | "listed" }
 );
 
 export function cartCouponView(
@@ -83,12 +115,8 @@ export function cartCouponView(
     return { code, status: "listed" };
   }
   if (!state.isAsked) return { code, status: "unchecked" };
-  if (state.isPending) return { code, status: "checking" };
-  if (answer == null) return { code, status: state.isStale ? "checking" : "unchecked" };
-  if (answer.status === "applied") {
-    // Two answers that do not agree promise nothing.
-    if (outcome != null) return { code, status: "unchecked" };
-    return { code, status: "applied", discountMinor: answer.discountMinor, isStale: state.isStale };
-  }
-  return state.isStale ? { code, status: "checking" } : { code, ...answer };
+  if (state.isPending || state.isStale) return { code, status: "checking" };
+  // Two answers that do not agree promise nothing.
+  if (answer == null || (answer.status === "applied" && outcome != null)) return { code, status: "unchecked" };
+  return { code, ...answer };
 }
