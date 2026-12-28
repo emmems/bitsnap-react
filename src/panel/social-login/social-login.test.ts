@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, it } from "node:test";
 import { setupReactPage } from "@/src/analytics/react-testing";
 import { isInAppBrowser } from "./in-app-browser.ts";
@@ -88,6 +89,35 @@ describe("return_to", () => {
       assert.equal(socialReturnTo(`${SHOP}#next=${value}`), undefined, `bare hash ${value}`);
       assert.equal(socialReturnTo(`${SHOP}?${value}`), undefined, `no name ${value}`);
     }
+  });
+
+  it("refuses what the browser would silently drop from the address", () => {
+    for (const address of [
+      "https://shop.example/panel?bs%5Fauth\t=x",
+      "https://shop.example/panel?bs%5Fauth ",
+      " https://shop.example/panel",
+      "https://shop.example/pa\nnel",
+    ]) {
+      assert.equal(socialReturnTo(address), undefined, JSON.stringify(address));
+    }
+  });
+
+  /**
+   * The same file is in Bitsnap, `apps/bitsnap/server/buyer-social-login/__tests__/return-to-examples.json`. When you
+   * change it, copy it there and put the new fingerprint into both tests: buttons shown for an address the server refuses
+   * send the buyer into an error.
+   */
+  it("agrees with the server on the shared examples", () => {
+    const examples = JSON.parse(
+      readFileSync("src/panel/social-login/return-to-examples.json", "utf8"),
+    ) as Record<"accepted" | "refused", string[]>;
+    assert.equal(
+      createHash("sha256").update(JSON.stringify(examples)).digest("hex"),
+      "bc3fb375f9e4dec4410ed193d7b8678235641577ef9bf887c7bf48456b42f18e",
+      "copy return-to-examples.json to Bitsnap, then update the fingerprint in both tests",
+    );
+    for (const address of examples.accepted) assert.equal(socialReturnTo(address), address);
+    for (const address of examples.refused) assert.equal(socialReturnTo(address), undefined, address);
   });
 
   it("refuses a login page that was given a return_url, whatever it holds", () => {

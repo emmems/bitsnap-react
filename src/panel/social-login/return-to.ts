@@ -70,15 +70,34 @@ function looksLikeAddress(value: string): boolean {
 }
 
 /**
+ * Whether a path could lead elsewhere, as written or percent-encoded: a script or a proxy that reads it again may take
+ * `//`, `\` or a scheme in it for an address. Stricter than a value, where `/a//b` is text.
+ */
+function pathLooksLikeAddress(path: string): boolean {
+  let text = path;
+  for (let round = 0; round < 4; round += 1) {
+    // eslint-disable-next-line no-control-regex
+    if (/\/{2}|\\|https?:/i.test(text.replace(/[\u0000-\u001f\u007f]/g, ""))) return true;
+    text = decode(text);
+  }
+  return false;
+}
+
+/**
  * The address to come back to after the provider, or `undefined` when the
  * server would refuse this page (then no buttons are shown): only `https`, the
- * default port, no credentials, at most 2000 characters, and no parameter, in
- * the query or after `#`, that looks like an address. A login page opened with
- * `return_url` is refused too: that sign-in hands its token on.
+ * default port, no credentials, at most 2000 characters, and nothing in the path,
+ * the query or after `#` that looks like an address. The server has the same rules
+ * (Bitsnap, `server/buyer-social-login/return-to.ts`); this side may refuse more, never
+ * less, and `return-to-examples.json` is the same file in both repositories. A login
+ * page opened with `return_url` is refused too: that sign-in hands its token on.
  */
 export function socialReturnTo(href: string): string | undefined {
   const address = withoutAuthParams(href);
   if (address.length > MAX_LENGTH) return undefined;
+  // `new URL` drops these without a word, so the parts read below would not be the parts the server reads.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f]|^ | $/.test(address)) return undefined;
   let url: URL;
   try {
     url = new URL(address);
@@ -87,7 +106,9 @@ export function socialReturnTo(href: string): string | undefined {
   }
   if (url.protocol !== "https:" || url.port || url.username || url.password) return undefined;
 
-  const { query = "", hash } = split(address);
+  const { base, query = "", hash } = split(address);
+  // `new URL` turns a `\` of the path into `/`, so that one shows only in the address as it came.
+  if (base.includes("\\") || pathLooksLikeAddress(url.pathname)) return undefined;
   for (const part of [...query.split("&"), ...hash.slice(1).split(/[?&]/)]) {
     const name = nameOf(part);
     if (name === RETURN_URL_PARAM || name === AUTH_PARAM || name === AUTH_ERROR_PARAM) return undefined;
