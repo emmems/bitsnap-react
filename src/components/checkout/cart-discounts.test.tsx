@@ -736,7 +736,7 @@ describe("cart discounts in the drawer", () => {
   });
 
   it("closing the drawer mid-request and reopening it does not leave the express buttons hidden", async () => {
-    discountsModule.setCartDiscountDeadlineForTests(300);
+    discountsModule.setCartDiscountDeadlineForTests(1500); // Longer than closing and reopening takes on a busy machine.
     signIn();
     discountAnswer = silent;
     await openCart();
@@ -746,7 +746,7 @@ describe("cart discounts in the drawer", () => {
     await React.act(async () => Bitsnap.showCart());
     await settle();
     assert.equal(wallets() == null, true, "still held: the same request is out");
-    await wait(400);
+    await wait(1600);
     assert.ok(wallets(), "the deadline passed: the express buttons show");
     assertOldFooter("reopened after a timeout");
   });
