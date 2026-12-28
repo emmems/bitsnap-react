@@ -1,5 +1,6 @@
+import { callUnaryMethod, useTransport } from "@connectrpc/connect-query";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { challengeOrigin, TurnstileChallenge } from "../../captcha/TurnstileChallenge";
 import { loadPanelOrigin } from "../../captcha/panel-origin";
 import {
@@ -23,6 +24,7 @@ import {
   type LoginLogoOptions,
 } from "../../ui/email-code-login/LoginBrandLogo";
 import { EmailCodeLoginForm } from "../../ui/email-code-login/EmailCodeLoginForm";
+import { Spinner } from "../../ui/spinner";
 import { pendingLoginKey } from "../../ui/email-code-login/pending";
 import {
   useEmailCodeLogin,
@@ -44,6 +46,14 @@ import {
   readPersistedReturnURL,
 } from "../return-url";
 import { getPanelSession, savePanelSession } from "../session-storage";
+import { useSocialStart } from "../social-login/useSocialStart";
+import { forgetVerifier } from "../social-login/verifier";
+import {
+  redeemOnce,
+  takeWayBack,
+  wayBackHandled,
+  type SocialLoginError,
+} from "../social-login/way-back";
 
 if (typeof window !== "undefined") {
   const currentOrigin = window.location.origin;
@@ -67,10 +77,31 @@ export type PanelLoginComponentProps = Pick<
   | "showLogo"
   | "logoUrl"
   | "logoDarkUrl"
+  | "socialLogin"
   | "colorScheme"
 >;
 
+// The links and the logos are loaded when the server lists a provider. If that
+// fails, the page simply has no links.
+const SocialLoginButtons = lazy<typeof import("./SocialLoginButtons").default>(() =>
+  import("./SocialLoginButtons").catch(() => ({ default: () => null as never })),
+);
+
 type PanelLoginResult = { accessToken: string };
+
+/** Where a sign-in through a provider is, once the buyer is back on this page. */
+type SocialLoginState = "signingIn" | SocialLoginError;
+
+const SOCIAL_ERROR_TEXT = {
+  useCode: "socialUseCode",
+  cancelled: "socialCancelled",
+  failed: "socialFailed",
+} as const satisfies Record<SocialLoginError, keyof PanelLoginTexts>;
+
+/** Signed in: off the login page. */
+const leaveLoginPage = () => {
+  window.location.href = window.location.href.replaceAll("login", "");
+};
 
 const PanelLoginForm = ({
   texts,
@@ -78,12 +109,19 @@ const PanelLoginForm = ({
   host,
   locale,
   logo,
+  socialLogin,
+  socialState,
+  onSocialStateSeen,
 }: {
   texts: PanelLoginTexts;
   projectID?: string;
   host?: string;
   locale?: string;
   logo: LoginLogoOptions;
+  socialLogin: boolean;
+  socialState: SocialLoginState | undefined;
+  /** The buyer went on with the code: what the way back said is old. */
+  onSocialStateSeen: () => void;
 }) => {
   const [challengeVisible, setChallengeVisible] = useState(false);
   // Learn where the security check is framed from before the buyer asks for a code, so it opens at once.
@@ -181,6 +219,20 @@ const PanelLoginForm = ({
   const description =
     onCodeStep && !login.needsEmail ? texts.codeDescription : texts.description;
 
+  useEffect(() => {
+    if (onCodeStep) onSocialStateSeen();
+  }, [onCodeStep, onSocialStateSeen]);
+
+  const start = useSocialStart(projectID, host, socialLogin);
+  const socialStart = onCodeStep || socialState === "signingIn" ? undefined : start;
+  // The form's own message is newer than what the way back brought.
+  const socialMessage =
+    socialState == null || onCodeStep || login.notice != null || login.isBusy
+      ? undefined
+      : socialState === "signingIn"
+        ? texts.socialSigningIn
+        : texts[SOCIAL_ERROR_TEXT[socialState]];
+
   return (
     // Top-aligned: a vertically centred card moved when the step changed height.
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-start pt-4 sm:pt-[12vh]">
@@ -195,9 +247,32 @@ const PanelLoginForm = ({
           <CardTitle role="heading" aria-level={1} className="text-2xl">
             {title}
           </CardTitle>
-          <CardDescription>{description}</CardDescription>
+          {/* It is about the code, so it moves to the form when the links stand above it. */}
+          {!socialStart && <CardDescription>{description}</CardDescription>}
         </CardHeader>
         <CardContent className="px-4 sm:px-6">
+          {socialStart && (
+            <div className="mb-4 flex flex-col gap-4">
+              <Suspense>
+                <SocialLoginButtons start={socialStart} texts={texts} />
+              </Suspense>
+              <CardDescription>{description}</CardDescription>
+            </div>
+          )}
+          {/* Mounted before it has a text, so screen readers announce it. */}
+          <p
+            role="status"
+            className={
+              socialMessage
+                ? "bg-muted text-foreground mb-4 flex items-start gap-2 rounded-md px-3 py-2.5 text-sm leading-5"
+                : "sr-only"
+            }
+          >
+            {socialMessage && socialState === "signingIn" && (
+              <Spinner aria-hidden className="mt-0.5 shrink-0" />
+            )}
+            {socialMessage}
+          </p>
           <EmailCodeLoginForm
             login={login}
             texts={texts}
@@ -218,6 +293,7 @@ const PanelLoginComponentWrapper = ({
   showLogo,
   logoUrl,
   logoDarkUrl,
+  socialLogin = true,
   colorScheme,
 }: PanelLoginComponentProps) => {
   const { theme, allowedReturnOrigins, projectID, host } = usePanelConfig();
@@ -234,17 +310,74 @@ const PanelLoginComponentWrapper = ({
     disrespectUserMotionPreference: false,
   });
 
+  const transport = useTransport();
+  const [socialState, setSocialState] = useState<SocialLoginState>();
+  const forgetSocialError = useCallback(
+    () => setSocialState((state) => (state === "signingIn" ? state : undefined)),
+    [],
+  );
+  // While the way back is being handled, the two effects below wait for it.
+  const finishing = useRef(false);
+
+  // Back from Google, Apple or Facebook. First of the effects, so the one-time
+  // code is out of the address before anything else reads or leaves the page.
+  // The token never goes to a `return_url`: this sign-in ends on this page.
+  useEffect(() => {
+    const back = takeWayBack();
+    if (!back) return;
+    if (back.error) {
+      wayBackHandled();
+      setSocialState(back.error);
+      return;
+    }
+    const { code, verifier = "" } = back;
+    let live = true;
+    finishing.current = true;
+    setSocialState("signingIn");
+    // Also without the verifier (another browser, blocked storage): the server uses up the code.
+    void redeemOnce(code, async () => {
+      try {
+        const { result, email } = await callUnaryMethod(
+          transport,
+          rpcProvider.publicApi.userPanelLoginWithProvider,
+          { code, verifier },
+        );
+        if (result.case !== "accessToken" || !result.value) return false;
+        savePanelSession(projectID, result.value, email ?? "", host);
+        forgetVerifier(verifier);
+        return true;
+      } catch {
+        return false;
+      }
+    }).then((signedIn) => {
+      if (!live) return;
+      wayBackHandled();
+      if (signedIn) {
+        instrument.track("panel_login", {});
+        persistReturnURL(null);
+        setTimeout(() => window.location.reload(), 100);
+        return;
+      }
+      finishing.current = false;
+      setSocialState("failed");
+      // Signed in before, for example in another tab.
+      if (getPanelSession(projectID, host) != null) leaveLoginPage();
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectID, host]);
+
   // Already signed in: leave the login page. Declared before the return URL
   // effect below, so that one (a token redirect) wins when both apply.
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (getPanelSession(projectID, host) != null) {
-      window.location.href = window.location.href.replaceAll("login", "");
-    }
+    if (typeof window === "undefined" || finishing.current) return;
+    if (getPanelSession(projectID, host) != null) leaveLoginPage();
   }, [projectID, host]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || finishing.current) return;
     if (window.parent !== window) return;
 
     const queryReturnURL = getReturnURLFromSearch(window.location.search);
@@ -281,6 +414,9 @@ const PanelLoginComponentWrapper = ({
               logoUrl: logoUrl ?? theme?.logoURL,
               logoDarkUrl: logoDarkUrl ?? theme?.logoDarkURL,
             }}
+            socialLogin={socialLogin}
+            socialState={socialState}
+            onSocialStateSeen={forgetSocialError}
           />
         </div>
       </div>

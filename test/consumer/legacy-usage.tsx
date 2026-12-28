@@ -158,6 +158,7 @@ export function panelLoginWithTexts() {
   return (
     <PanelProvider>
       <PanelLogin locale="en" texts={{ title: "Welcome back", wrongCode: "Wrong code." }} />
+      <PanelLogin socialLogin={false} texts={{ socialDivider: "albo" }} />
     </PanelProvider>
   );
 }

@@ -12,16 +12,33 @@ export function getReturnURLFromSearch(search: string): string | null {
 
 export function persistReturnURL(returnURL: string | null): void {
   if (typeof window === "undefined") return;
-  if (returnURL) {
-    window.sessionStorage.setItem(RETURN_URL_STORAGE_KEY, returnURL);
-  } else {
-    window.sessionStorage.removeItem(RETURN_URL_STORAGE_KEY);
+  try {
+    if (returnURL) {
+      window.sessionStorage.setItem(RETURN_URL_STORAGE_KEY, returnURL);
+    } else {
+      window.sessionStorage.removeItem(RETURN_URL_STORAGE_KEY);
+    }
+  } catch {
+    // The browser blocks storage: the address is not remembered.
   }
 }
 
-export function readPersistedReturnURL(): string | null {
+function storedReturnURL(): string | null {
   if (typeof window === "undefined") return null;
-  const stored = window.sessionStorage.getItem(RETURN_URL_STORAGE_KEY);
+  try {
+    return window.sessionStorage.getItem(RETURN_URL_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this tab remembers a return address, also one that is no longer allowed. */
+export function hasPersistedReturnURL(): boolean {
+  return storedReturnURL() != null;
+}
+
+export function readPersistedReturnURL(): string | null {
+  const stored = storedReturnURL();
   if (!stored) return null;
   return validateReturnURL(stored);
 }

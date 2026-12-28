@@ -44,3 +44,11 @@ test("PanelLogin hides the logo with showLogo={false}", () => {
   assert.doesNotMatch(html, /<img|aria-label="Bitsnap"|flex h-10 items-center/);
   setPanelConfig({ projectID: undefined, host: undefined });
 });
+
+test("PanelLogin renders no links to sign-in providers on the server", () => {
+  setPanelConfig({ projectID: "project-a", host: "https://custom.example" });
+  const html = render({});
+  assert.match(html, /type="email"/);
+  assert.doesNotMatch(html, /login\/social|Kontynuuj z|albo kodem z maila/);
+  setPanelConfig({ projectID: undefined, host: undefined });
+});

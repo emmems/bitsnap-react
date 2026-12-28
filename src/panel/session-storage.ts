@@ -17,8 +17,12 @@ export const panelEmailKey = (projectID?: string, host?: string) =>
 
 export function getPanelSession(projectID?: string, host?: string) {
   if (typeof window === "undefined") return undefined;
-  const token = window.localStorage.getItem(panelSessionKey(projectID, host));
-  return token ?? undefined;
+  try {
+    return window.localStorage.getItem(panelSessionKey(projectID, host)) ?? undefined;
+  } catch {
+    // The browser blocks storage: nobody is signed in here.
+    return undefined;
+  }
 }
 
 export function savePanelSession(projectID: string | undefined, token: string, email: string, host?: string) {
