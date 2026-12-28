@@ -2,7 +2,7 @@ import { ChatError, createVisitorChatClient } from "../../chat/client";
 import type { ChatMessage, VisitorThread } from "../../chat/types";
 import { contrastRatio, ensure, onColor } from "../../consent/core/contrast";
 import { PROTOCOL, type ChatConfig, type Panel, type PanelHandoff, type PanelOptions, type VisitorSession } from "../protocol";
-import { avatarImage, httpsUrl, TYPING_MS, typingDots } from "../speaker";
+import { avatarImage, httpsUrl, setCorners, TYPING_MS, typingDots } from "../speaker";
 import { buyerSession, identityChanged, loadSession, read, sessionKey, validSession, write } from "../storage";
 import { requestSession } from "./api";
 import { retainReceipts, trackActivity } from "./activity";
@@ -169,6 +169,7 @@ export function mount(options: PanelOptions): Panel | undefined {
     avatar.replaceWith(picture);
   }
   dialog.toggleAttribute("data-page", page);
+  setCorners(dialog, config.look);
   closeButton.hidden = page;
   const shopUrl = httpsUrl(options.shopUrl);
   if (page && shopUrl) {
@@ -1367,6 +1368,7 @@ type HostedPageConfig = {
   theme: ChatConfig["look"]["theme"];
   avatarUrl?: string;
   logoUrl?: string | null;
+  radius?: number;
   agent?: ChatConfig["agent"];
   privacyUrl: string | null;
   contactEmail: string | null;
@@ -1386,7 +1388,7 @@ export function mountHostedPage() {
       projectId: data.projectId,
       chatUrl: data.chatUrl,
       texts: { greeting: data.greeting, shopName: data.shopName },
-      look: { accent: data.accent, theme: data.theme, position: "bottom-right", avatarUrl: data.avatarUrl, logoUrl: data.logoUrl },
+      look: { accent: data.accent, theme: data.theme, position: "bottom-right", avatarUrl: data.avatarUrl, logoUrl: data.logoUrl, radius: data.radius },
       agent: data.agent,
       privacyUrl: data.privacyUrl,
       contactEmail: data.contactEmail,
