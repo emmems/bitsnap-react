@@ -181,6 +181,17 @@ describe("a coupon link and the cart", () => {
     }
   });
 
+  it("keeps the whole amount in its place when the code comes off: 45 without the delivery would look cheaper", async () => {
+    delivery = { amount: 1299, currency: "PLN", from: false, free: false, pickupOnly: false };
+    page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
+    visit("/?coupon=lato");
+    await openSentCart();
+    assert.equal(withDelivery(), "Razem z dostawą: 57,99 zł");
+    await press("couponRemove");
+    assert.equal(withDelivery(), "Razem z dostawą: 62,99 zł");
+    assert.equal(text('[data-bitsnap-checkout-slot="totalLabel"]'), "Produkty:");
+  });
+
   it("sends the code it shows with the purchase, and none after it was taken off", async () => {
     visit("/?coupon=lato");
     await openCart();

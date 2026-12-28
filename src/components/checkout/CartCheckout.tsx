@@ -252,6 +252,7 @@ export function CartFooter({
       discounts,
       delivery,
       coupon,
+      removedCoupon,
     },
     shown,
   } = useCheckoutBlock();
@@ -301,9 +302,11 @@ export function CartFooter({
           money: (minor) => formatCurrency(minor, currency, locale),
         });
   // With a code in the cart the products are not what the buyer pays when they are sent: the whole amount stands under
-  // them, larger. Nothing when only the payment can work it out.
+  // them, larger. Nothing when only the payment can work it out. Also right after the buyer took the code off: a sum
+  // without the delivery in the same place would look like a lower price.
+  const isWithCode = coupon != null || removedCoupon != null;
   const whole =
-    coupon == null || appliedCoupon?.includesDelivery === true || !isTotalKnown || delivery == null || deliveryNote == null
+    !isWithCode || appliedCoupon?.includesDelivery === true || !isTotalKnown || delivery == null || deliveryNote == null
       ? undefined
       : {
           label: text(delivery.from ? "totalWithDeliveryFrom" : "totalWithDelivery"),
@@ -331,7 +334,7 @@ export function CartFooter({
           className={cx("bsc-total-label", totalLabel.className)}
           style={totalLabel.style}
         >
-          {coupon == null ? totalText : text(isDiscounted ? "productsAfterDiscount" : "products")}
+          {!isWithCode ? totalText : text(isDiscounted ? "productsAfterDiscount" : "products")}
         </p>
         <p
           data-bitsnap-checkout-slot="totalValue"
