@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { beforeEach, describe, it } from "node:test";
 import { setupReactPage } from "@/src/analytics/react-testing";
 import { isInAppBrowser } from "./in-app-browser.ts";
-import { socialReturnTo, withoutAuthParams } from "./return-to.ts";
+import { codeLoginURL, socialReturnTo, withoutAuthParams } from "./return-to.ts";
 import { forgetVerifier, keepChallenge, readyChallenge, verifierOf } from "./verifier.ts";
 
 const page = setupReactPage("https://shop.example.test/panel/login");
@@ -36,6 +36,19 @@ describe("return_to", () => {
     assert.equal(socialReturnTo(`${SHOP}?bs_auth_error=failed`), SHOP);
     assert.equal(withoutAuthParams(`${SHOP}?a=1&%62s_auth=x`), `${SHOP}?a=1`);
     assert.equal(withoutAuthParams(`${SHOP}?a&b=`), `${SHOP}?a&b=`);
+  });
+
+  it("the login page asked for the code: any router, and the page takes the label away again", () => {
+    const ORIGIN = "https://shop.example.test";
+    for (const [loginURL, expected] of [
+      ["/panel/login", `${ORIGIN}/panel/login?bs_auth_error=use_code`],
+      ["/?page_id=12#/panel/login", `${ORIGIN}/?page_id=12&bs_auth_error=use_code#/panel/login`],
+      ["#/login", `${ORIGIN}/panel/login?bs_auth_error=use_code#/login`],
+      ["https://konto.example.test/login", "https://konto.example.test/login?bs_auth_error=use_code"],
+    ] as const) {
+      assert.equal(codeLoginURL(loginURL), expected);
+    }
+    assert.equal(withoutAuthParams(codeLoginURL("/panel/login")), `${ORIGIN}/panel/login`);
   });
 
   it("refuses another scheme, a port, credentials and an address over 2000 characters", () => {

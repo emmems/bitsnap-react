@@ -33,6 +33,10 @@ export type PanelTexts = {
   emailChangeDoneSignIn: string;
   emailChangeSignIn: string;
   emailChangeSignInAgain: string;
+  /** The server wants a sign-in with the code (`EMAIL_CODE_REQUIRED`): what to do, why, and the button. */
+  emailCodeRequired: string;
+  emailCodeRequiredWhy: string;
+  emailCodeRequiredAction: string;
   /** Shop panel; placeholder `{link}` is the global panel's host name. */
   emailChangeShopNote: string;
   languageLabel: string;
@@ -183,6 +187,9 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "emailChangeDoneSignIn": "Adres zmieniony na {email}. Zaloguj się nowym adresem.",
     "emailChangeSignIn": "Zaloguj się",
     "emailChangeSignInAgain": "Zaloguj się ponownie",
+    "emailCodeRequired": "Zaloguj się kodem z maila, żeby to zrobić.",
+    "emailCodeRequiredWhy": "To urządzenie jest zalogowane przez połączone konto. Kod potwierdzi, że skrzynka e-mail należy do Ciebie.",
+    "emailCodeRequiredAction": "Wyloguj i użyj kodu z maila",
     "emailChangeShopNote": "Adres zmienisz na koncie Bitsnap: {link}",
     "languageLabel": "Język",
     "polishLanguage": "Polski",
@@ -330,6 +337,9 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "emailChangeDoneSignIn": "Address changed to {email}. Sign in with the new address.",
     "emailChangeSignIn": "Sign in",
     "emailChangeSignInAgain": "Sign in again",
+    "emailCodeRequired": "Sign in with a code from your email to do this.",
+    "emailCodeRequiredWhy": "This device is signed in through a connected account. The code confirms that the mailbox is yours.",
+    "emailCodeRequiredAction": "Sign out and use an email code",
     "emailChangeShopNote": "You can change the address in your Bitsnap account: {link}",
     "languageLabel": "Language",
     "polishLanguage": "Polski",

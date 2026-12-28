@@ -500,6 +500,7 @@ describe("PanelLogin: back from a provider", () => {
         assert.equal(doc().querySelector('[role="alert"]')!.textContent, "", "calm, not an alert");
         assertCodeFormWorks();
         assert.equal(links().length, 3);
+        assert.ok(doc().activeElement === emailInput(), "ready for the address");
         await React.act(async () => root.unmount());
       }
     }

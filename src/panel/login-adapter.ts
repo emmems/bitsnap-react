@@ -62,6 +62,8 @@ export function emailChangeFailureKind(
     case FailureMessage.EMAIL_ADDRESS_BLOCKED:
       return "emailBlocked";
     case FailureMessage.UNAUTHORIZED:
+    // The form shows its own message in place of this one.
+    case FailureMessage.EMAIL_CODE_REQUIRED:
       return "signInAgain";
     default:
       return panelFailureKind(failure, phase);

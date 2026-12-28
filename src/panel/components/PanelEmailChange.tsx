@@ -21,6 +21,7 @@ import { EMAIL_CHANGED_FLASH_KEY, emailChangePendingKey } from "../email-change-
 import { emailChangeFailureKind } from "../login-adapter";
 import { clearPanelSession, savePanelSession } from "../session-storage";
 import type { PanelTexts } from "../texts";
+import { SignInNotice } from "./shared/SignInNotice";
 
 /** What the confirm call gives back: the new session, or none when minting it failed. */
 type EmailChangeResult = { accessToken: string; email: string };
@@ -44,6 +45,8 @@ export type PanelEmailChangeProps = {
   /** The global panel's URL, for "sign in again" when this page is not the panel host. */
   panelURL?: string;
   onCancel: () => void;
+  /** Signs out and opens the login page at the e-mail code. */
+  signInWithCode: () => void;
 };
 
 /**
@@ -53,7 +56,7 @@ export type PanelEmailChangeProps = {
  * new address and the panel reloads; the old token is already revoked on the
  * server, so it is never sent again.
  */
-export function PanelEmailChange({ accessToken, currentEmail, host, texts, panelURL, onCancel }: PanelEmailChangeProps) {
+export function PanelEmailChange({ accessToken, currentEmail, host, texts, panelURL, onCancel, signInWithCode }: PanelEmailChangeProps) {
   const uid = useId();
   const locale = getLocale();
   const codeTexts = useMemo(
@@ -73,6 +76,8 @@ export function PanelEmailChange({ accessToken, currentEmail, host, texts, panel
   const [carried, setCarried] = useState<LoginNotice>();
   /** The address changed but no session came back: this device signs in again. */
   const [changedWithoutSession, setChangedWithoutSession] = useState<string>();
+  /** The session came through a connected account: only one from the e-mail code may change the address. */
+  const [codeRequired, setCodeRequired] = useState(false);
 
   const adapter = useMemo<EmailCodeAdapter<EmailChangeResult>>(
     () => ({
@@ -87,6 +92,7 @@ export function PanelEmailChange({ accessToken, currentEmail, host, texts, panel
             };
           }
           const failure = response.result.case === "failure" ? response.result.value : FailureMessage.UNKNOWN;
+          if (failure === FailureMessage.EMAIL_CODE_REQUIRED) setCodeRequired(true);
           return { ok: false, kind: emailChangeFailureKind(failure, "send") };
         } catch (cause) {
           return { ok: false, kind: kindFromRpcError(cause), cause };
@@ -103,6 +109,7 @@ export function PanelEmailChange({ accessToken, currentEmail, host, texts, panel
           if (failure === FailureMessage.GENERATE_ACCESS_TOKEN_FAILED) {
             return { ok: true, value: { accessToken: "", email } };
           }
+          if (failure === FailureMessage.EMAIL_CODE_REQUIRED) setCodeRequired(true);
           return { ok: false, kind: emailChangeFailureKind(failure) };
         } catch (cause) {
           return { ok: false, kind: kindFromRpcError(cause), cause };
@@ -159,16 +166,33 @@ export function PanelEmailChange({ accessToken, currentEmail, host, texts, panel
     window.location.reload();
   };
 
+  const cancel = () => {
+    change.changeEmail();
+    change.setEmail("");
+    setCarried(undefined);
+    onCancel();
+  };
+
   if (changedWithoutSession != null) {
     return (
       <div className="grid gap-4 p-4">
-        <p role="status" className="flex items-start gap-2 rounded-md bg-(--panel-ok-bg) p-3 text-sm leading-5 text-(--panel-ok)">
-          <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 break-words">{fillText(texts.emailChangeDoneSignIn, { email: changedWithoutSession })}</span>
-        </p>
-        <Button type="button" className="h-11 w-full" onClick={() => window.location.reload()}>
-          {texts.emailChangeSignIn}
-        </Button>
+        <SignInNotice tone="ok" action={texts.emailChangeSignIn} onAction={() => window.location.reload()}>
+          {fillText(texts.emailChangeDoneSignIn, { email: changedWithoutSession })}
+        </SignInNotice>
+      </div>
+    );
+  }
+
+  if (codeRequired) {
+    return (
+      <div className="grid gap-4 p-4">
+        <SignInNotice tone="info" action={texts.emailCodeRequiredAction} onAction={signInWithCode}>
+          <p className="font-medium">{texts.emailCodeRequired}</p>
+          <p className="mt-1">{texts.emailCodeRequiredWhy}</p>
+        </SignInNotice>
+        <button type="button" className={cn(LINK, "justify-self-center")} onClick={cancel}>
+          {texts.emailChangeCancel}
+        </button>
       </div>
     );
   }
@@ -259,12 +283,7 @@ export function PanelEmailChange({ accessToken, currentEmail, host, texts, panel
           type="button"
           className={cn(LINK, "justify-self-center")}
           disabled={change.isBusy}
-          onClick={() => {
-            change.changeEmail();
-            change.setEmail("");
-            setCarried(undefined);
-            onCancel();
-          }}
+          onClick={cancel}
         >
           {texts.emailChangeCancel}
         </button>

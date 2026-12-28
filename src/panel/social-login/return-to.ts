@@ -8,6 +8,16 @@ export const AUTH_PARAM = "bs_auth";
 /** `use_code`, `cancelled` or `failed` when there was none. */
 export const AUTH_ERROR_PARAM = "bs_auth_error";
 
+/**
+ * The login page, asking for the code from the e-mail: as if the buyer had
+ * chosen it on the provider's way back, so the page says so and goes to the form.
+ */
+export function codeLoginURL(loginURL: string): string {
+  const url = new URL(loginURL, window.location.href);
+  url.searchParams.set(AUTH_ERROR_PARAM, "use_code");
+  return url.href;
+}
+
 const RETURN_URL_PARAM = "return_url";
 const MAX_LENGTH = 2000;
 

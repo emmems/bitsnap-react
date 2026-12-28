@@ -28,6 +28,7 @@ import { usePanelChat } from "../chat-visibility";
 import PublicOrderPage from "./PublicOrderPage";
 import { clearPanelSession, getPanelEmail, getPanelSession } from "../session-storage";
 import { clearPendingEmailChanges } from "../email-change-pending";
+import { codeLoginURL } from "../social-login/return-to";
 import { clearQrCache } from "./products/ticket/qr-cache";
 
 export type PanelScreen =
@@ -135,7 +136,8 @@ const PanelPage = ({
     rpcProvider.publicApi.userPanelLogout,
   );
 
-  async function logout() {
+  /** Ends the session on the server and here, then `leave`s the panel. */
+  async function endSession(leave: () => void) {
     try {
       if (accessToken) {
         await logoutUserAsync({
@@ -148,10 +150,15 @@ const PanelPage = ({
         clearPanelSession(projectID, host);
         clearPendingEmailChanges(host);
         clearQrCache();
-        window.location.reload();
+        leave();
       }
     }
   }
+  const logout = () => endSession(() => window.location.reload());
+  const signInWithCode = () =>
+    endSession(() => {
+      window.location.href = codeLoginURL(loginURL ?? "/panel/login");
+    });
 
   const isGlobal = !projectID;
   const [panelParentRef] = useAutoAnimate();
@@ -464,6 +471,7 @@ useEffect(() => {
             email={email}
             accessToken={accessToken}
             logout={logout}
+            signInWithCode={signInWithCode}
             onLocaleChange={() => refreshLocale(value => value + 1)}
           />
         )}
