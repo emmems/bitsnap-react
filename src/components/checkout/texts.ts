@@ -260,6 +260,19 @@ export type CheckoutTexts = {
   expressPending: string;
   /** After Apple Pay or Google Pay: the amount changed since the sheet showed it, so nothing was charged. */
   walletPriceChanged: string;
+  /** The lines of the cart changed since the sheet was opened, so nothing was charged. */
+  walletCartChanged: string;
+  /** The shop does not send these goods to the address picked in the sheet of Apple Pay or Google Pay. */
+  walletNoDelivery: string;
+  /** No answer came to the payment: it is being looked up. */
+  walletChecking: string;
+  /** And it could not be found out. */
+  walletUnchecked: string;
+  /** Apple's sheet, under the field with a code that does not work for this cart. */
+  walletCodeInvalid: string;
+  /** Lines of the sheet: the products together, and an offer of the shop that is in the total. */
+  walletSubtotal: string;
+  walletOtherDiscount: string;
   /** Status after the provider confirmed the payment. */
   expressConfirmed: string;
   /** Status when the provider reports a failed payment. */
@@ -422,6 +435,13 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
       "Cash on delivery is not available for this order. Choose another way to pay.",
     expressPending: "Confirming your payment…",
     walletPriceChanged: "The price has changed, so we didn't charge you. Check the new total and pay again.",
+    walletCartChanged: "Your cart has changed, so we didn't charge you. Check it and pay again.",
+    walletNoDelivery: "We don't deliver to this address. Choose another address or go to checkout.",
+    walletChecking: "We don't know yet if the payment went through. We're checking it, so don't pay again now.",
+    walletUnchecked: "We don't know if the payment went through. Before you pay again, check if you got an order confirmation by e-mail.",
+    walletCodeInvalid: "This code doesn't work for this cart.",
+    walletSubtotal: "Subtotal",
+    walletOtherDiscount: "Discount",
     expressConfirmed: "Payment confirmed. Thank you!",
     expressFailed: "The payment failed. Your cart is unchanged.",
     expressCancelled: "Payment cancelled. Your cart is unchanged.",
@@ -577,6 +597,13 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
       "Płatność przy odbiorze nie jest dostępna dla tego zamówienia. Wybierz inną formę płatności.",
     expressPending: "Potwierdzamy płatność…",
     walletPriceChanged: "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.",
+    walletCartChanged: "Koszyk się zmienił, więc nic nie pobraliśmy. Sprawdź go i zapłać jeszcze raz.",
+    walletNoDelivery: "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.",
+    walletChecking: "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.",
+    walletUnchecked: "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.",
+    walletCodeInvalid: "Ten kod nie działa dla tego koszyka.",
+    walletSubtotal: "Produkty razem",
+    walletOtherDiscount: "Rabat",
     expressConfirmed: "Płatność potwierdzona. Dziękujemy!",
     expressFailed: "Płatność się nie udała. Koszyk pozostał bez zmian.",
     expressCancelled: "Płatność została anulowana. Koszyk pozostał bez zmian.",

@@ -9,8 +9,8 @@ import {
 } from "src/gen/proto/public/v1/public_api_pb";
 
 /*
- * Apple Pay and Google Pay with a coupon code in the cart: the sheet opens with the server's total of exactly this cart,
- * and there is no button while that is being asked or when it cannot be had. The scripts of both providers are stubs that
+ * When Apple Pay and Google Pay can be pressed: the sheet opens with the server's total of exactly this cart, and there is
+ * no button while that is being asked or when it cannot be had. What an open sheet does is in `wallet-session.test.tsx`. The scripts of both providers are stubs that
  * keep the total a sheet opens with.
  */
 
@@ -38,7 +38,7 @@ class FakeApplePaySession {
     this.states.push("closed");
   }
 }
-type GoogleOptions = { paymentDataCallbacks?: { onPaymentDataChanged?: (data: unknown) => Promise<{ error?: { reason: string } }> } };
+type GoogleOptions = { paymentDataCallbacks?: { onPaymentDataChanged?: (data: unknown) => Promise<unknown> } };
 let google: GoogleOptions;
 let closeGoogle: { pay: (data: object) => void; leave: (why: object) => void };
 class FakePaymentsClient {
@@ -115,6 +115,7 @@ beforeEach(() => {
       if (said === "no delivery") return refuse("failed_precondition", "incorrect_delivery_method");
       return proto(GetPreOrderDetailsResponseSchema, { totalAmount: said, currency: "PLN", country: "PL" });
     }
+    if (url.endsWith("/AuthorizeOneClickPayment")) return refuse("internal", "payment_refused");
     if (url.includes("/public-commerce/products")) {
       return new Response(JSON.stringify({ success: true, result: [product] }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
@@ -163,12 +164,12 @@ async function open(name: keyof typeof buttons) {
 }
 
 for (const name of ["Apple Pay", "Google Pay"] as const) {
-  describe(`${name} with a code in the cart`, () => {
+  describe(`${name}: the button and the total of the cart`, () => {
     it("opens with the server's total of this cart", async () => {
       store("lato");
       const { press } = await open(name);
       await press();
-      assert.deepEqual(sheets, ["22.5"]);
+      assert.deepEqual(sheets, ["22.50"]);
     });
 
     it("is not there while the total is asked, for the first time or for another cart", async () => {
@@ -189,7 +190,7 @@ for (const name of ["Apple Pay", "Google Pay"] as const) {
       tell(4500);
       await settle();
       await press();
-      assert.deepEqual(sheets, ["45"]);
+      assert.deepEqual(sheets, ["45.00"]);
     });
 
     it("is not there when the total cannot be had, and comes back with the next cart", async () => {
@@ -215,14 +216,11 @@ for (const name of ["Apple Pay", "Google Pay"] as const) {
       await settle();
       store(undefined);
       await render();
-      // Apple Pay without a code starts with the products, as before codes; Google Pay waits for its new total.
-      if (name === "Google Pay") {
-        assert.equal(isShown(), false);
-        tell(2500);
-        await settle();
-      }
+      assert.equal(isShown(), false);
+      tell(2500);
+      await settle();
       await press();
-      assert.deepEqual(sheets, ["25"]);
+      assert.deepEqual(sheets, ["25.00"]);
     });
   });
 }
@@ -278,7 +276,7 @@ it("Apple Pay says nothing when the buyer closed the sheet before the answer cam
   assert.deepEqual([apple.states, said()], [["open"], ""]);
 });
 
-it("Apple Pay on a page pays for its own product: the cart becomes that, unless the product cannot be read", async () => {
+it("Apple Pay on a page: a product that cannot be read is not paid for, and the cart is never touched", async () => {
   const other = { products: [{ id: "line", productID: "prod2", quantity: 3 }], country: "PL" };
   const lines = () =>
     (JSON.parse(page.win.localStorage.getItem("checkout")!) as typeof other).products.map(({ productID, quantity }) => [productID, quantity]);
@@ -299,7 +297,7 @@ it("Apple Pay on a page pays for its own product: the cart becomes that, unless 
   assert.deepEqual([lines(), said()], [[["prod2", 3]], FAILED]);
   globalThis.fetch = works;
   await press();
-  assert.deepEqual([lines(), said()], [[["prod1", 1]], ""]);
+  assert.deepEqual([lines(), said(), sheets], [[["prod2", 3]], "", ["22.50", "22.50", "22.50"]]);
 });
 
 it("Apple Pay closes the sheet once when two questions of it fail", async () => {
@@ -316,34 +314,10 @@ it("Apple Pay closes the sheet once when two questions of it fail", async () => 
 });
 
 describe("without a code", () => {
-  it("Apple Pay starts with the products while the total is asked and when it cannot be had, as before", async () => {
-    const silence = new Promise<number>(() => {});
-    for (const said of [silence, "failed"] as const) {
-      answer = () => said;
-      store(undefined);
-      const { press } = await open("Apple Pay");
-      answer = () => silence;
-      await press();
-    }
-    assert.deepEqual(sheets, ["25", "25"]);
-  });
-
   it("no wallet for goods the shop cannot deliver: the payment would be refused", async () => {
     answer = () => "no delivery";
     store(undefined);
     for (const name of ["Apple Pay", "Google Pay"] as const) assert.equal((await open(name)).isShown(), false, name);
-  });
-
-  it("Google Pay does not go on with the last total when the one for the new address cannot be had", async () => {
-    store(undefined);
-    const { press } = await open("Google Pay");
-    await press();
-    answer = () => "no delivery";
-    let said: { error?: { reason: string } } | undefined;
-    await React.act(async () => {
-      said = await google.paymentDataCallbacks!.onPaymentDataChanged!({ shippingAddress: { countryCode: "DE", postalCode: "10115" } });
-    });
-    assert.equal(said?.error?.reason, "OTHER_ERROR");
   });
 
   const abroad = { shippingAddress: { countryCode: "DE", postalCode: "10115" }, shippingOptionData: { id: "dhl" } };
@@ -358,7 +332,7 @@ describe("without a code", () => {
       const before = stored();
       await press();
       await React.act(async () => void (await google.paymentDataCallbacks!.onPaymentDataChanged!(abroad)));
-      assert.equal(stored().country, "DE");
+      assert.deepEqual(stored(), before);
       await React.act(async () => close());
       await settle();
       assert.deepEqual([stored(), said()], [before, text]);

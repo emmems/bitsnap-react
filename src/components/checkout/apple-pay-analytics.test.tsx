@@ -11,8 +11,6 @@ import {
   type OneClickAuthorizePaymentRequest,
 } from "src/gen/proto/public/v1/public_api_pb";
 
-import { paidDelivery, shownTotal } from "./wallet-shown";
-
 const page = setupReactPage();
 
 /** The Apple Pay session the button creates; the test drives its callbacks. */
@@ -29,7 +27,10 @@ class FakeApplePaySession {
   begin() {
     this.began = true;
   }
-  abort() {}
+  aborted = 0;
+  abort() {
+    this.aborted++;
+  }
   completePayment(result: { status: number }) {
     this.completed.push(result.status);
   }
@@ -225,6 +226,8 @@ describe("ApplePayButton amount", () => {
       country: "PL",
       selectedDeliveryMethod: "courier_1",
       methods: [{ id: "courier_1", name: "Kurier", amount: 1301 }, { id: "box_2", name: "Paczkomat", amount: 900 }],
+      couponCode: "lato",
+      couponValue: 250,
     };
     await React.act(async () => {
       await (session.oncouponcodechanged as (e: unknown) => Promise<void>)({ couponCode: " lato " });
@@ -237,7 +240,9 @@ describe("ApplePayButton amount", () => {
 
   it("asks for the payment of the country and the delivery whose price the sheet shows", async () => {
     page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "DE", selectedDeliveryMethod: "gone_9" }));
-    preOrder = { totalAmount: 5500, currency: "PLN", country: "PL", selectedDeliveryMethod: "dhl_3" };
+    preOrder = {
+      totalAmount: 5500, currency: "PLN", country: "PL", selectedDeliveryMethod: "dhl_3", methods: [{ id: "dhl_3", name: "DHL", amount: 3000 }],
+    };
     const session = await start(false);
     // The cart is changed under the open sheet: the payment is still about what the sheet shows.
     page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
@@ -247,19 +252,12 @@ describe("ApplePayButton amount", () => {
     assert.equal(charges[0]?.order?.selectedDeliveryMethod, "dhl_3");
   });
 
-  it("names no country when the amount was asked for without one", () => {
-    const shown = shownTotal("12.5", { deliveryMethod: undefined, country: undefined });
-    assert.deepEqual(shown, { totalMinor: 1250 });
-    assert.deepEqual(paidDelivery(shown, "box_2", "DE"), { selectedDeliveryMethod: "box_2", countryCode: undefined });
-    assert.deepEqual(paidDelivery(undefined, "box_2", "DE"), { selectedDeliveryMethod: "box_2", countryCode: "DE" });
-  });
-
   it("says that the price changed and shows the new one next time", async () => {
     const session = await start(false);
     preOrder = { totalAmount: 3000, currency: "PLN", country: "PL" };
     hasPriceChanged = true;
     await pay(session);
-    assert.deepEqual(session.completed, [FakeApplePaySession.STATUS_FAILURE]);
+    assert.deepEqual([session.completed, session.aborted], [[], 1], "a sheet with an old amount closes");
     assert.match(status() ?? "", /nic nie pobraliśmy|didn't charge you/);
     await settle();
     hasPriceChanged = false;

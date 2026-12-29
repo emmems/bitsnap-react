@@ -5,7 +5,7 @@ import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { resetTracker } from "@/src/analytics/core";
 import { setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
-import { IsOneClickPaymentAvailableResponseSchema } from "src/gen/proto/public/v1/public_api_pb";
+import { GetPreOrderDetailsResponseSchema, IsOneClickPaymentAvailableResponseSchema } from "src/gen/proto/public/v1/public_api_pb";
 
 /*
  * Class graph of the cart (PLAN D5, P15; part 2 step 7a; review S3).
@@ -247,6 +247,12 @@ beforeEach(() => {
     if (url.endsWith("/IsOneClickPaymentAvailable")) {
       return new Response(
         toBinary(IsOneClickPaymentAvailableResponseSchema, create(IsOneClickPaymentAvailableResponseSchema, { applePay: true, googlePay: true })) as BodyInit,
+        { status: 200, headers: { "Content-Type": "application/proto" } },
+      );
+    }
+    if (url.endsWith("/GetPreOrderDetails")) {
+      return new Response(
+        toBinary(GetPreOrderDetailsResponseSchema, create(GetPreOrderDetailsResponseSchema, { totalAmount: 5000, currency: "PLN", country: "PL" })) as BodyInit,
         { status: 200, headers: { "Content-Type": "application/proto" } },
       );
     }

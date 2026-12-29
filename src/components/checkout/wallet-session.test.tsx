@@ -1,0 +1,616 @@
+import assert from "node:assert/strict";
+import { afterEach, before, beforeEach, describe, it } from "node:test";
+import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
+import { setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
+import {
+  GetOrderRequestSchema,
+  GetOrderResponseSchema,
+  GetPreOrderDetailsRequestSchema,
+  GetPreOrderDetailsResponseSchema,
+  IsOneClickPaymentAvailableResponseSchema,
+  OneClickAuthorizePaymentRequestSchema,
+  OneClickAuthorizePaymentResponseSchema,
+  type GetPreOrderDetailsRequest,
+  type OneClickAuthorizePaymentRequest,
+} from "src/gen/proto/public/v1/public_api_pb";
+
+/*
+ * One payment with Apple Pay or Google Pay, through the real buttons: it is about the cart the sheet was opened with, and
+ * the stored cart changes only when its lines are paid. The scripts of both providers are stubs that keep what they get.
+ */
+
+const page = setupReactPage();
+const win = page.win as unknown as Record<string, unknown> & typeof page.win;
+
+type Update = { newTotal: { amount: string }; newLineItems: { label: string; amount: string }[]; newShippingMethods: unknown[]; errors?: { code: string; message: string }[] };
+type Handlers = Record<
+  "oncancel" | "onvalidatemerchant" | "onshippingcontactselected" | "onshippingmethodselected" | "oncouponcodechanged" | "onpaymentauthorized",
+  (event: object) => Promise<void>
+>;
+/** What Apple's sheet was given. */
+let apple: { request: ApplePayJS.ApplePayPaymentRequest; states: string[]; updates: Update[]; paid: number[] } & Handlers;
+let applePresses = 0;
+/** What is broken in it: `new`, `begin`. */
+let brokenAt: string | undefined;
+class FakeApplePaySession {
+  static STATUS_SUCCESS = 0;
+  static STATUS_FAILURE = 1;
+  states: string[] = [];
+  updates: Update[] = [];
+  paid: number[] = [];
+  constructor(_version: number, readonly request: object) {
+    applePresses++;
+    if (brokenAt === "new") throw new Error("InvalidAccessError");
+    apple = this as unknown as typeof apple;
+  }
+  begin() {
+    if (brokenAt === "begin") throw new Error("InvalidStateError");
+    this.states.push("open");
+  }
+  /** As in Safari: only a sheet that is open can be closed. */
+  abort() {
+    if (this.states.at(-1) !== "open") throw new Error("InvalidAccessError");
+    this.states.push("closed");
+  }
+  completeMerchantValidation() {}
+  completeShippingContactSelection = (update: Update) => void this.updates.push(update);
+  completeShippingMethodSelection = (update: Update) => void this.updates.push(update);
+  completeCouponCodeChange = (update: Update) => void this.updates.push(update);
+  completePayment = ({ status }: { status: number }) => void this.paid.push(status);
+}
+class FakeApplePayError {
+  constructor(readonly code: string, _field?: string, readonly message = "") {}
+}
+
+type GoogleAnswer = { error?: { reason: string; message: string }; newTransactionInfo?: google.payments.api.TransactionInfo };
+type GoogleOptions = { paymentDataCallbacks?: { onPaymentDataChanged?: (data: object) => Promise<GoogleAnswer> } };
+let google_: { request: google.payments.api.PaymentDataRequest; change: (data: object) => Promise<GoogleAnswer>; pay: (data: object) => void; leave: (why: object) => void };
+class FakePaymentsClient {
+  constructor(readonly options: GoogleOptions) {}
+  isReadyToPay = async () => ({ result: true, paymentMethodPresent: true });
+  createButton({ onClick }: { onClick: () => void }) {
+    const button = page.win.document.createElement("button");
+    button.addEventListener("click", onClick);
+    return button;
+  }
+  loadPaymentData = (request: google.payments.api.PaymentDataRequest) =>
+    new Promise((pay, leave) => {
+      google_ = { request, pay, leave, change: (data) => this.options.paymentDataCallbacks!.onPaymentDataChanged!(data) };
+    });
+}
+win.ApplePaySession = FakeApplePaySession;
+win.google = { payments: { api: { PaymentsClient: FakePaymentsClient } } };
+let opened: string[] = [];
+Object.assign(globalThis, {
+  ApplePaySession: FakeApplePaySession,
+  ApplePayError: FakeApplePayError,
+  google: win.google,
+  open: (url: string) => void opened.push(url),
+});
+
+let React: typeof import("react");
+let createRoot: typeof import("react-dom/client").createRoot;
+let buttons: Record<Wallet, typeof import("./ApplePay.tsx").default>;
+let cart: typeof import("./CartProvider.tsx");
+let useCheckoutStore: typeof import("./state.ts").useCheckoutStore;
+type Wallet = "Apple Pay" | "Google Pay";
+const WALLETS = ["Apple Pay", "Google Pay"] as const;
+
+before(async () => {
+  React = await import("react");
+  createRoot = (await import("react-dom/client")).createRoot;
+  buttons = {
+    "Apple Pay": (await import("./ApplePay.tsx")).default,
+    "Google Pay": (await import("./GooglePay.tsx")).default as unknown as typeof import("./ApplePay.tsx").default,
+  };
+  cart = await import("./CartProvider.tsx");
+  ({ useCheckoutStore } = await import("./state.ts"));
+});
+
+const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
+const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
+const CART = "Koszyk się zmienił, więc nic nie pobraliśmy. Sprawdź go i zapłać jeszcze raz.";
+const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
+const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
+const UNCHECKED = "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.";
+const PAID = "Płatność potwierdzona. Dziękujemy!";
+
+const product = (id: string, name: string) => ({
+  id, ownerID: "o", name, description: null, price: 2500, currency: "PLN", metadata: {}, image_url: null,
+});
+/** LATO takes 10% off and ZIMA 20%; any other code does nothing. */
+const PERCENT: Record<string, number> = { LATO: 10, ZIMA: 20 };
+const COURIER = { id: "dm_1", name: "Kurier", amount: 1500 };
+const PICKUP = { id: "dm_2", name: "Odbiór osobisty", amount: 0 };
+/** Whether the goods are sent; nobody takes them to Germany. */
+let isSent = false;
+let addedMinor = 0;
+/** How the server answers each method: `down`, `silent` (never), or its own answer. */
+let broken: Record<string, "down" | "silent" | (() => Response) | undefined> = {};
+let asked: GetPreOrderDetailsRequest[] = [];
+let charges: OneClickAuthorizePaymentRequest[] = [];
+let orderStatus: string | undefined;
+/** The server says nothing about an order before this. */
+let mayLookUp = Promise.resolve();
+
+const proto = <T extends DescMessage>(schema: T, init: MessageInitShape<T>) =>
+  new Response(toBinary(schema, create(schema, init)) as BodyInit, { status: 200, headers: { "Content-Type": "application/proto" } });
+const refuse = (code: string, message: string) => () =>
+  new Response(JSON.stringify({ code, message }), { status: 400, headers: { "Content-Type": "application/json" } });
+const read = async <T extends DescMessage>(schema: T, init?: RequestInit) =>
+  fromBinary(schema, new Uint8Array(await new Response(init?.body).arrayBuffer()));
+
+const roots: { unmount: () => void }[] = [];
+const original = { log: console.log, error: console.error, warn: console.warn };
+const setTimer = globalThis.setTimeout;
+
+beforeEach(() => {
+  isSent = false;
+  addedMinor = 0;
+  broken = {};
+  asked = [];
+  charges = [];
+  opened = [];
+  orderStatus = undefined;
+  mayLookUp = Promise.resolve();
+  brokenAt = undefined;
+  applePresses = 0;
+  page.win.localStorage.clear();
+  page.win.sessionStorage.clear();
+  cart.setProjectID(TEST_KEY);
+  console.log = console.error = console.warn = () => {};
+  // The seconds of the time limits pass in milliseconds.
+  globalThis.setTimeout = ((run: () => void, ms = 0) => setTimer(run, ms >= 1000 ? ms / 200 : ms)) as typeof setTimeout;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    const method = String(input).split("?")[0]!.split("/").at(-1)!;
+    const how = broken[method];
+    if (method === "AuthorizeOneClickPayment") charges.push(await read(OneClickAuthorizePaymentRequestSchema, init));
+    if (how === "down") throw new TypeError("Failed to fetch");
+    if (how === "silent") return new Promise(() => {});
+    if (method === "GetPreOrderDetails") {
+      const order = await read(GetPreOrderDetailsRequestSchema, init);
+      asked.push(order);
+      if (how != null) return how();
+      if (isSent && order.countryCode === "DE") return refuse("failed_precondition", "incorrect_delivery_method")();
+      const goods = order.items.reduce((sum, { quantity }) => sum + 2500 * quantity, 0) + addedMinor;
+      const off = Math.round((goods * (PERCENT[order.couponCode?.toUpperCase() ?? ""] ?? 0)) / 100);
+      const delivery = [COURIER, PICKUP].find(({ id }) => id === order.selectedDeliveryMethod) ?? COURIER;
+      return proto(GetPreOrderDetailsResponseSchema, {
+        totalAmount: goods - off + (isSent ? delivery.amount : 0),
+        currency: "PLN",
+        country: order.countryCode ?? "PL",
+        couponCode: order.couponCode,
+        couponValue: off || undefined,
+        ...(isSent ? { methods: delivery === COURIER ? [COURIER, PICKUP] : [PICKUP, COURIER], selectedDeliveryMethod: delivery.id } : {}),
+      });
+    }
+    if (method === "AuthorizeOneClickPayment") {
+      return how != null ? how() : proto(OneClickAuthorizePaymentResponseSchema, { isSuccess: true, orderId: charges.at(-1)!.orderId });
+    }
+    if (method === "GetOrder") {
+      assert.equal((await read(GetOrderRequestSchema, init)).id, charges.at(-1)?.orderId);
+      await mayLookUp;
+      return proto(GetOrderResponseSchema, orderStatus == null ? {} : { details: { status: orderStatus } });
+    }
+    if (method === "IsOneClickPaymentAvailable") {
+      return proto(IsOneClickPaymentAvailableResponseSchema, {
+        applePay: true,
+        googlePay: true,
+        googlePayConfig: { merchantId: "m", merchantName: "Shop", gateway: "payu", gatewayMerchantId: "1" },
+      });
+    }
+    if (method === "products") return Response.json({ success: true, result: [product("mug", "Kubek"), product("book", "E-book")] });
+    return new Response(null, { status: 202 });
+  }) as typeof fetch;
+});
+afterEach(async () => {
+  Object.assign(console, original);
+  await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  globalThis.setTimeout = setTimer;
+  page.win.document.body.innerHTML = "";
+});
+
+const settle = (turns = 20) =>
+  React.act(async () => {
+    for (let turn = 0; turn < turns; turn++) await new Promise((r) => setTimer(r, 4));
+  });
+
+const MUGS = { id: "line", productID: "mug", quantity: 2 };
+type Stored = { products: { id: string; productID: string; quantity: number }[]; country?: string; couponCode?: string; googlePayConfig?: unknown };
+const store = (change: Partial<Stored> = {}) =>
+  page.win.localStorage.setItem("checkout", JSON.stringify({ products: [MUGS], country: "PL", couponCode: "lato", ...change }));
+/** The stored cart, without what the shop's Google Pay account is. */
+const stored = () => {
+  const { googlePayConfig: _, ...rest } = JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as Stored;
+  return rest;
+};
+const pending = () => JSON.parse(page.win.localStorage.getItem("bitsnap-pending-order") ?? "null") as { orderId: string; lines: unknown[] } | null;
+
+async function show(wallet: Wallet, items = [{ id: "mug", name: "Kubek", price: 2500, quantity: 2 }]) {
+  const container = page.win.document.createElement("div");
+  page.win.document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+  const Button = buttons[wallet];
+  await React.act(async () => root.render(<Button items={items} analytics={false} />));
+  await settle();
+  const usable = () =>
+    [...container.querySelectorAll<HTMLElement>("button, apple-pay-button")].find((element) => element.closest("[inert]") == null);
+  const said = () => container.querySelector("[role=status]")?.textContent;
+  const press = async () => {
+    await React.act(async () => usable()!.click());
+    await settle();
+  };
+  const isApple = wallet === "Apple Pay";
+  /** The buyer picks something in the open sheet; what the sheet is told. */
+  const pickAddress = async (countryCode: string, postalCode = "10115") => {
+    if (!isApple) return google_.change({ shippingAddress: { countryCode, postalCode } });
+    await apple.onshippingcontactselected({ shippingContact: { countryCode, postalCode } });
+    return undefined;
+  };
+  const pay = async () => {
+    await React.act(async () => {
+      if (isApple) {
+        await apple.onpaymentauthorized({
+          payment: {
+            token: { paymentData: {}, paymentMethod: {}, transactionIdentifier: "tx" },
+            shippingContact: { givenName: "Anna", familyName: "Nowak", emailAddress: "anna@example.com", postalCode: "00-001" },
+          },
+        });
+      } else {
+        google_.pay({ email: "anna@example.com", paymentMethodData: { type: "CARD", tokenizationData: { token: "t" } } });
+      }
+    });
+    await settle(8);
+  };
+  const leave = async () => {
+    await React.act(async () => {
+      if (isApple) apple.oncancel({});
+      else google_.leave({ statusCode: "CANCELED" });
+    });
+    await settle();
+  };
+  return { isUsable: () => usable() != null, said, press, pay, leave, pickAddress: (country: string) => React.act(() => pickAddress(country)) };
+}
+
+for (const wallet of WALLETS) {
+  describe(`${wallet}: a payment is about the cart the sheet was opened with`, () => {
+    it("what is picked in the sheet is never written to the stored cart, also when the page is lost", async () => {
+      isSent = true;
+      store();
+      const before = stored();
+      const { press, pickAddress, leave, said } = await show(wallet);
+      await press();
+      await pickAddress("PL");
+      assert.deepEqual(stored(), before);
+      await pickAddress("DE");
+      assert.deepEqual(stored(), before);
+      await leave();
+      assert.deepEqual([stored(), said(), pending()], [before, NO_DELIVERY, null]);
+    });
+
+    it("lines that changed under the open sheet: nothing is charged and they stay", async () => {
+      store();
+      const { press, pay, said } = await show(wallet);
+      await press();
+      const more = [{ ...MUGS, quantity: 5 }, { id: "new", productID: "book", quantity: 1 }];
+      store({ products: more });
+      await pay();
+      assert.deepEqual([charges.length, stored().products, said()], [0, more, CART]);
+    });
+
+    it("pays for the lines of the sheet and takes exactly them out, with the code of the link", async () => {
+      page.win.history.replaceState(null, "", "/?coupon=lato");
+      store({ couponCode: undefined });
+      const { adoptLinkCoupon } = await import("./link-coupon.ts");
+      adoptLinkCoupon(TEST_KEY, cart.storedCoupon);
+      const { press, pay, said } = await show(wallet);
+      await press();
+      await pay();
+      const [charge] = charges;
+      assert.deepEqual(
+        [charge?.shownTotalMinor, charge?.order?.items.map(({ id, quantity }) => [id, quantity]), charge?.order?.couponCode, charge?.order?.email],
+        [4500, [["mug", 2]], "lato", "anna@example.com"],
+      );
+      assert.match(charge?.orderId ?? "", /^c_[0-9A-HJKMNP-TV-Z]{26}$/);
+      assert.deepEqual([stored().products, stored().couponCode, said(), pending()], [[], undefined, "", null]);
+    });
+
+    it("a button on a page pays for its own product and leaves the cart alone", async () => {
+      store({ products: [MUGS] });
+      const { press, pay } = await show(wallet, [{ id: "book", name: "E-book", price: 2500, quantity: 1 }]);
+      await press();
+      await pay();
+      assert.deepEqual([charges[0]?.order?.items.map(({ id }) => id), stored().products], [["book"], [MUGS]]);
+    });
+
+    it("a redirect is not a payment: the cart and the code wait for the order", async () => {
+      store();
+      const { press, pay } = await show(wallet);
+      broken.AuthorizeOneClickPayment = () =>
+        proto(OneClickAuthorizePaymentResponseSchema, { isSuccess: true, redirectUrl: "https://bank.example/3ds", orderId: charges.at(-1)!.orderId });
+      const before = stored();
+      await press();
+      await pay();
+      assert.deepEqual([stored(), pending()?.orderId, opened], [before, charges[0]!.orderId, ["https://bank.example/3ds"]]);
+      // The buyer comes back: not paid, then paid.
+      orderStatus = "created";
+      await cart.reconcileOrderOfLastPayment(TEST_KEY);
+      assert.deepEqual(stored(), before);
+      const kept = JSON.parse(page.win.localStorage.getItem("bitsnap-pending-order")!) as { ts: number };
+      page.win.localStorage.setItem("bitsnap-pending-order", JSON.stringify({ ...kept, ts: kept.ts - 1 }));
+      orderStatus = "paid";
+      await cart.reconcileOrderOfLastPayment(TEST_KEY);
+      assert.deepEqual([stored().products, pending()], [[], null]);
+    });
+
+    it("another order that waits for its payment is asked about again after a refused one", async () => {
+      const other = { orderId: "c_other", projectId: TEST_KEY, lines: [{ id: "x", quantity: 1 }], ts: Date.now() };
+      store();
+      page.win.localStorage.setItem("bitsnap-pending-order", JSON.stringify(other));
+      page.win.localStorage.setItem("bitsnap_order_coupon", JSON.stringify({ code: "stary" }));
+      broken.AuthorizeOneClickPayment = refuse("internal", "payment_refused");
+      const before = stored();
+      const { press, pay, said } = await show(wallet);
+      await press();
+      await pay();
+      assert.deepEqual([pending(), page.win.localStorage.getItem("bitsnap_order_coupon")], [other, '{"code":"stary"}']);
+      assert.deepEqual([stored(), said()], [before, FAILED]);
+    });
+
+    for (const [name, answer, status, expected] of [
+      ["and it was paid", "silent", "paid", PAID],
+      ["and the server never made the order", "silent", undefined, FAILED],
+      ["and it was cancelled", "down", "canceled", FAILED],
+      ["and it is not known", "down", "created", UNCHECKED],
+    ] as const) {
+      it(`no answer to the payment ${name}: nobody says that it failed before it was looked up`, async () => {
+        store();
+        const before = stored();
+        const { press, pay, said, isUsable } = await show(wallet);
+        broken.AuthorizeOneClickPayment = answer;
+        orderStatus = status;
+        const heard: (string | null | undefined)[] = [];
+        let answerLookUps!: () => void;
+        mayLookUp = new Promise((resolve) => (answerLookUps = resolve));
+        await press();
+        await pay();
+        for (let turn = 0; turn < 60; turn++) {
+          const now = said();
+          if (now && heard.at(-1) !== now) heard.push(now);
+          if (now === CHECKING) {
+            assert.equal(isUsable(), false, "nobody pays twice meanwhile");
+            answerLookUps();
+          }
+          await settle(2);
+        }
+        assert.deepEqual(heard.filter((text) => text !== "Potwierdzamy płatność…"), [CHECKING, expected]);
+        assert.deepEqual(stored().products, status === "paid" ? [] : before.products);
+        assert.equal(pending() != null, status === "created", "an order that may be paid is asked about later");
+      });
+    }
+
+    it("the price is known to be old: the button waits for the new one", async () => {
+      store();
+      const { press, isUsable } = await show(wallet);
+      assert.equal(isUsable(), true);
+      let tell!: (response: Response) => void;
+      const answer = new Promise<Response>((resolve) => (tell = resolve));
+      broken.GetPreOrderDetails = (() => answer) as unknown as () => Response;
+      await React.act(async () => useCheckoutStore.getState().askPricesAgain());
+      await settle(5);
+      assert.equal(isUsable(), false);
+      tell(proto(GetPreOrderDetailsResponseSchema, { totalAmount: 5000, currency: "PLN", country: "PL" }));
+      await settle();
+      broken = {};
+      addedMinor = 0;
+      assert.equal(isUsable(), true);
+      store({ couponCode: undefined });
+      if (wallet === "Google Pay") {
+        await press();
+        assert.equal(google_.request.transactionInfo.totalPrice, "50.00");
+      }
+    });
+
+    for (const [reason, text] of [["price_changed", PRICE], ["incorrect_delivery_method", NO_DELIVERY], ["product_not_available", FAILED]] as const) {
+      it(`the server refuses with ${reason}, and the text says why`, async () => {
+        store();
+        const before = stored();
+        broken.AuthorizeOneClickPayment = refuse("failed_precondition", reason);
+        const { press, pay, said } = await show(wallet);
+        await press();
+        await pay();
+        assert.deepEqual([said(), stored(), pending()], [text, before, null]);
+      });
+    }
+
+    it("goods without a delivery: the first sheet has the discount, the exact total and asks for the e-mail", async () => {
+      store({ products: [{ ...MUGS, productID: "book", quantity: 1 }] });
+      const { press } = await show(wallet, [{ id: "book", name: "E-book", price: 2500, quantity: 1 }]);
+      await press();
+      if (wallet === "Apple Pay") {
+        const { total, lineItems, requiredShippingContactFields, shippingMethods, couponCode, supportsCouponCode } = apple.request;
+        assert.deepEqual(total, { amount: "22.50", label: "Płatność za koszyk", type: "final" });
+        assert.deepEqual(lineItems!.map(({ label, amount }) => [label, amount]), [["E-book", "25.00"], ["Kupon LATO", "-2.50"]]);
+        assert.deepEqual([requiredShippingContactFields, shippingMethods, couponCode, supportsCouponCode], [["name", "email"], undefined, "lato", true]);
+      } else {
+        const { emailRequired, transactionInfo, shippingAddressRequired } = google_.request;
+        assert.deepEqual([emailRequired, shippingAddressRequired, transactionInfo.totalPrice], [true, false, "22.50"]);
+        assert.deepEqual(transactionInfo.displayItems!.map(({ label, price }) => [label, price]), [
+          ["E-book", "25.00"], ["Produkty razem", "25.00"], ["Kupon LATO", "-2.50"],
+        ]);
+      }
+    });
+  });
+}
+
+describe("Apple Pay", () => {
+  it("the total changed since the button asked: no sheet opens, and the text says so", async () => {
+    store();
+    const { press, said } = await show("Apple Pay");
+    addedMinor = 1000;
+    await press();
+    assert.deepEqual([apple.states, said()], [[], PRICE]);
+    // The button has the new one now.
+    await settle();
+    await press();
+    assert.deepEqual([apple.states, apple.request.total.amount], [["open"], "54.00"]);
+  });
+
+  it("a code typed in the sheet is checked for this cart, and lives only in the sheet", async () => {
+    store();
+    const before = stored();
+    const { press, pay, leave, said } = await show("Apple Pay");
+    await press();
+    await React.act(() => apple.oncouponcodechanged({ couponCode: "nic" }));
+    const refused = apple.updates.at(-1)!;
+    assert.deepEqual(refused.errors?.map(({ code, message }) => [code, message]), [["couponCodeInvalid", "Ten kod nie działa dla tego koszyka."]]);
+    assert.deepEqual([refused.newTotal.amount, refused.newLineItems.at(-1)!.label], ["45.00", "Kupon LATO"]);
+    await React.act(() => apple.oncouponcodechanged({ couponCode: " zima " }));
+    assert.deepEqual([apple.updates.at(-1)!.newTotal.amount, apple.updates.at(-1)!.errors], ["40.00", undefined]);
+    await leave();
+    assert.deepEqual([stored(), said()], [before, ""]);
+    // Paid with the typed code; the one of the cart was not used, so it stays.
+    await press();
+    await React.act(() => apple.oncouponcodechanged({ couponCode: "zima" }));
+    await pay();
+    assert.deepEqual([charges[0]?.order?.couponCode, charges[0]?.shownTotalMinor], ["zima", 4000]);
+    assert.deepEqual([stored().products, stored().couponCode], [[], "lato"]);
+  });
+
+  it("the buyer takes the code out of the sheet's field: the usual price", async () => {
+    store();
+    const { press, pay } = await show("Apple Pay");
+    await press();
+    await React.act(() => apple.oncouponcodechanged({ couponCode: "" }));
+    assert.deepEqual([apple.updates.at(-1)!.newTotal.amount, apple.updates.at(-1)!.errors], ["50.00", undefined]);
+    await pay();
+    assert.equal(charges[0]?.order?.couponCode, undefined);
+  });
+
+  it("an address nobody delivers to: the sheet says so and another one can be picked", async () => {
+    isSent = true;
+    store();
+    const { press, pickAddress, pay, said } = await show("Apple Pay");
+    await press();
+    assert.deepEqual(apple.request.total.amount, "60.00");
+    await pickAddress("DE");
+    assert.deepEqual(apple.updates.at(-1)!.errors?.map(({ code, message }) => [code, message]), [["addressUnserviceable", NO_DELIVERY]]);
+    assert.deepEqual([apple.states, said()], [["open"], NO_DELIVERY]);
+    await pickAddress("PL");
+    assert.deepEqual([apple.updates.at(-1)!.errors, apple.updates.at(-1)!.newTotal.amount, said()], [undefined, "60.00", ""]);
+    await React.act(() => apple.onshippingmethodselected({ shippingMethod: { identifier: "dm_2" } }));
+    await pay();
+    const { order, shownTotalMinor } = charges[0]!;
+    assert.deepEqual([order?.selectedDeliveryMethod, order?.countryCode, shownTotalMinor], ["dm_2", "PL", 4500]);
+  });
+
+  it("two changes at one time: both answers have the total with both", async () => {
+    isSent = true;
+    store();
+    const { press } = await show("Apple Pay");
+    await press();
+    await React.act(async () => {
+      await Promise.all([apple.onshippingmethodselected({ shippingMethod: { identifier: "dm_2" } }), apple.oncouponcodechanged({ couponCode: "zima" })]);
+    });
+    assert.deepEqual(apple.updates.map(({ newTotal }) => newTotal.amount), ["40.00", "40.00"]);
+  });
+
+  for (const at of ["new", "begin"]) {
+    it(`the sheet cannot be made (${at}): one text, and the next press works`, async () => {
+      store();
+      const { press, said } = await show("Apple Pay");
+      brokenAt = at;
+      await press();
+      assert.deepEqual([applePresses, said()], [1, FAILED]);
+      brokenAt = undefined;
+      await press();
+      assert.deepEqual([apple.states, said()], [["open"], ""]);
+    });
+  }
+
+  for (const [name, method, step] of [
+    ["the total after the press", "GetPreOrderDetails", undefined],
+    ["the merchant", "ApplePayValidateMerchant", () => apple.onvalidatemerchant({ validationURL: "https://apple.example" })],
+    ["the total for a delivery", "GetPreOrderDetails", () => apple.onshippingmethodselected({ shippingMethod: { identifier: "dm_1" } })],
+    ["the total for an address", "products", () => apple.onshippingcontactselected({ shippingContact: { countryCode: "PL" } })],
+    ["the total for a code", "GetPreOrderDetails", () => apple.oncouponcodechanged({ couponCode: "zima" })],
+  ] as const) {
+    it(`${name} is never answered: the wait ends with a text`, async () => {
+      store();
+      const { press, said } = await show("Apple Pay");
+      if (step != null) await press();
+      broken[method] = "silent";
+      if (step == null) await press();
+      else await React.act(step);
+      await settle(40);
+      assert.deepEqual([apple.states, said()], [step == null ? [] : ["open", "closed"], FAILED]);
+    });
+  }
+
+  it("a refused card leaves the sheet open for another one, which is another order", async () => {
+    store();
+    const { press, pay, said } = await show("Apple Pay");
+    await press();
+    broken.AuthorizeOneClickPayment = refuse("internal", "payment_refused");
+    await pay();
+    assert.deepEqual([apple.paid, apple.states, said()], [[1], ["open"], FAILED]);
+    broken = {};
+    await pay();
+    assert.deepEqual([apple.paid, said(), stored().products], [[1, 0], "", []]);
+    assert.notEqual(charges[0]!.orderId, charges[1]!.orderId);
+  });
+
+  it("an offer of the shop that is in the total is a line of its own", async () => {
+    store({ couponCode: undefined });
+    addedMinor = -500;
+    const { press } = await show("Apple Pay");
+    await press();
+    assert.deepEqual(apple.request.lineItems!.map(({ label, amount }) => [label, amount]), [["Kubek x 2", "50.00"], ["Rabat", "-5.00"]]);
+  });
+});
+
+describe("Google Pay", () => {
+  it("the lines are whole lines, the discount is a minus, and they add up to the total", async () => {
+    isSent = true;
+    store();
+    const { press } = await show("Google Pay");
+    await press();
+    const { transactionInfo, shippingOptionParameters } = google_.request;
+    assert.deepEqual(transactionInfo.displayItems!.map(({ label, price, type }) => [label, price, type]), [
+      ["Kubek x 2", "50.00", "LINE_ITEM"],
+      ["Produkty razem", "50.00", "SUBTOTAL"],
+      ["Kurier", "15.00", "SHIPPING_OPTION"],
+      ["Kupon LATO", "-5.00", "DISCOUNT"],
+    ]);
+    assert.equal(transactionInfo.totalPrice, "60.00");
+    assert.equal(shippingOptionParameters?.defaultSelectedOptionId, "dm_1");
+  });
+
+  it("an address nobody delivers to: the sheet says so and another one can be picked", async () => {
+    isSent = true;
+    store();
+    const { press, pay } = await show("Google Pay");
+    await press();
+    let answer!: GoogleAnswer;
+    await React.act(async () => void (answer = await google_.change({ shippingAddress: { countryCode: "DE", postalCode: "10115" } })));
+    assert.deepEqual([answer.error?.reason, answer.error?.message], ["SHIPPING_ADDRESS_UNSERVICEABLE", NO_DELIVERY]);
+    await React.act(async () => void (answer = await google_.change({ shippingAddress: { countryCode: "PL", postalCode: "00-001" }, shippingOptionData: { id: "dm_2" } })));
+    assert.deepEqual([answer.error, answer.newTransactionInfo?.totalPrice], [undefined, "45.00"]);
+    await pay();
+    assert.deepEqual([charges[0]?.order?.selectedDeliveryMethod, charges[0]?.shownTotalMinor], ["dm_2", 4500]);
+  });
+
+  it("the total for the address is never answered: the sheet does not go on with the last one", async () => {
+    isSent = true;
+    store();
+    const { press } = await show("Google Pay");
+    await press();
+    broken.GetPreOrderDetails = "silent";
+    let answer!: GoogleAnswer;
+    await React.act(async () => void (answer = await google_.change({ shippingAddress: { countryCode: "PL", postalCode: "00-001" } })));
+    assert.equal(answer.error?.reason, "OTHER_ERROR");
+  });
+});
+
+process.on("exit", teardownReactPage);

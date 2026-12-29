@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
-import { create, toBinary, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
+import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
 import { setupReactPage, TEST_KEY } from "@/src/analytics/react-testing";
 import {
+  GetOrderResponseSchema,
+  GetPreOrderDetailsRequestSchema,
   GetPreOrderDetailsResponseSchema,
   IsOneClickPaymentAvailableResponseSchema,
 } from "src/gen/proto/public/v1/public_api_pb";
@@ -31,8 +33,9 @@ class FakeApplePaySession {
   completePayment = () => {};
   completeShippingContactSelection = () => {};
 }
+class FakeApplePayError {}
 win.ApplePaySession = FakeApplePaySession;
-Object.assign(globalThis, { ApplePaySession: FakeApplePaySession });
+Object.assign(globalThis, { ApplePaySession: FakeApplePaySession, ApplePayError: FakeApplePayError });
 
 let React: typeof import("react");
 let createRoot: typeof import("react-dom/client").createRoot;
@@ -48,6 +51,9 @@ before(async () => {
   ({ useCheckoutStore } = await import("./state.ts"));
 });
 
+const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
+const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
+const PAID = "Płatność potwierdzona. Dziękujemy!";
 const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
 const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
 const product = {
@@ -59,6 +65,10 @@ const json = (body: unknown, status = 200) =>
 const proto = <T extends DescMessage>(schema: T, init: MessageInitShape<T>) =>
   new Response(toBinary(schema, create(schema, init)) as BodyInit, { status: 200, headers: { "Content-Type": "application/proto" } });
 
+/** The country the wallet asked for last. */
+let askedCountry: string | undefined;
+/** The answer to a payment is lost, and the order is paid. */
+let isAnswerLost = false;
 /** What stops working after the cart is open. */
 let down: "total" | "products" | "delivery" | undefined;
 let root: { unmount: () => void } | undefined;
@@ -66,18 +76,21 @@ const original = { log: console.log, error: console.error, warn: console.warn };
 
 beforeEach(() => {
   down = undefined;
+  isAnswerLost = false;
   page.win.localStorage.clear();
   page.win.sessionStorage.clear();
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     const url = String(input);
-    const isAbroad = stored().country === "DE";
     if (url.endsWith("/IsOneClickPaymentAvailable")) return proto(IsOneClickPaymentAvailableResponseSchema, { applePay: true });
     if (url.endsWith("/GetPreOrderDetails")) {
       if (down === "total") throw new Error("down");
-      return isAbroad
+      askedCountry = fromBinary(GetPreOrderDetailsRequestSchema, new Uint8Array(await new Response(init?.body).arrayBuffer())).countryCode;
+      return askedCountry === "DE"
         ? json({ code: "failed_precondition", message: "incorrect_delivery_method" }, 400)
         : proto(GetPreOrderDetailsResponseSchema, { totalAmount: 6000, currency: "PLN", country: "PL" });
     }
+    if (url.endsWith("/GetOrder")) return proto(GetOrderResponseSchema, { details: { status: "paid" } });
+    if (url.endsWith("/AuthorizeOneClickPayment") && isAnswerLost) throw new Error("down");
     if (url.endsWith("/AuthorizeOneClickPayment")) return json({ code: "failed_precondition", message: "price_changed" }, 400);
     if (url.includes("/public-commerce/products")) {
       if (down === "products") throw new Error("down");
@@ -86,7 +99,7 @@ beforeEach(() => {
     if (url.includes("/coupons/public/check")) return json({ isValid: true, cart: { status: "applied", discountMinor: 500 } });
     if (url.includes("/public-commerce/delivery")) {
       const { couponCode } = JSON.parse(String(init?.body)) as { couponCode?: string };
-      if (isAbroad || down === "delivery") return json({ success: true, delivery: null });
+      if (down === "delivery") return json({ success: true, delivery: null });
       const price = {
         totalMinor: 6000, deliveryMinor: 1500, deliveryDiscountMinor: 0,
         withoutCode: { totalMinor: 6500, deliveryMinor: 1500 },
@@ -162,13 +175,13 @@ describe("Apple Pay in the cart", () => {
       assert.deepEqual(stored().products, lines);
     });
 
-    it(`an address nobody delivers to, ${kind}: the sheet closes, the text says so and the cart is what it was`, async () => {
+    it(`an address nobody delivers to, ${kind}: the sheet and the text say so, and the cart is what it was`, async () => {
       await openCart(code);
       const before = stored();
       await press();
       await React.act(async () => sheet.onshippingcontactselected({ shippingContact: { countryCode: "DE", postalCode: "10115" } }));
       await settle(1200);
-      assert.deepEqual([sheet.states, said()], [["open", "closed"], FAILED]);
+      assert.deepEqual([askedCountry, sheet.states, said()], ["DE", ["open"], NO_DELIVERY]);
       assert.deepEqual(stored(), before);
       assert.equal(button() != null && button()!.closest("[inert]") == null, true);
     });
@@ -190,6 +203,20 @@ describe("Apple Pay in the cart", () => {
       assert.equal(said(), PRICE);
     });
   }
+
+  it("the answer was lost and the order is paid: the empty cart says so, and the next cart does not", async () => {
+    await openCart("lato");
+    isAnswerLost = true;
+    await press();
+    await React.act(async () => sheet.onpaymentauthorized({ payment: { token: { paymentData: {} } } }));
+    await settle();
+    assert.deepEqual([said(), stored().products?.length], [CHECKING, 1]);
+    await until(() => said() !== CHECKING);
+    assert.deepEqual([said(), stored().products], [PAID, []]);
+    await React.act(async () => void (await Bitsnap.addProductToCart("var1", 1)));
+    await until(() => button() != null);
+    assert.equal(said(), "");
+  });
 
   it("the price changed and the new total is not known: the button goes and the text stays", async () => {
     await openCart("lato");

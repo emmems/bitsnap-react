@@ -1,43 +1,63 @@
-import { GetPreOrderDetailsResponse } from "src/gen/proto/public/v1/public_api_pb";
-import { Checkout, GooglePayConfig } from "./CartProvider";
-import { formatCurrency, round } from "./lib/round.number";
-import { SingleProduct } from "./product.details.model";
-import { getLocale } from "./locale";
-import { getCheckoutText, type CheckoutTexts } from "./texts";
+import { create } from "@bufbuild/protobuf";
+import { AddressSchema, BillingAddressSchema } from "src/gen/proto/common/v1/address_pb";
+import { OneClickAuthorizePaymentRequest_Gateway } from "src/gen/proto/public/v1/public_api_pb";
+import type { GooglePayConfig } from "./CartProvider";
+import { formatCurrency } from "./lib/round.number";
+import type { CheckoutTextKey } from "./texts";
+import { sheetLines, sheetPrice, type WalletPayment, type WalletQuote } from "./wallet-session";
 
-export function mapGooglePayConfiguration(args: {
-  items: {
-    id: string;
-    productID: string;
-    quantity: number;
-    metadata?: {
-      [key: string]: string | undefined;
-    };
-    details?: SingleProduct;
-  }[];
-  googlePayConfig: GooglePayConfig;
-  checkout: Checkout;
-  result: GetPreOrderDetailsResponse;
-  cartRequiresShipping: boolean;
-  locale?: string;
-  texts?: Partial<CheckoutTexts>;
-}): google.payments.api.PaymentDataRequest | undefined {
-  const { items, googlePayConfig, checkout, result, cartRequiresShipping } =
-    args;
-  const locale = args.locale ?? getLocale();
-  if (result.totalAmount == null) {
-    return undefined;
-  }
-  let intents: google.payments.api.CallbackIntent[] = [];
-  if (cartRequiresShipping) {
-    intents.push("SHIPPING_ADDRESS");
-    intents.push("SHIPPING_OPTION");
-  }
+type Text = (key: CheckoutTextKey) => string;
 
-  const returnValue: google.payments.api.PaymentDataRequest = {
+const LINE_TYPES = { goods: "LINE_ITEM", delivery: "SHIPPING_OPTION", discount: "DISCOUNT" } as const;
+
+/** What the sheet shows: the first time, and as the answer to every change in it. */
+export function googlePaySheet(quote: WalletQuote, { text, locale }: { text: Text; locale: string }) {
+  const { goods, methods, delivery, totalMinor, currency, country } = quote;
+  const lines = sheetLines(quote, text).map(({ kind, label, minor }) => ({
+    label,
+    price: sheetPrice(minor),
+    type: LINE_TYPES[kind],
+    status: "FINAL" as const,
+  }));
+  lines.splice(goods.length, 0, {
+    label: text("walletSubtotal"),
+    price: sheetPrice(goods.reduce((sum, { minor }) => sum + minor, 0)),
+    type: "SUBTOTAL" as never,
+    status: "FINAL",
+  });
+  const transactionInfo: google.payments.api.TransactionInfo = {
+    totalPriceStatus: "FINAL",
+    totalPriceLabel: text("paymentForCart"),
+    totalPrice: sheetPrice(totalMinor),
+    currencyCode: currency,
+    countryCode: country,
+    checkoutOption: "COMPLETE_IMMEDIATE_PURCHASE",
+    displayItems: lines,
+  };
+  const shippingOptionParameters: google.payments.api.ShippingOptionParameters | undefined =
+    methods.length > 0
+      ? {
+          shippingOptions: methods.slice(0, 5).map(({ id, name, amount, description }) => ({
+            id,
+            label: `${name} - ${formatCurrency(amount, currency, locale)}`,
+            description: description ?? "",
+          })),
+          defaultSelectedOptionId: delivery?.id,
+        }
+      : undefined;
+  return { transactionInfo, shippingOptionParameters };
+}
+
+export function googlePayRequest(
+  quote: WalletQuote,
+  shop: GooglePayConfig,
+  words: { text: Text; locale: string },
+): google.payments.api.PaymentDataRequest {
+  const isSent = quote.methods.length > 0;
+  return {
     apiVersion: 2,
     apiVersionMinor: 0,
-    callbackIntents: intents,
+    callbackIntents: isSent ? ["SHIPPING_ADDRESS", "SHIPPING_OPTION"] : [],
     allowedPaymentMethods: [
       {
         type: "CARD",
@@ -47,118 +67,37 @@ export function mapGooglePayConfiguration(args: {
         },
         tokenizationSpecification: {
           type: "PAYMENT_GATEWAY",
-          parameters: {
-            gateway: googlePayConfig.gateway,
-            gatewayMerchantId: googlePayConfig.gatewayId,
-          },
+          parameters: { gateway: shop.gateway, gatewayMerchantId: shop.gatewayId },
         },
       },
     ],
     emailRequired: true,
-    shippingAddressParameters: {
-      phoneNumberRequired: cartRequiresShipping,
-    },
-    shippingAddressRequired: cartRequiresShipping,
-    shippingOptionRequired: cartRequiresShipping,
-    shippingOptionParameters: cartRequiresShipping
-      ? {
-          shippingOptions: result.methods.slice(0, 5).map((method) => ({
-            id: method.id,
-            label:
-              method.name +
-              " - " +
-              `${formatCurrency(method.amount, result.currency)}`,
-            description: method.description ?? "",
-          })),
-          defaultSelectedOptionId: result.selectedDeliveryMethod,
-        }
-      : undefined,
-    merchantInfo: {
-      merchantId: googlePayConfig.merchantId + "",
-      merchantName: googlePayConfig.merchantName,
-    },
-    transactionInfo: {
-      totalPriceStatus: "FINAL",
-      totalPriceLabel: getCheckoutText("paymentForCart", locale, args.texts),
-      totalPrice: `${round(result.totalAmount / 100, 2)}`,
-      currencyCode: result.currency,
-      countryCode: result.country,
-      checkoutOption: "COMPLETE_IMMEDIATE_PURCHASE",
-      displayItems: mapGooglePayDisplayItems(
-        items,
-        result.methods,
-        result.selectedDeliveryMethod ??
-          (result.methods.length > 0 ? result.methods[0].id : undefined),
-        checkout.couponCode,
-        result.couponValue,
-        getCheckoutText("coupon", locale, args.texts)
-      ),
-    },
+    shippingAddressParameters: { phoneNumberRequired: isSent },
+    shippingAddressRequired: isSent,
+    shippingOptionRequired: isSent,
+    merchantInfo: { merchantId: `${shop.merchantId}`, merchantName: shop.merchantName },
+    ...googlePaySheet(quote, words),
   };
-  return returnValue;
 }
 
-function mapGooglePayDisplayItems(
-  items: {
-    id: string;
-    productID: string;
-    quantity: number;
-    metadata?: {
-      [key: string]: string | undefined;
-    };
-    details?: SingleProduct;
-  }[],
-  methods: GetPreOrderDetailsResponse["methods"],
-  deliveryMethod?: string,
-  couponCode?: string,
-  couponValue?: number,
-  couponLabel: string = "Coupon"
-): google.payments.api.DisplayItem[] {
-  const displayItems: google.payments.api.DisplayItem[] = [];
+const addressOf = (address: google.payments.api.Address | undefined) => ({
+  name: address?.name ?? "",
+  line1: address?.address1 ?? "",
+  city: address?.locality ?? "",
+  country: address?.countryCode ?? "",
+  zipCode: address?.postalCode ?? "",
+});
 
-  let subtotalAmount = 0;
-  for (const item of items) {
-    if (item.details == null) {
-      continue;
-    }
-    const unitPrice = item.details.pricing?.effectivePrice ?? item.details.price;
-    subtotalAmount += unitPrice * item.quantity;
-    displayItems.push({
-      label: item.details.name + " x " + item.quantity,
-      price: `${round(unitPrice / 100, 2)}`,
-      type: "LINE_ITEM",
-      status: "FINAL",
-    });
-  }
-
-  const selectedDeliveryMethod = methods.find(
-    (method) => method.id === deliveryMethod
-  );
-  if (selectedDeliveryMethod != null) {
-    displayItems.push({
-      label: selectedDeliveryMethod.name,
-      price: `${round(selectedDeliveryMethod.amount / 100, 2)}`,
-      type: "SHIPPING_OPTION",
-      status: "FINAL",
-    });
-  }
-
-  if (couponCode != null && couponValue != null) {
-    displayItems.push({
-      label: `${couponLabel} ${couponCode}`,
-      price: `${round(couponValue / 100, 2)}`,
-      type: "DISCOUNT",
-      status: "FINAL",
-    });
-  }
-  if (subtotalAmount > 0) {
-    displayItems.push({
-      label: "Subtotal",
-      price: `${round(subtotalAmount / 100, 2)}`,
-      type: "SUBTOTAL",
-      status: "FINAL",
-    });
-  }
-
-  return displayItems;
+export function googlePayment({ paymentMethodData, email, shippingAddress }: google.payments.api.PaymentData): WalletPayment {
+  return {
+    gateway: OneClickAuthorizePaymentRequest_Gateway.GOOGLE_PAY,
+    paymentData: paymentMethodData.tokenizationData.token,
+    paymentMethod: paymentMethodData.type,
+    transactionIdentifier: "",
+    email,
+    phone: shippingAddress?.phoneNumber,
+    postCode: shippingAddress?.postalCode,
+    shippingAddress: create(AddressSchema, addressOf(shippingAddress)),
+    billingAddress: create(BillingAddressSchema, addressOf(paymentMethodData.info?.billingAddress)),
+  };
 }

@@ -592,12 +592,20 @@ function useCartControllerState(
     { isShown: ownTexts?.extrasCalculatedNext == null && ownTexts?.shippingTaxesNext == null },
   );
 
-  // Everything the price is made of, asked again together: one new part next to an old one is the price of no cart.
-  const askPriceAgain = React.useCallback(() => {
+  // Everything the price is made of, asked again together: one new part next to an old one is the price of no cart. The
+  // wallet buttons follow the same number.
+  const askPriceAgain = useCheckoutStore((state) => state.askPricesAgain);
+  const priceRound = useCheckoutStore((state) => state.priceRound);
+  const seenPriceRound = React.useRef(priceRound);
+  React.useEffect(() => {
+    if (seenPriceRound.current === priceRound) return;
+    seenPriceRound.current = priceRound;
+    // The answer may be about newer prices than the ones on screen.
+    cart.retry();
     for (const part of ["cart-coupon", "cart-discounts", "cart-delivery"]) {
       void queryClient.invalidateQueries({ queryKey: [part] });
     }
-  }, [queryClient]);
+  }, [priceRound, cart, queryClient]);
   // The code ends: ask then. A server that still takes it, by its own clock, is asked again a little later.
   const couponExpiresAt = couponCode == null || open === false ? undefined : codeAnswer.value?.expiresAtMs;
   React.useEffect(() => {
@@ -610,15 +618,6 @@ function useCartControllerState(
     wait();
     return () => clearTimeout(timer);
   }, [couponExpiresAt, codeAnswer.at, askPriceAgain]);
-  // A wallet payment was refused because the price changed: the cart must show the new one.
-  const walletPriceChanges = useCheckoutStore((state) => state.walletPriceChanges);
-  const seenPriceChanges = React.useRef(walletPriceChanges);
-  React.useEffect(() => {
-    if (seenPriceChanges.current === walletPriceChanges) return;
-    seenPriceChanges.current = walletPriceChanges;
-    cart.retry();
-    askPriceAgain();
-  }, [walletPriceChanges, cart, askPriceAgain]);
   const removeCoupon = () => {
     if (couponCode == null) return;
     const isFromLink = projectID != null && forgetLinkCoupon(projectID, couponCode, { tell: true });
@@ -1028,11 +1027,7 @@ function useCartControllerState(
     confirmsEmail: money.discounts?.outcome != null && (money.confirmsEmail ?? discountContext?.confirmsEmail ?? false),
     removeCoupon,
     restoreCoupon,
-    retryCoupon: () => {
-      // The answer may be about newer prices than the ones on screen.
-      cart.retry();
-      askPriceAgain();
-    },
+    retryCoupon: askPriceAgain,
     wallets: {
       mounted: walletsMounted.current && express !== "held",
       inert: cart.walletsInert || unavailable.length > 0 || express === "inert",

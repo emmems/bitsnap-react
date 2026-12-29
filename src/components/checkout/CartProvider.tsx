@@ -1,16 +1,6 @@
 import { setAllowedReturnOrigins, setPanelConfig } from "@/src/panel/config";
-import { create } from "@bufbuild/protobuf";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
-import {
-  AddressSchema,
-  BillingAddressSchema,
-} from "src/gen/proto/common/v1/address_pb";
-import {
-  GetPreOrderDetailsRequestSchema,
-  OneClickAuthorizePaymentRequest_Gateway,
-  PreOrderItemSchema,
-} from "src/gen/proto/public/v1/public_api_pb";
 import { PublicApiClient } from "src/public.api.client";
 import { getCartInstrument, type Instrument } from "@/src/analytics/instrument";
 import {
@@ -18,16 +8,11 @@ import {
   reportCheckoutStarted,
   reportShopEvent,
 } from "@/src/analytics/shop-tools";
-import {
-  analyticsVisitorHeaders,
-  reportsHostedCheckout,
-} from "@/src/analytics/tools-identity";
+import { reportsHostedCheckout } from "@/src/analytics/tools-identity";
 import type { ExpressCartUpload } from "@/src/express/contracts";
 import { withClientParam } from "@/src/lib/client-header";
 import { HOST, setCustomHost } from "./constants";
 import { sendAnalyticEvent } from "./frontent.analytics";
-import { mapGooglePayConfiguration } from "./google.pay.mapper";
-import { CANNOT_DELIVER, paidDelivery, walletPaymentError, type WalletShown } from "./wallet-shown";
 import { requestPaymentURL } from "./buy-request";
 import { buildURL } from "./helper.methods";
 import { Err, isErr } from "./lib/err";
@@ -37,16 +22,10 @@ import {
   findMissingProductIDs,
   findProductForCartItem,
 } from "./cart-items";
-import { round } from "./lib/round.number";
 import type { LinkRequest } from "./link.request";
 import { fetchCartDelivery, type CartDeliveryAnswer } from "./cart-delivery";
 import { catalogUnitPrice, payWhatYouWantKind } from "./cart-view";
-import {
-  createPaymentURL,
-  getPaymentMethodChoice,
-  getReferenceIfPossible,
-  injectReferenceToRequestIfNeeded,
-} from "./methods";
+import { createPaymentURL, getPaymentMethodChoice, injectReferenceToRequestIfNeeded } from "./methods";
 import type { SingleProduct, SingleProductVariant } from "./product.details.model";
 import { useCheckoutStore } from "./state";
 import {
@@ -66,7 +45,6 @@ import {
   type SnapshotAnswer,
 } from "./cart-snapshot";
 import { useCheckoutTextsConfig } from "./texts.context";
-import { getCheckoutText, type CheckoutTexts } from "./texts";
 import {
   orderStatusFromResponse,
   reconcilePendingOrder,
@@ -101,15 +79,8 @@ type CartProduct = {
 
 export interface CartMethods {
   checkIfApplePayIsAvailable(): Promise<boolean>;
-  getGooglePayConfiguration(args: { items: CartProduct[] }): Promise<
-    | {
-        isAvailable: true;
-        config: google.payments.api.PaymentDataRequest;
-      }
-    | {
-        isAvailable: false;
-      }
-  >;
+  /** The shop's Google Pay account; `null` when it takes none, or that cannot be read. */
+  getGooglePayShop(): Promise<GooglePayConfig | null>;
 
   addProduct(args: CartProduct): Promise<Err | void>;
 
@@ -172,49 +143,6 @@ export interface CartMethods {
     accept?: (lines: LocalCartLine[]) => boolean;
   }) => Promise<
     Err | { url: string; orderId?: string; projectId?: string }
-  >;
-
-  getApplePayPaymentRequest: (args?: {
-    expectedItems?: CartProduct[];
-  }) => Promise<Err | ApplePayJS.ApplePayPaymentRequest>;
-  /**
-   * Country, currency and total of the cart as the backend calculates them,
-   * for an Apple Pay session that has to be created before any request.
-   */
-  getApplePayPreview: (args: { items: CartProduct[] }) => Promise<
-    | Err
-    | {
-        countryCode: string;
-        currencyCode: string;
-        /** Major units, as Apple Pay wants them. */
-        totalAmount: string;
-        /** The delivery whose price is in the total. */
-        deliveryMethod?: string;
-      }
-  >;
-  completeApplePayPayment: (args: {
-    token: ApplePayJS.ApplePayPaymentToken;
-    /** What the sheet showed when the buyer approved it; the backend refuses to charge anything else. */
-    shown?: WalletShown;
-    shippingContact?: ApplePayJS.ApplePayPaymentContact;
-    billingContact?: ApplePayJS.ApplePayPaymentContact;
-  }) => Promise<
-    | Err
-    | {
-        isSuccess: boolean;
-        redirectURL?: string;
-      }
-  >;
-  completeGooglePayPayment: (args: {
-    paymentData: google.payments.api.PaymentData;
-    /** What the sheet showed when the buyer approved it; the backend refuses to charge anything else. */
-    shown?: WalletShown;
-  }) => Promise<
-    | Err
-    | {
-        isSuccess: boolean;
-        redirectURL?: string;
-      }
   >;
 
   justRedirectToPayment: (args: {
@@ -322,7 +250,6 @@ const CartProvider = ({
   const checkoutMethods = getCheckoutMethods(
     projectID,
     locale ?? textsConfig.locale,
-    textsConfig.texts,
   );
 
   return (
@@ -347,18 +274,9 @@ const askAboutOrder = throttleOrderStatus(async (order) =>
 
 /** What the buyer picked that changes the totals (for cache keys of wallet previews). */
 export function getCheckoutSelection() {
-  const { country, couponCode, selectedDeliveryMethod, postalCode } =
+  const { country, couponCode, selectedDeliveryMethod, postalCode, email } =
     getCheckout() ?? emptyCheckout;
-  return { country, couponCode, selectedDeliveryMethod, postalCode };
-}
-
-/**
- * The delivery of the cart before a wallet opens, as a function that puts it back. An open sheet writes the address of the
- * buyer to the cart; when it closes without a payment, the cart around the button must say the same as before.
- */
-export function keepDelivery() {
-  const { country, postalCode, selectedDeliveryMethod } = getCheckout();
-  return () => saveCheckout({ ...getCheckout(), country, postalCode, selectedDeliveryMethod });
+  return { country, couponCode, selectedDeliveryMethod, postalCode, email };
 }
 
 /** The lines of the cart right now, for the order that is about to be paid. */
@@ -376,7 +294,7 @@ export const storedCoupon = {
 };
 
 /** Removes the lines of a paid order from the cart, with the code of a link it was paid with; what was added since stays. */
-function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
+export function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
   const checkout = getCheckout();
   const projectID = getProjectID();
   const paidWith = takeOrderCoupon(checkout.couponCode);
@@ -390,16 +308,6 @@ function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
   });
   updateNumberOfProductsInCart();
   if (projectID != null) tellCartPaid(projectID, paidWith);
-}
-
-/** A cart paid in the page, by a wallet: all of it goes, and the code of the link does not come back with a reload. */
-export async function clearPaidCart(clearCart: () => Promise<unknown>) {
-  const { couponCode } = getCheckoutSelection();
-  await clearCart();
-  const projectID = getProjectID();
-  if (projectID == null) return;
-  forgetLinkCoupon(projectID, couponCode, { tell: false });
-  tellCartPaid(projectID, couponCode);
 }
 
 /** Asks the backend about the order the buyer left for, once at a time. */
@@ -437,7 +345,7 @@ type GetProductsArgs = {
 };
 
 // @ts-ignore
-const getProducts: (
+export const getProducts: (
   projectID: string,
   args?: GetProductsArgs,
 ) => Promise<
@@ -836,15 +744,7 @@ function getCheckout(): Checkout {
   }
 }
 
-/** The same products, pieces and choices, in any order. */
-function areSameLines(...carts: Pick<CartProduct, "productID" | "quantity" | "metadata">[][]): boolean {
-  const [one, other] = carts.map((lines) =>
-    lines.map(({ productID, quantity, metadata }) => JSON.stringify([productID, quantity, metadata ?? {}])).sort().join(),
-  );
-  return one === other;
-}
-
-async function addProducts(projectID: string, products: CartProduct[], { isWholeCart = false } = {}) {
+async function addProducts(projectID: string, products: CartProduct[]) {
   // Nothing is written to the snapshot before the line is saved (P6, N4).
   const latestProducts = await getProducts(projectID, {
     items: products.map((item, index) => ({ ...item, id: `price-check-${index}` })),
@@ -864,7 +764,6 @@ async function addProducts(projectID: string, products: CartProduct[], { isWhole
     return Err("item-ids-not-found", "notFound", missingIDs);
   }
 
-  if (isWholeCart) removeProductFromCheckout((getCheckout().products ?? []).map((line) => line.productID));
   const checkout = getCheckout();
   if (checkout.products == null) {
     checkout.products = [];
@@ -1118,8 +1017,7 @@ export function cartLinkRequest(
 export const getCheckoutMethods: (
   projectID: string,
   locale?: string,
-  texts?: Partial<CheckoutTexts>,
-) => CartMethods = (projectID, locale = getLocale(), texts) => {
+) => CartMethods = (projectID, locale = getLocale()) => {
   const newHost = getNewHostIfExist();
   if (newHost != null) {
     setCustomHost(newHost);
@@ -1140,102 +1038,19 @@ export const getCheckoutMethods: (
         return false;
       }
     },
-    async getGooglePayConfiguration(args: { items: CartProduct[] }): Promise<
-      | {
-          isAvailable: true;
-          config: google.payments.api.PaymentDataRequest;
-        }
-      | {
-          isAvailable: false;
-        }
-    > {
+    async getGooglePayShop(): Promise<GooglePayConfig | null> {
       if (typeof window == "undefined" || typeof document == "undefined") {
-        return {
-          isAvailable: false,
-        };
+        return null;
       }
-
       try {
-        const googlePayConfig = await resolveGooglePayConfiguration(projectID);
-        if (googlePayConfig?.isAvailable != true) {
-          return {
-            isAvailable: false,
-          };
-        }
-
-        const checkout = getCheckout();
-        if (checkout == null) {
-          console.log("checkout is null");
-          return {
-            isAvailable: false,
-          };
-        }
-
-        const products = await getProducts(projectID, {
-          locale,
-          items: args.items.map((el) => {
-            return {
-              id: Math.random().toString(36).substring(7),
-              quantity: el.quantity,
-              metadata: el.metadata,
-              productID: el.productID,
-            };
-          }),
-        });
-
-        if (isErr(products)) {
-          return {
-            isAvailable: false,
-          };
-        }
-        const result = await PublicApiClient.get(HOST).getPreOrderDetails({
-          items: products.map((el) =>
-            create(PreOrderItemSchema, {
-              id: el.productID,
-              quantity: el.quantity,
-            }),
-          ),
-          projectId: projectID,
-          // we can detect 5 the closest inpost pickup point based on shipping address.
-          postCode: checkout.postalCode,
-          couponCode: checkout.couponCode,
-          countryCode: checkout.country,
-          selectedDeliveryMethod: checkout.selectedDeliveryMethod,
-        });
-        if (result.totalAmount == null) {
-          return {
-            isAvailable: false,
-          };
-        }
-        const cartRequiresShipping =
-          products.find((el) => el.details?.isDeliverable == true) != null;
-
-        const mappedPaymentRequest = await mapGooglePayConfiguration({
-          items: products,
-          googlePayConfig: googlePayConfig,
-          checkout: checkout,
-          cartRequiresShipping: cartRequiresShipping,
-          result: result,
-          locale,
-          texts,
-        });
-        if (mappedPaymentRequest == null) {
-          return {
-            isAvailable: false,
-          };
-        }
-
-        return {
-          isAvailable: true,
-          config: mappedPaymentRequest,
-        };
+        const shop = await walletAvailability.googlePay(projectID);
+        return shop?.isAvailable === true ? shop : null;
       } catch (e) {
         console.error("Error resolving Google Pay configuration", e);
-        return {
-          isAvailable: false,
-        };
+        return null;
       }
     },
+
     async clearCart(): Promise<Err | void> {
       const empty = { ...emptyCheckout, products: [] };
       empty.country = getCheckout()?.country;
@@ -1466,350 +1281,6 @@ export const getCheckoutMethods: (
         };
       }
     },
-
-    async getApplePayPreview(args: {
-      items: CartProduct[];
-    }): Promise<
-      | Err
-      | { countryCode: string; currencyCode: string; totalAmount: string; deliveryMethod?: string }
-    > {
-      const checkout = getCheckout();
-      try {
-        const result = await PublicApiClient.get(HOST).getPreOrderDetails({
-          items: args.items.map((el) =>
-            create(PreOrderItemSchema, {
-              id: el.productID,
-              quantity: el.quantity,
-            }),
-          ),
-          projectId: projectID,
-          postCode: checkout.postalCode,
-          couponCode: checkout.couponCode,
-          countryCode: checkout.country,
-          selectedDeliveryMethod: checkout.selectedDeliveryMethod,
-        });
-        if (result.totalAmount == null || result.currency.length === 0) {
-          return Err("pre-order-unavailable", "internal");
-        }
-        return {
-          countryCode: result.country || checkout.country || "PL",
-          currencyCode: result.currency,
-          totalAmount: `${round(result.totalAmount / 100, 2)}`,
-          deliveryMethod: result.selectedDeliveryMethod,
-        };
-      } catch (e) {
-        console.warn("cannot load the Apple Pay preview", e);
-        return Err((e as { rawMessage?: string } | null)?.rawMessage === CANNOT_DELIVER ? CANNOT_DELIVER : "pre-order-unavailable", "internal");
-      }
-    },
-
-    async completeApplePayPayment(args: {
-      token: ApplePayJS.ApplePayPaymentToken;
-      shown?: WalletShown;
-      shippingContact?: ApplePayJS.ApplePayPaymentContact;
-      billingContact?: ApplePayJS.ApplePayPaymentContact;
-    }): Promise<
-      | Err
-      | {
-          isSuccess: boolean;
-          redirectURL?: string;
-        }
-    > {
-      const checkout = getCheckout();
-      if (checkout == null) {
-        return Err("Checkout not found");
-      }
-
-      const products = await getProducts(projectID, { locale });
-
-      if (isErr(products)) {
-        return products;
-      }
-
-      try {
-        let shippingName = args.shippingContact?.givenName;
-        if (args.shippingContact?.familyName != null) {
-          shippingName += " " + args.shippingContact?.familyName;
-        } else if (args.billingContact?.familyName != null) {
-          shippingName += " " + args.billingContact?.familyName;
-        }
-
-        let metadata: Record<string, string> = {};
-
-        const ref = getReferenceIfPossible();
-        if (ref != null) {
-          metadata["ref"] = ref;
-        }
-
-        const result = await PublicApiClient.get(HOST).authorizeOneClickPayment(
-          {
-            gateway: OneClickAuthorizePaymentRequest_Gateway.APPLE_PAY,
-            paymentData: JSON.stringify(args.token.paymentData),
-            paymentMethod: JSON.stringify(args.token.paymentMethod),
-            transactionIdentifier: args.token.transactionIdentifier,
-            order: create(GetPreOrderDetailsRequestSchema, {
-              items: products.map((el) => ({
-                id: el.productID,
-                quantity: el.quantity,
-              })),
-              couponCode: checkout.couponCode,
-              email:
-                args.shippingContact?.emailAddress ??
-                args.billingContact?.emailAddress ??
-                checkout.email ??
-                undefined,
-              phone:
-                args.shippingContact?.phoneNumber ??
-                args.billingContact?.phoneNumber ??
-                undefined,
-              // The sheet's own choice: a buyer who keeps the first method picks nothing.
-              ...paidDelivery(args.shown, checkout.selectedDeliveryMethod, checkout.country),
-              postCode: checkout.postalCode,
-              projectId: projectID,
-            }),
-            shownTotalMinor: args.shown?.totalMinor,
-            shippingAddress: create(AddressSchema, {
-              line1: args.shippingContact?.addressLines?.[0] ?? "",
-              city: args.shippingContact?.locality ?? "",
-              country: args.shippingContact?.countryCode ?? "",
-              zipCode: args.shippingContact?.postalCode ?? "",
-              name: shippingName,
-            }),
-            billingAddress: create(BillingAddressSchema, {
-              name:
-                args.billingContact?.givenName ??
-                "" + " " + (args.billingContact?.familyName ?? ""),
-              line1: args.billingContact?.addressLines?.[0] ?? "",
-              city: args.billingContact?.locality ?? "",
-              country: args.billingContact?.countryCode ?? "",
-              zipCode: args.billingContact?.postalCode ?? "",
-            }),
-            metadata:
-              Object.keys(metadata).length > 0
-                ? JSON.stringify(metadata)
-                : undefined,
-          },
-          { headers: analyticsVisitorHeaders(projectID) },
-        );
-
-        return {
-          isSuccess: result.isSuccess,
-          redirectURL: result.redirectUrl,
-        };
-      } catch (error) {
-        console.error(error);
-        return walletPaymentError(error);
-      }
-    },
-
-    async completeGooglePayPayment(args: {
-      paymentData: google.payments.api.PaymentData;
-      shown?: WalletShown;
-    }): Promise<
-      | Err
-      | {
-          isSuccess: boolean;
-          redirectURL?: string;
-        }
-    > {
-      const checkout = getCheckout();
-      if (checkout == null) {
-        return Err("Checkout not found");
-      }
-
-      const products = await getProducts(projectID, { locale });
-
-      if (isErr(products)) {
-        return products;
-      }
-
-      try {
-        let shippingName = args.paymentData.shippingAddress?.name;
-
-        let metadata: Record<string, string> = {};
-
-        const ref = getReferenceIfPossible();
-        if (ref != null) {
-          metadata["ref"] = ref;
-        }
-
-        const result = await PublicApiClient.get(HOST).authorizeOneClickPayment(
-          {
-            gateway: OneClickAuthorizePaymentRequest_Gateway.GOOGLE_PAY,
-            paymentData:
-              args.paymentData.paymentMethodData.tokenizationData.token,
-            paymentMethod: args.paymentData.paymentMethodData.type,
-            transactionIdentifier: "",
-            order: create(GetPreOrderDetailsRequestSchema, {
-              items: products.map((el) => ({
-                id: el.productID,
-                quantity: el.quantity,
-              })),
-              couponCode: checkout.couponCode,
-              email: args.paymentData.email ?? undefined,
-              phone: args.paymentData.shippingAddress?.phoneNumber ?? undefined,
-              ...paidDelivery(
-                args.shown,
-                args.paymentData.shippingOptionData?.id ?? checkout.selectedDeliveryMethod,
-                checkout.country,
-              ),
-              postCode: args.paymentData.shippingAddress?.postalCode,
-              projectId: projectID,
-            }),
-            shownTotalMinor: args.shown?.totalMinor,
-            shippingAddress: create(AddressSchema, {
-              line1: args.paymentData.shippingAddress?.address1 ?? "",
-              city: args.paymentData.shippingAddress?.locality ?? "",
-              country: args.paymentData.shippingAddress?.countryCode ?? "",
-              zipCode: args.paymentData.shippingAddress?.postalCode ?? "",
-              name: shippingName,
-            }),
-            billingAddress: create(BillingAddressSchema, {
-              name: args.paymentData.paymentMethodData.info?.billingAddress
-                ?.name,
-              line1:
-                args.paymentData.paymentMethodData.info?.billingAddress
-                  ?.address1 ?? "",
-              city:
-                args.paymentData.paymentMethodData.info?.billingAddress
-                  ?.locality ?? "",
-              country:
-                args.paymentData.paymentMethodData.info?.billingAddress
-                  ?.countryCode ?? "",
-              zipCode:
-                args.paymentData.paymentMethodData.info?.billingAddress
-                  ?.postalCode ?? "",
-            }),
-            metadata:
-              Object.keys(metadata).length > 0
-                ? JSON.stringify(metadata)
-                : undefined,
-          },
-          { headers: analyticsVisitorHeaders(projectID) },
-        );
-
-        return {
-          isSuccess: result.isSuccess,
-          redirectURL: result.redirectUrl,
-        };
-      } catch (error) {
-        console.error(error);
-        return walletPaymentError(error);
-      }
-
-      return {
-        isSuccess: true,
-      };
-    },
-
-    async getApplePayPaymentRequest(args?: {
-      expectedItems?: CartProduct[];
-    }): Promise<Err | ApplePayJS.ApplePayPaymentRequest> {
-      const checkout = getCheckout();
-      if (checkout == null) {
-        return Err("Checkout not found");
-      }
-      // The button in the cart pays for the lines that are there: they are not taken out and put back, which would show
-      // an empty cart, and leave it empty when the products cannot be read. A button on a page replaces them.
-      const expected = args?.expectedItems ?? [];
-      if (expected.length > 0 && !areSameLines(checkout.products ?? [], expected)) {
-        const failed = await addProducts(projectID, expected, { isWholeCart: true });
-        if (isErr(failed)) return failed;
-      }
-
-      const products = await getProducts(projectID, { locale });
-
-      if (isErr(products)) {
-        return products;
-      }
-
-      const result = await PublicApiClient.get(HOST).getPreOrderDetails({
-        items: products.map((el) =>
-          create(PreOrderItemSchema, {
-            id: el.productID,
-            quantity: el.quantity,
-          }),
-        ),
-        projectId: projectID,
-        // we can detect 5 the closest inpost pickup point based on shipping address.
-        postCode: checkout.postalCode,
-        couponCode: checkout.couponCode,
-        countryCode: checkout.country,
-        selectedDeliveryMethod: checkout.selectedDeliveryMethod,
-      });
-
-      const items = products.map((el) => {
-        return {
-          amount: `${round(
-            (el.quantity *
-              (el.details?.pricing?.effectivePrice ?? el.details?.price ?? 0)) /
-              100,
-            2,
-          )}`,
-          label: el.details?.name + " - " + el.quantity,
-          type: "final" as ApplePayJS.ApplePayLineItemType,
-        };
-      });
-
-      if (result.selectedDeliveryMethod != null) {
-        const deliveryMethod = result.methods.find(
-          (el) => el.id == result.selectedDeliveryMethod,
-        );
-        if (deliveryMethod != null) {
-          items.push({
-            amount: `${round(deliveryMethod.amount / 100, 2)}`,
-            label: deliveryMethod.name,
-            type: "final" as ApplePayJS.ApplePayLineItemType,
-          });
-        }
-      }
-
-      if (result.couponCode != null && result.couponValue != null) {
-        items.push({
-          amount: `-${round(result.couponValue / 100, 2)}`,
-          label: result.couponCode,
-          type: "final" as ApplePayJS.ApplePayLineItemType,
-        });
-      }
-
-      return {
-        countryCode: result.country || checkout.country || "PL",
-        merchantCapabilities: [
-          "supports3DS",
-          "supportsCredit",
-          "supportsDebit",
-        ],
-        supportedNetworks: ["visa", "masterCard"],
-        total: {
-          amount: `${round((result.totalAmount ?? 0) / 100, 2)}`,
-          label: getCheckoutText("paymentForCart", locale, texts),
-          type: "final",
-        },
-        shippingMethods: result.methods.map((el) => ({
-          amount: `${round(el.amount / 100, 2)}`,
-          detail: el.description ?? "",
-          identifier: el.id,
-          label: el.name,
-          dateComponentsRange: {
-            startDateComponents: {
-              days: el.minDays ?? 1,
-              hours: 0,
-              months: 0,
-              years: 0,
-            } satisfies ApplePayJS.ApplePayDateComponents,
-            endDateComponents: {
-              days: el.maxDays ?? 14,
-              hours: 0,
-              months: 0,
-              years: 0,
-            } satisfies ApplePayJS.ApplePayDateComponents,
-          },
-        })),
-        lineItems: items,
-        currencyCode:
-          result.currency || products[0]?.details?.currency || "PLN",
-      };
-    },
   };
 };
 
@@ -1841,10 +1312,6 @@ export function warmWalletAvailability(projectID: string): void {
     return;
   }
   walletAvailability.googlePay(projectID).catch(() => {});
-}
-
-function resolveGooglePayConfiguration(projectID: string) {
-  return walletAvailability.googlePay(projectID);
 }
 
 function resolveProductDetailsFromSingleProduct(

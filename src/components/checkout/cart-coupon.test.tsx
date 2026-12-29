@@ -94,6 +94,7 @@ beforeEach(() => {
   struck = [];
   withoutCode = undefined;
   toCode = undefined;
+  product.variants[0]!.isDeliverable = false;
   deliveryAnswer = undefined;
   deliveryAsked = [];
   ownDiscounts = () => new Response("{}", { status: 404 });
@@ -183,7 +184,6 @@ const status = () => $('[data-bitsnap-checkout-part="coupon"]')?.getAttribute("d
 async function openSentCart() {
   product.variants[0]!.isDeliverable = true;
   await openCart();
-  product.variants[0]!.isDeliverable = false;
 }
 const comeBack = () => React.act(async () => void page.win.document.dispatchEvent(new page.win.Event("visibilitychange", { bubbles: true })));
 

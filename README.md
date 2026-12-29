@@ -84,14 +84,25 @@ defaults, overridable through `texts`).
   products, as on the order page. Before, such a code took the discount off the whole cart, also off other products.
 - **Changed: `couponCode` always gives a real discount.** The checkout then opens the Bitsnap order page, also in a shop
   that goes straight to the page of its payment gateway without a code.
-- **Changed: Apple Pay and Google Pay with a code** open only with the server's total of this cart and code. Until then the
-  button is dimmed; without a total there is none, and the checkout works. Goods that no delivery method of the shop can
-  bring have no wallet button, also without a code: the server refuses such a payment.
-- **Fixed: Apple Pay and Google Pay leave the cart alone.** A press on Apple Pay took the lines out of the cart and put them
-  back, and an address chosen in the sheet stayed in the cart after the buyer closed it. The cart then showed one total and
-  asked the server about another country. Now the lines stay, and the delivery is put back when nothing was paid. Your
-  statistics get no false "removed from cart" and "added to cart" from a press any more.
-- **Fixed: why a wallet payment failed** stays in the cart, also when the button goes away because the new total is not known.
+- **Changed: Apple Pay and Google Pay open only with the server's total of this cart**, with a code or without one. Until
+  then the button is dimmed; without a total there is none, and the checkout works. Goods that no delivery method of the
+  shop can bring have no wallet button: the server refuses such a payment. Goods that are not sent ask for the e-mail and
+  show the final amount from the start.
+- **Changed: an `<ApplePayButton>` or `<GooglePayButton>` on a page pays for its own `items`** and leaves the cart alone.
+  Before, it put its items in the place of the cart.
+- **Changed: what the buyer picks in the sheet stays in the sheet.** The country, the delivery and a code typed there are
+  about that one payment. Nothing of it is written to the cart, also when the page closes in the middle.
+- **Fixed: a payment is about the lines the sheet was opened with.** Lines changed meanwhile, for example in another tab,
+  stop the payment and stay in the cart. A paid order takes exactly its own lines out.
+- **Fixed: a page of the bank is not a payment.** When the payment goes on there, the cart and the code stay until the order
+  is paid.
+- **Fixed: the text under the button says why** nothing was paid: the price changed, the cart changed, no delivery to this
+  address, or it did not work. It stays when the button goes away. When no answer comes to the payment, the cart does not
+  say that it failed: it asks about the order and then says what happened. New keys of `texts`: `walletCartChanged`,
+  `walletNoDelivery`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`, `walletOtherDiscount`.
+- **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
+  buyer's language; both sheets add up to their total.
+- **Fixed: your statistics** get no false "removed from cart" and "added to cart" from a press on Apple Pay any more.
 - **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
 
 ## 1.61.0
@@ -1273,8 +1284,9 @@ texts are the `coupon...` keys of `texts`.
 
 - **Your site uses `?coupon=` for something else:** `<BitsnapCheckout couponLinks={false} />`. The cart then neither reads
   nor changes that parameter.
-- **Your site sets a code itself** (`setCouponCodeIfPossible`), or the buyer types one in the Apple Pay sheet: a link never
-  replaces it, and it stays after a purchase.
+- **Your site sets a code itself** (`setCouponCodeIfPossible`): a link never replaces it, and it stays after a purchase. A
+  code typed in the Apple Pay sheet is about that payment only. One that does not work for the cart is refused in the sheet,
+  and the code of the cart stays.
 - **Codes for chosen e-mails and club members** do not work with the express buttons, which learn the e-mail with the
   payment. `[data-bitsnap-checkout-notice="wallets-without-coupon"]` says so above them, with both prices when they are known
   (`couponWalletPrices`), else in general words (`couponNotInWallets`).
@@ -1283,8 +1295,10 @@ texts are the `coupon...` keys of `texts`.
   they wait, inert, while it is checked. For anybody else nothing changes.
 - **Apple Pay and Google Pay charge only the amount of their sheet.** When the price changed since, the backend charges
   nothing, and the text under the button says so (`walletPriceChanged`).
-- **An Apple Pay sheet that cannot go on closes.** When the shop does not answer after the press or while the sheet is
-  open, the text under the button says that the payment failed (`expressFailed`), with a code and without one.
+- **An Apple Pay sheet that cannot go on closes.** Every question has a time limit of 15 seconds, the payment 25. Then the
+  text under the button says that the payment failed (`expressFailed`). A payment without an answer is looked up first
+  (`walletChecking`), and only then the buyer reads what happened (`expressConfirmed`, `expressFailed` or, when it cannot be
+  found out, `walletUnchecked`).
 - **The Bitsnap API must know coupon links first.** Against an older API the cart cannot show what the code gives: it says
   that the code is checked at the payment.
 

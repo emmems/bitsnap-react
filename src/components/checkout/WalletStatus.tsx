@@ -1,10 +1,12 @@
 import React from "react";
-import { useCheckoutText } from "./texts.context";
+import type { CheckoutTextKey } from "./texts";
+import { useCheckoutTextResolver } from "./texts.context";
+import type { WalletFailure } from "./wallet-session";
 
-/** `price`: nothing was charged, the amount changed since the sheet showed it. */
-export type WalletFailure = "price" | "failed";
+/** `paid`: found out after a payment without an answer. */
+export type WalletNews = WalletFailure | "paid";
 
-export type Failures = { apple?: WalletFailure; google?: WalletFailure };
+export type Failures = { apple?: WalletNews; google?: WalletNews };
 /** Kept by the cart: it takes a button away when its price is no longer known, and the buyer still has to read why. */
 export const WalletFailures = React.createContext<ReturnType<typeof React.useState<Failures>> | undefined>(undefined);
 
@@ -14,31 +16,31 @@ export function useWalletFailure(wallet: keyof Failures) {
   const [failures, setFailures] = React.useContext(WalletFailures) ?? own;
   return [
     failures?.[wallet],
-    (failure: WalletFailure | undefined) => setFailures((all) => ({ ...all, [wallet]: failure })),
+    (failure: WalletNews | undefined) => setFailures((all) => ({ ...all, [wallet]: failure })),
   ] as const;
 }
+
+const TEXTS: Record<WalletNews, CheckoutTextKey> = {
+  price: "walletPriceChanged",
+  cart: "walletCartChanged",
+  delivery: "walletNoDelivery",
+  failed: "expressFailed",
+  unknown: "walletChecking",
+  unchecked: "walletUnchecked",
+  paid: "expressConfirmed",
+};
 
 /**
  * The status under a wallet button: a spinner and a visually hidden "Confirming your payment…" while the payment is
  * confirmed, then why it did not go through. On the page before that, so the text is announced (a region added with
  * its text is often silent); its own attribute styles it outside the cart too.
  */
-export function WalletStatus({ busy = false, failure }: { busy?: boolean; failure?: WalletFailure }) {
-  const pendingText = useCheckoutText("expressPending");
-  const priceText = useCheckoutText("walletPriceChanged");
-  const failedText = useCheckoutText("expressFailed");
+export function WalletStatus({ busy = false, failure }: { busy?: boolean; failure?: WalletNews }) {
+  const text = useCheckoutTextResolver();
   return (
     <span role="status" data-bitsnap-checkout-part="wallet-busy">
-      {busy ? (
-        <>
-          <span className="bsc-spinner" aria-hidden="true" />
-          <span data-bitsnap-checkout-part="sr">{pendingText}</span>
-        </>
-      ) : failure === "price" ? (
-        priceText
-      ) : failure === "failed" ? (
-        failedText
-      ) : null}
+      {busy || failure === "unknown" ? <span className="bsc-spinner" aria-hidden="true" /> : null}
+      {busy ? <span data-bitsnap-checkout-part="sr">{text("expressPending")}</span> : failure != null ? text(TEXTS[failure]) : null}
     </span>
   );
 }

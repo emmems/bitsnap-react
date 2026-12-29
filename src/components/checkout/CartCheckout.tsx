@@ -107,6 +107,8 @@ export function CartOptions() {
   } = useCheckoutBlock();
   const { coupon } = money;
   const walletFailures = React.useState<Failures>();
+  const [failures, setFailures] = walletFailures;
+  const walletNews = failures?.apple ?? failures?.google;
   const walletsNoteId = React.useId();
   const text = useCheckoutTextResolver();
   const walletsRef = React.useRef<HTMLDivElement>(null);
@@ -137,8 +139,11 @@ export function CartOptions() {
   React.useEffect(() => {
     if (hasLines) {
       void loadExpressArea();
+      return;
     }
-  }, [hasLines]);
+    // A payment that went through emptied the cart: the text about it is not about the next cart.
+    return () => setFailures(undefined);
+  }, [hasLines, setFailures]);
 
   const options = useCheckoutSlot("options");
   const countryLabel = useCheckoutSlot("countryLabel");
@@ -147,7 +152,8 @@ export function CartOptions() {
   const orText = useCheckoutText("orDivider");
 
   if (!shown) {
-    return null;
+    // The cart is empty: what became of a payment that had no answer is still said.
+    return <WalletStatus failure={walletNews} />;
   }
   const hasCountries = countries != null && countries.length > 1;
   const showWalletsNote = wallets.inert && unavailable.length === 0;
@@ -209,7 +215,7 @@ export function CartOptions() {
           </p>
         </div>
       )}
-      {!wallets.mounted && <WalletStatus failure={walletFailures[0]?.apple ?? walletFailures[0]?.google} />}
+      {!wallets.mounted && <WalletStatus failure={walletNews} />}
 
       {hasCountries && (
         <div className="bsc-field">

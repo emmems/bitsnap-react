@@ -1594,7 +1594,8 @@ describe("request graph and wallet availability (slice 5)", () => {
     await settle();
     assert.equal(wallets(), area, "kept mounted");
     assert.ok(button.isConnected, "the loaded button stays");
-    assert.equal(button.closest("[inert]"), area, "the button sits in the inert container");
+    // The button waits for the total of the new lines as well, so the nearest inert place may be its own.
+    assert.ok(area.hasAttribute("inert") && area.contains(button), "the button sits in the inert container");
     assert.equal(area.getAttribute("aria-disabled"), "true");
     assert.equal(area.style.pointerEvents, "none");
     assert.ok(doc().querySelector('[data-bitsnap-checkout-notice="wallets-updating"]'));

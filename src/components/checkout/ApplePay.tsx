@@ -1,33 +1,25 @@
 import ApplePayButtonModule from "apple-pay-button";
-import { PublicApiClient } from "src/public.api.client";
-import CartProvider, {
-  clearPaidCart,
-  getCheckoutSelection,
-  getProjectID,
-  keepDelivery,
-  useCartProvider,
-} from "./CartProvider";
-import { HOST } from "./constants";
-import { isErr } from "./lib/err";
-import { currentProjectID } from "./project-id";
-import { round } from "./lib/round.number";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import React from "react";
-import {
-  reportCheckoutStarted,
-  walletEventItems,
-} from "@/src/analytics/shop-tools";
-import { sendAnalyticEvent } from "./frontent.analytics";
-import { useCheckoutText } from "./texts.context";
-import { useCheckoutStore } from "./state";
-import { CANNOT_DELIVER, isPriceChanged, shownTotal, waitingPlace, walletButton } from "./wallet-shown";
-import { useWalletFailure, WalletStatus } from "./WalletStatus";
 import {
   InstrumentProvider,
   useInstrument,
   useInstrumentContext,
   type AnalyticsOption,
 } from "@/src/analytics/instrument";
+import {
+  reportCheckoutStarted,
+  walletEventItems,
+} from "@/src/analytics/shop-tools";
+import { PublicApiClient } from "src/public.api.client";
+import { applePayment, applePayRequest, applePaySheet } from "./apple.pay.mapper";
+import CartProvider, { useCartProvider } from "./CartProvider";
+import { HOST } from "./constants";
+import { sendAnalyticEvent } from "./frontent.analytics";
+import { currentProjectID } from "./project-id";
+import { useWallet, waitingPlace } from "./use-wallet";
+import { failureOf, within, type WalletQuote } from "./wallet-session";
+import { WalletStatus } from "./WalletStatus";
 
 // A CommonJS package with a `default` export: bundlers unwrap it, Node's own
 // ESM loader (server rendering of the unbundled library) does not. Read when
@@ -90,6 +82,9 @@ export type Props = {
   analytics?: AnalyticsOption;
 };
 
+/** The buyer is told that the payment is done before the page of the bank opens. */
+const REDIRECT_AFTER_MS = 2000;
+
 function ApplePayButtonComponent({
   style,
   buttonType,
@@ -97,89 +92,27 @@ function ApplePayButtonComponent({
   items,
   onClick,
 }: Props) {
-  const {
-    checkIfApplePayIsAvailable,
-    getApplePayPaymentRequest,
-    completeApplePayPayment,
-    setCountry,
-    setCouponCodeIfPossible,
-    setDeliveryMethod,
-    setEmail,
-    setPostalCode,
-    clearCart,
-    getApplePayPreview,
-  } = useCartProvider();
+  const { checkIfApplePayIsAvailable } = useCartProvider();
   const instrument = useInstrumentContext();
-  const paymentForCartText = useCheckoutText("paymentForCart");
-  const queryClient = useQueryClient();
-  const [failure, setFailure] = useWalletFailure("apple");
-  const { data: isApplePayAvailable } = useQuery({
+  const { data: isAvailable = false } = useQuery({
     queryKey: ["is-apple-pay-available"],
     queryFn: checkIfApplePayIsAvailable,
   });
-  const itemsKey = items.map((el) => `${el.id}:${el.quantity}`).join(",");
-  const selection = getCheckoutSelection();
-  const { data: preview, isFetching } = useQuery({
-    queryKey: [
-      "apple-pay-preview",
-      itemsKey,
-      selection.country ?? "",
-      selection.couponCode ?? "",
-      selection.selectedDeliveryMethod ?? "",
-      selection.postalCode ?? "",
-    ],
-    queryFn: () =>
-      getApplePayPreview({
-        items: items.map((el) => ({
-          productID: el.id,
-          quantity: el.quantity,
-          metadata: el.metadata,
-        })),
-      }),
-    enabled: isApplePayAvailable === true,
-  });
-  if (isApplePayAvailable != true) {
+  const { quote, place, failure, setFailure, start, explain, text } = useWallet("apple", items, isAvailable);
+  if (!isAvailable) {
     return null;
   }
-  const isAnswered = preview != null && !isErr(preview);
-  const button = walletButton({
-    code: selection.couponCode,
-    // After a refused payment the last answer is known to be old.
-    isWaiting: preview === undefined || (failure === "price" && isFetching),
-    isAnswered,
-  });
-  if (button === "off" || (isErr(preview) && preview.error === CANNOT_DELIVER)) {
+  if (place === "off") {
     return failure == null ? null : <WalletStatus failure={failure} />;
   }
-  // The backend's answer when it is there; else, without a code, the cart's own currency and
-  // total, with no delivery in it (it is added once the buyer picks a method).
-  const loadedPreview =
-    isAnswered
-      ? preview
-      : {
-          countryCode: selection.country || "PL",
-          currencyCode: items[0]?.currency ?? "PLN",
-          totalAmount: `${round(
-            items.reduce((acc, item) => acc + item.price * item.quantity, 0) /
-              100,
-            2,
-          )}`,
-          deliveryMethod: undefined,
-        };
 
-  const expectedItems = items.map((el) => ({
-    productID: el.id,
-    quantity: el.quantity,
-    metadata: el.metadata,
-  }));
-
-  async function beginSession() {
-    let reported = false;
+  async function pay(opensWith: WalletQuote) {
+    let isReported = false;
     const report = (outcome: "success" | "fail" | "cancel") => {
-      if (reported) {
+      if (isReported) {
         return;
       }
-      reported = true;
+      isReported = true;
       instrument.track("apple_pay_result", { outcome });
     };
     instrument.track("apple_pay_clicked", {});
@@ -187,230 +120,127 @@ function ApplePayButtonComponent({
       gateway: "apple_pay",
       method: "apple_pay",
     });
+    const { currency } = opensWith;
     sendAnalyticEvent({
       event: "initiateCheckout",
-      items: items.map((el) => ({
-        id: el.id,
-        name: el.name,
-        price: el.price,
-        quantity: el.quantity,
-        currency: loadedPreview.currencyCode,
-      })),
+      items: items.map(({ id, name, price, quantity }) => ({ id, name, price, quantity, currency })),
     });
-    reportCheckoutStarted({
-      currency: loadedPreview.currencyCode,
-      items: walletEventItems(items),
-    });
-    const requiresShipping =
-      items.find((el) => el.isDeliverable === true) != null;
-    // The session has to be created inside the click, so country, currency
-    // and total come from the backend's answer that was loaded beforehand.
+    reportCheckoutStarted({ currency, items: walletEventItems(items) });
     setFailure(undefined);
-    let shown = shownTotal(loadedPreview.totalAmount, {
-      deliveryMethod: loadedPreview.deliveryMethod,
-      country: selection.country,
-    });
-    /** The backend puts the chosen delivery first: the sheet has it selected. */
-    const show = (request: ApplePayJS.ApplePayPaymentRequest) => {
-      shown = shownTotal(request.total.amount, {
-        deliveryMethod: request.shippingMethods?.[0]?.identifier,
-        country: getCheckoutSelection().country,
-      });
+
+    const payment = start(opensWith);
+    const sheetOf = (quote: WalletQuote) => {
+      const { total, lineItems, shippingMethods } = applePaySheet(quote, text);
+      return { newTotal: total, newLineItems: lineItems, newShippingMethods: shippingMethods };
     };
-    const session = new ApplePaySession(14, {
-      countryCode: loadedPreview.countryCode,
-      merchantCapabilities: ["supports3DS"],
-      supportedNetworks: ["visa", "masterCard"],
-      currencyCode: loadedPreview.currencyCode,
-      total: {
-        amount: loadedPreview.totalAmount,
-        label: paymentForCartText,
-        type: "pending",
-      },
-      // Delivery is added once the buyer picks a contact and a method.
-      lineItems: items.map(
-        (item) =>
-          ({
-            amount: `${round((item.price * item.quantity) / 100, 2)}`,
-            label: item.name,
-            type: "final",
-          } as ApplePayJS.ApplePayLineItem)
-      ),
-      ...(requiresShipping
-        ? {
-            shippingMethods: [],
-            supportsCouponCode: true,
-            requiredBillingContactFields: [
-              "name",
-              "email",
-              "postalAddress",
-              "phone",
-            ],
-            requiredShippingContactFields: [
-              "name",
-              "email",
-              "postalAddress",
-              "phone",
-            ],
-          }
-        : {}),
-    });
-    /** The total of the cart as it is now; throws when it cannot be had. */
-    const ask = async () => {
-      const request = await getApplePayPaymentRequest({ expectedItems });
-      if (isErr(request)) throw request.error;
-      return request;
-    };
-    const fail = (error: unknown) => {
+    let sheet: ApplePaySession | undefined;
+    let isOver = false;
+    /** The sheet goes, and the text under the button says why. */
+    const stop = (error: unknown) => {
+      if (isOver) return;
+      isOver = true;
       console.error("Apple Pay cannot go on:", error);
       report("fail");
-      setFailure("failed");
+      void explain(error, payment);
+      try {
+        sheet?.abort();
+      } catch {
+        // It was not open.
+      }
     };
-    await onClick?.();
-    try {
-      await ask();
-    } catch (error) {
-      return fail(error);
-    }
-
-    let isClosed = false;
-    const putBackDelivery = keepDelivery();
-    session.oncancel = (event) => {
-      console.log("ApplePaySession cancelled", event);
-      isClosed = true;
-      putBackDelivery();
-      report("cancel");
-    };
-    /** A question of the open sheet. Without an answer the sheet closes, and the text under the button says so. */
+    /** A question of the open sheet: one that cannot be answered closes it. */
     const answering =
       <E,>(answer: (event: E) => Promise<void>) =>
       async (event: E) => {
         try {
           await answer(event);
         } catch (error) {
-          if (isClosed) return;
-          isClosed = true;
-          putBackDelivery();
-          fail(error);
-          session.abort();
+          stop(error);
         }
       };
 
-    session.onvalidatemerchant = answering(async (event) => {
-      const { merchantSession } = await PublicApiClient.get(HOST).applePayValidateMerchant({
-        validationUrl: event.validationURL,
-        projectId: getProjectID(),
-      });
-      session.completeMerchantValidation(JSON.parse(merchantSession));
-    });
+    try {
+      // Safari wants the session inside the press, so it is made with the total from before.
+      const session = (sheet = new ApplePaySession(14, applePayRequest(opensWith, text)));
+      await onClick?.();
+      await payment.confirm();
 
-    session.onshippingmethodselected = answering(async (event) => {
-      instrument.track("delivery_method_selected", {
-        method: event.shippingMethod.identifier,
+      session.oncancel = () => {
+        isOver = true;
+        report("cancel");
+      };
+      session.onvalidatemerchant = answering(async ({ validationURL }) => {
+        const { merchantSession } = await within(
+          PublicApiClient.get(HOST).applePayValidateMerchant({ validationUrl: validationURL, projectId: currentProjectID() }),
+        );
+        session.completeMerchantValidation(JSON.parse(merchantSession));
       });
-      await setDeliveryMethod(event.shippingMethod.identifier);
-      const apRequest = await ask();
-      show(apRequest);
-      session.completeShippingMethodSelection({
-        newTotal: apRequest.total,
-        newLineItems: apRequest.lineItems,
-        newShippingMethods: apRequest.shippingMethods,
+      session.onshippingmethodselected = answering(async ({ shippingMethod: { identifier } }) => {
+        instrument.track("delivery_method_selected", { method: identifier });
+        session.completeShippingMethodSelection(sheetOf(await payment.choose({ deliveryMethod: identifier })));
       });
-    });
-
-    session.onshippingcontactselected = answering(async (event) => {
-      if (event.shippingContact.countryCode != null) {
-        await setCountry(event.shippingContact.countryCode);
-      }
-      if (event.shippingContact.postalCode != null) {
-        await setPostalCode(event.shippingContact.postalCode);
-      }
-      if (event.shippingContact.phoneNumber != null) {
-        await setEmail(event.shippingContact.emailAddress);
-      }
-      const apRequest = await ask();
-      show(apRequest);
-      session.completeShippingContactSelection({
-        newLineItems: apRequest.lineItems,
-        newTotal: apRequest.total,
-        newShippingMethods: apRequest.shippingMethods,
-      });
-    });
-
-    session.oncouponcodechanged = answering(async (event) => {
-      const result = await setCouponCodeIfPossible(event.couponCode);
-      const apRequest = await ask();
-      show(apRequest);
-      session.completeCouponCodeChange({
-        errors: isErr(result)
-          ? [new ApplePayError("couponCodeInvalid")]
-          : undefined,
-        newTotal: apRequest.total,
-        newLineItems: apRequest.lineItems,
-        newShippingMethods: apRequest.shippingMethods,
-      });
-    });
-
-    session.onpaymentauthorized = async (event) => {
-      instrument.track("payment_submitted", {
-        gateway: "apple_pay",
-        method: "apple_pay",
-      });
-      try {
-        const result = await completeApplePayPayment({
-          token: event.payment.token,
-          shown,
-          billingContact: event.payment.billingContact,
-          shippingContact: event.payment.shippingContact,
-        });
-        if (isErr(result)) {
-          console.log("apple pay error", result);
-          report("fail");
-          setFailure(isPriceChanged(result) ? "price" : "failed");
-          if (isPriceChanged(result)) {
-            void queryClient.invalidateQueries({ queryKey: ["apple-pay-preview"] });
-            useCheckoutStore.setState((state) => ({ walletPriceChanges: state.walletPriceChanges + 1 }));
-          }
-          session.completePayment({
-            status: ApplePaySession.STATUS_FAILURE,
+      session.onshippingcontactselected = answering(async ({ shippingContact: { countryCode, postalCode } }) => {
+        try {
+          const quote = await payment.choose({
+            ...(countryCode ? { country: countryCode } : {}),
+            ...(postalCode ? { postCode: postalCode } : {}),
           });
-          return;
+          setFailure(undefined);
+          session.completeShippingContactSelection(sheetOf(quote));
+        } catch (error) {
+          if (failureOf(error) !== "delivery" || isOver) throw error;
+          // The buyer can pick another address in the sheet, and reads the same under the button when they leave it.
+          setFailure("delivery");
+          session.completeShippingContactSelection({
+            ...sheetOf(payment.quote()),
+            newShippingMethods: [],
+            errors: [new ApplePayError("addressUnserviceable", undefined, text("walletNoDelivery"))],
+          });
         }
-
-        if (result.redirectURL) {
-          setTimeout(() => {
-            open(result.redirectURL, "_self");
-          }, 2000);
+      });
+      session.oncouponcodechanged = answering(async ({ couponCode }) => {
+        const works = await payment.tryCode(couponCode ?? "");
+        session.completeCouponCodeChange({
+          ...sheetOf(payment.quote()),
+          errors: works ? undefined : [new ApplePayError("couponCodeInvalid", undefined, text("walletCodeInvalid"))],
+        });
+      });
+      session.onpaymentauthorized = async (event) => {
+        instrument.track("payment_submitted", {
+          gateway: "apple_pay",
+          method: "apple_pay",
+        });
+        try {
+          const { redirectURL } = await payment.pay(applePayment(event.payment));
+          setFailure(undefined);
+          report("success");
+          session.completePayment({ status: ApplePaySession.STATUS_SUCCESS });
+          if (redirectURL != null) setTimeout(() => open(redirectURL, "_self"), REDIRECT_AFTER_MS);
+        } catch (error) {
+          // Another card can be tried in the sheet. After any other reason its amount is old, or nobody knows what happened.
+          if (failureOf(error) !== "failed") return stop(error);
+          report("fail");
+          void explain(error);
+          session.completePayment({ status: ApplePaySession.STATUS_FAILURE });
         }
-        report(result.isSuccess ? "success" : "fail");
-        session.completePayment({
-          status: result.isSuccess
-            ? ApplePaySession.STATUS_SUCCESS
-            : ApplePaySession.STATUS_FAILURE,
-        });
-
-        if (result.isSuccess) void clearPaidCart(clearCart);
-      } catch (e) {
-        fail(e);
-        session.completePayment({
-          status: ApplePaySession.STATUS_FAILURE,
-        });
-      }
-      // event.complete(ApplePaySession.STATUS_SUCCESS);
-    };
-
-    session.begin();
+      };
+      session.begin();
+    } catch (error) {
+      stop(error);
+    }
   }
 
   const ApplePayButton = appleButtonComponent();
   return (
     <>
-      <span {...waitingPlace(button)}>
+      <span {...waitingPlace(place)}>
         <ApplePayButton
           style={style}
           buttonStyle={colorType}
           type={buttonType}
-          onClick={beginSession}
+          onClick={() => {
+            if (quote != null) void pay(quote);
+          }}
         />
       </span>
       <WalletStatus failure={failure} />
