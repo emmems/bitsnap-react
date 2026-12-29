@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
 import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
 import { setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
+import { applePaySheet } from "./apple.pay.mapper";
 import {
   GetOrderRequestSchema,
   GetOrderResponseSchema,
@@ -471,6 +472,19 @@ for (const wallet of WALLETS) {
 }
 
 describe("Apple Pay", () => {
+  it("names the days of a delivery only when the shop has set them", () => {
+    const daysOf = (days: { minDays?: number; maxDays?: number }) => {
+      const quote = { asked: {}, totalMinor: 6500, currency: "PLN", country: "PL", goods: [], methods: [{ ...COURIER, ...days }] };
+      const range = applePaySheet(quote as never, (key) => key).shippingMethods[0]!.dateComponentsRange;
+      return range && [range.startDateComponents.days, range.endDateComponents.days];
+    };
+    assert.deepEqual(daysOf({ minDays: 0, maxDays: 2 }), [0, 2]);
+    // The server says -1 for "not set"; the sheet would show a day in the past.
+    for (const days of [{ minDays: -1, maxDays: -1 }, { minDays: 1, maxDays: -1 }, { minDays: -1, maxDays: 3 }, { minDays: 3, maxDays: 1 }, { minDays: 0, maxDays: 0 }, {}]) {
+      assert.equal(daysOf(days), undefined, JSON.stringify(days));
+    }
+  });
+
   it("the total changed since the button asked: no sheet opens, and the text says so", async () => {
     store();
     const { press, said } = await show("Apple Pay");

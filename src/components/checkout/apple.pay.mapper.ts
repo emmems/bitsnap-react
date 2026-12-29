@@ -6,6 +6,8 @@ import { sheetLines, sheetPrice, type WalletPayment, type WalletQuote } from "./
 
 type Text = (key: CheckoutTextKey) => string;
 
+const inDays = (days: number) => ({ days, hours: 0, months: 0, years: 0 });
+
 /** What a sheet shows: the first one, and the answer to every change in it. */
 export function applePaySheet(quote: WalletQuote, text: Text) {
   return {
@@ -16,10 +18,10 @@ export function applePaySheet(quote: WalletQuote, text: Text) {
       label: name,
       detail: description ?? "",
       amount: sheetPrice(amount),
-      dateComponentsRange: {
-        startDateComponents: { days: minDays ?? 1, hours: 0, months: 0, years: 0 },
-        endDateComponents: { days: maxDays ?? 14, hours: 0, months: 0, years: 0 },
-      },
+      // The server says -1 for days the shop has not set; the sheet would show a date in the past.
+      ...(minDays! >= 0 && maxDays! > 0 && minDays! <= maxDays!
+        ? { dateComponentsRange: { startDateComponents: inDays(minDays!), endDateComponents: inDays(maxDays!) } }
+        : {}),
     })),
   };
 }
