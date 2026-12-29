@@ -2820,5 +2820,172 @@
       9600
     ],
     "walletMinor": 11499
+  },
+  "light / one courier / 10% / 11110 / club member": {
+    "buyer": "signed in",
+    "code": "some",
+    "itemsMinor": 11110,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": false,
+      "reason": "coupon_requires_loyalty_verification",
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "club"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "11110",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": "1111",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9999",
+      "coupon": {
+        "status": "applied",
+        "needsVerifiedBuyer": true
+      }
+    },
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 1
+      }
+    },
+    "price": {
+      "totalMinor": 11499,
+      "deliveryMinor": 1500,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 11110,
+        "deliveryMinor": 0
+      },
+      "canCostMore": true,
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1111,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "page": {
+      "totalMinor": 11499,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9999,
+      "dearerMinor": 389,
+      "isPayable": true
+    },
+    "totals": [
+      11499
+    ],
+    "without": [
+      11110
+    ],
+    "walletMinor": 11110
+  },
+  "light / two of one price, the second free from 100 / 10% / 11110 / club member": {
+    "buyer": "signed in",
+    "code": "some",
+    "itemsMinor": 11110,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": false,
+      "reason": "coupon_requires_loyalty_verification",
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "club"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "11110",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": "1111",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9999",
+      "coupon": {
+        "status": "applied",
+        "needsVerifiedBuyer": true
+      }
+    },
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 1
+      }
+    },
+    "price": {
+      "totalMinor": 11499,
+      "deliveryMinor": 1500,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 11110,
+        "deliveryMinor": 0,
+        "from": true
+      },
+      "canCostMore": true,
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1111,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "page": {
+      "totalMinor": 11499,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9999,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      11499,
+      11499
+    ],
+    "without": [
+      12610,
+      11110
+    ],
+    "walletMinor": 12610
   }
 }

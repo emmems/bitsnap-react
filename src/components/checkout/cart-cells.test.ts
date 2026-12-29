@@ -87,6 +87,8 @@ function footer(cell: Omit<Cell, "page" | "walletMinor">, isShipped = true) {
     shown: clean(shown),
     spoken: clean(spoken),
     wallets: expressButtons(cart, priced, discounts),
+    /** Said next to the buttons of a code for this buyer alone: what they charge without it. */
+    walletsSaid: priced.isOnlyForBuyer ? priced.wallets : undefined,
   };
 }
 
@@ -198,7 +200,12 @@ describe("the footer, the express buttons and the order page name one amount", (
     } else if (said.isPriceKnown && page.isPayable) wrong.push("no total, and the drawer takes it for known");
     if (said.wallets === "open") {
       if (!page.isPayable) wrong.push("a wallet for goods nobody can deliver");
-      else check("the wallets", cart.walletMinor, page.totalMinor);
+      else if (said.walletsSaid == null) check("the wallets", cart.walletMinor, page.totalMinor);
+      else {
+        const { minor, withCodeMinor, isFrom, isWithCodeFrom } = said.walletsSaid;
+        check(isFrom ? "the wallets without the code (from)" : "the wallets without the code", minor, isFrom ? Math.min(...without) : cart.walletMinor);
+        check("the checkout with the code", withCodeMinor, isWithCodeFrom ? Math.min(...totals) : page.totalMinor);
+      }
     }
     if (page.isPayable && (said.whole != null || !cart.isShipped)) {
       // A total without the code in it (the page starts with a pickup, too cheap for its minimum) is not made dearer by it.
