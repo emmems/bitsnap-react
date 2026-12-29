@@ -5,20 +5,22 @@ import { parseCartDeliveryAnswer } from "./cart-delivery";
 import { parseCartDiscountContext } from "./cart-discounts";
 import { addDelivery, cartMoneySentence, expressButtons, priceProducts, type CartAnswer, type CartOnScreen } from "./cart-money";
 import cells from "./fixtures/coupon-cells.json";
+import minimums from "./fixtures/coupon-minimum.json";
 import { formatCurrency } from "./lib/round.number";
 import { getCheckoutText, type CheckoutTextKey } from "./texts";
 
 /*
  * What the footer makes of real answers of the server, against what the order page then charges: each kind of buyer,
  * each state of the code, each thing that can happen to the delivery. The file is written by
- * `server/public-api/__tests__/coupon-cells.pg.test.ts` of the Bitsnap repository, which also pays each order.
+ * `server/public-api/__tests__/coupon-cells.pg.test.ts` of the Bitsnap repository, which also pays each order;
+ * `coupon-minimum.json` by `coupon-minimum.pg.test.ts` next to it: codes with a minimum.
  * `COUPON_CELLS_TABLE=1` prints the table.
  */
 
 type Cell = {
   buyer: string;
   code: string;
-  delivery: { amount: number };
+  delivery: { amount: number } | null;
   price?: { totalMinor: number; withoutCode: { totalMinor: number } };
   itemsMinor: number;
   check?: unknown;
@@ -110,6 +112,46 @@ describe("the footer, the express buttons and the order page name one amount", (
       );
     });
   }
+
+  const withMinimum = Object.entries(minimums as unknown as Record<string, Cell>);
+
+  it("has every minimum, free delivery, cover of the code and kind of buyer, and a cart with nothing to send", () => {
+    assert.equal(withMinimum.length, 34);
+  });
+
+  for (const [name, cell] of withMinimum) {
+    it(name, () => {
+      const said = footer(cell);
+      const { page } = cell;
+      // Nothing is sent: the products are the whole price.
+      assert.equal(cell.delivery == null ? said.products : said.whole, page.totalMinor);
+      assert.equal(said.dearer?.extraMinor ?? 0, page.dearerMinor);
+      if (said.dearer != null) assert.match(said.shown, /^Bez kodu zapłacisz o .+ mniej: .+\.$/);
+      // A wallet charges its own amount: it stays only where that is the one of the order page. It does not know the
+      // buyer, so it can be hidden from one with a discount of their own also where the amounts happen to agree.
+      if (said.wallets === "open") assert.equal(cell.walletMinor, page.totalMinor);
+      else assert.match(name, /own discount/);
+      print(
+        name,
+        `${money(said.whole ?? said.products!)}${cell.delivery == null ? "" : " z dostawą"}`,
+        said,
+        said.wallets === "open" ? money(cell.walletMinor) : "ukryte",
+        money(page.totalMinor),
+      );
+    });
+  }
+
+  it("the server does not know the delivery: no total and no wallet while the code can still work", () => {
+    const cell = (name: string) => withMinimum.find(([key]) => key === name)![1];
+    const waiting = cell("minimum with the delivery / free over 100 / code on products / guest");
+    for (const unknown of [waiting, { ...waiting, code: "applied", check: all[0][1].check }]) {
+      const said = footer({ ...unknown, delivery: null, price: undefined });
+      assert.deepEqual([said.whole, said.wallets], [undefined, "held"]);
+    }
+    // Nothing is sent: an older server says no price either, and there is nothing to wait for.
+    const eBooks = footer({ ...cell("e-books / code waits"), price: undefined });
+    assert.deepEqual([eBooks.products, eBooks.wallets], [10_500, "open"]);
+  });
 
   it("the discount answer failed: a signed-in buyer gets the usual price and the checkout, and no express button", () => {
     const club = all.find(([name]) => name === "club / applied / free kept")![1];

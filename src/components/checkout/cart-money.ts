@@ -94,10 +94,12 @@ export type CartMoney = {
   whole?: { minor: number; isFrom: boolean };
   /** Nothing but the payment knows whether the price is the regular one. */
   isUnsure: boolean;
-  /** Not only the payment knows what the code does to the whole price. */
+  /** Somebody knows what the code does to the whole price before the payment. */
   isPriceKnown: boolean;
   /** The code works for this buyer alone, so the express buttons, which do not know them, charge the price without it. */
   isOnlyForBuyer: boolean;
+  /** The buyer confirms their e-mail at checkout to keep the price; `undefined`: the price with the delivery does not say. */
+  confirmsEmail?: boolean;
   /** The delivery stops being free with the code, and costs more than the code saves. */
   dearer?: { extraMinor: number; withoutMinor: number; isFrom: boolean };
   /** With a code for this buyer alone: what the express buttons charge, and what the buyer pays at checkout. */
@@ -263,12 +265,15 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
   return withOwn({ code, ...answer });
 }
 
-/** `isShown: false`: the shop has its own sentence about the delivery, so the footer says nothing of its price. */
+/**
+ * `isShown: false`: the shop has its own sentence about the delivery, so the footer says nothing of its price.
+ * `isShipped`: the cart has something to send, so a delivery that nobody was asked about is still to come.
+ */
 export function addDelivery(
   money: CartMoney,
   cart: CartOnScreen,
   answer: CartAnswer<CartDeliveryAnswer>,
-  { isShown = true }: { isShown?: boolean } = {},
+  { isShown = true, isShipped = false }: { isShown?: boolean; isShipped?: boolean } = {},
 ): CartMoney {
   const { delivery = null, price } = answer.value ?? {};
   // Without a code no total has the delivery in it: the last price stays until the new one is there.
@@ -295,29 +300,42 @@ export function addDelivery(
   // costs then, and what the buyer would pay without the code. A code that waits can work once the delivery is paid for.
   const off = price?.outcome.applied.reduce((sum, line) => sum + line.minor, 0) ?? 0;
   const isOfThisCart = price?.totalMinor === cart.totalMinor - off + (known?.amount ?? 0);
-  if (coupon == null || coupon.status === "refused" || state !== "fresh" || price == null || !isOfThisCart) {
+  const certain = state === "fresh" && isOfThisCart ? price : undefined;
+  const hasCode = certain != null && hasCoupon([...certain.outcome.applied, ...certain.outcome.struck]);
+  if (coupon == null || coupon.status === "refused" || certain == null || !hasCode) {
     const isTaken = coupon?.status === "applied" || coupon?.status === "listed";
     const canStillApply =
       coupon?.status === "waiting" && (coupon.reason === "delivery" || (coupon.reason === "minimum" && coupon.deliveryCounts));
-    // Two answers that do not agree promise nothing.
+    // Nobody was asked: with nothing to send there is nothing to ask. No price in the answer: the server does not know
+    // it (or is an older one), and only a code that does nothing in any case leaves the usual one. A price that does not
+    // agree with what was said about the code promises nothing.
     const isPriceKnown =
-      state === "none" || !(isTaken || (canStillApply && state === "failed") || (coupon != null && price != null));
+      coupon == null ||
+      (state === "none" && !isShipped) ||
+      (price == null ? !isTaken && !canStillApply : certain != null && !hasCode && !isTaken);
     const whole =
       isPriceKnown && known != null && productsMinor != null && isShown
         ? { minor: productsMinor + known.amount, isFrom: known.from }
         : undefined;
-    return { ...money, delivery: known, isPriceKnown, ...(whole != null ? { whole } : {}) };
+    return {
+      ...money,
+      delivery: known,
+      isPriceKnown,
+      ...(whole != null ? { whole } : {}),
+      ...(isPriceKnown && certain != null ? { confirmsEmail: certain.confirmsEmail === true } : {}),
+    };
   }
   const { code } = coupon;
-  const applied = price.outcome.applied.filter((line) => line.minor > 0);
-  const struck = price.outcome.struck.filter((line) => line.minor > 0);
+  const applied = certain.outcome.applied.filter((line) => line.minor > 0);
+  const struck = certain.outcome.struck.filter((line) => line.minor > 0);
   const isGuest = coupon.status === "applied" || !cart.isSignedIn;
   const isFrom = known?.from === true;
-  const extraMinor = price.totalMinor - price.withoutCode.totalMinor;
-  const coversDelivery = price.deliveryDiscountMinor > 0;
+  const extraMinor = certain.totalMinor - certain.withoutCode.totalMinor;
+  const coversDelivery = certain.deliveryDiscountMinor > 0;
   return {
     ...money,
     delivery: known,
+    confirmsEmail: certain.confirmsEmail === true,
     ...(isGuest
       ? { coupon: { code, status: "applied", discountMinor: off } }
       : {
@@ -326,19 +344,19 @@ export function addDelivery(
             totalAfterDiscounts: cart.totalMinor - off,
             signInHint: false,
             pending: false,
-            outcome: { applied, struck, customerWon: price.outcome.customerWon },
+            outcome: { applied, struck, customerWon: certain.outcome.customerWon },
           },
         }),
     // One line has what comes off the products and the delivery, so it stands next to the full price of both.
     productsMinor: cart.totalMinor - (coversDelivery ? 0 : off),
     isDiscounted: off > 0,
     coversDelivery,
-    ...(known != null && isShown ? { whole: { minor: price.totalMinor, isFrom } } : {}),
-    ...(extraMinor > 0 ? { dearer: { extraMinor, withoutMinor: price.withoutCode.totalMinor, isFrom } } : {}),
+    ...(known != null && isShown ? { whole: { minor: certain.totalMinor, isFrom } } : {}),
+    ...(extraMinor > 0 ? { dearer: { extraMinor, withoutMinor: certain.withoutCode.totalMinor, isFrom } } : {}),
     wallets: {
       // They do not know the buyer: the products at their own prices.
-      minor: cart.totalMinor + price.withoutCode.deliveryMinor,
-      withCodeMinor: price.totalMinor,
+      minor: cart.totalMinor + certain.withoutCode.deliveryMinor,
+      withCodeMinor: certain.totalMinor,
       isFrom,
     },
   };

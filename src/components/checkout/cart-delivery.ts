@@ -7,8 +7,10 @@
  * price in another currency). That, an old backend, an error, a timeout and a
  * malformed answer all keep the note under the total as it was.
  *
- * `price` comes with it when the payment takes the coupon: the whole amount with
- * the code and without it. The cart adds nothing up itself.
+ * `price` comes with it for a cart with a coupon when the whole amount is
+ * certain, also when nothing is shipped or the code does nothing: what is paid
+ * with the code and without it. The cart adds nothing up itself. A cart with a
+ * code and no `price` in the answer: nobody knows the amount yet.
  */
 
 import type { ExpressCartUpload } from "@/src/express/contracts";
@@ -48,6 +50,8 @@ export type CartPrice = {
   withoutCode: { totalMinor: number; deliveryMinor: number };
   /** Which discounts apply once the delivery is in the price. */
   outcome: CartDiscountOutcome;
+  /** One of them is for this buyer alone, and the checkout has to learn who they are. */
+  confirmsEmail?: boolean;
 };
 
 export type CartDeliveryAnswer = { delivery: CartDelivery | null; price?: CartPrice };
@@ -91,7 +95,7 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
 }
 
 function parsePrice(body: unknown): CartPrice | undefined {
-  const { totalMinor, deliveryDiscountMinor, withoutCode, discounts } = ((body as { price?: unknown } | null)?.price ??
+  const { totalMinor, deliveryDiscountMinor, withoutCode, discounts, confirmsEmail } = ((body as { price?: unknown } | null)?.price ??
     {}) as Record<string, unknown>;
   const without = (withoutCode ?? {}) as Record<string, unknown>;
   const outcome = discounts == null ? undefined : parseOutcome(discounts);
@@ -105,6 +109,7 @@ function parsePrice(body: unknown): CartPrice | undefined {
         deliveryDiscountMinor,
         withoutCode: { totalMinor: without.totalMinor, deliveryMinor: without.deliveryMinor },
         outcome,
+        ...(confirmsEmail === true ? { confirmsEmail } : {}),
       }
     : undefined;
 }

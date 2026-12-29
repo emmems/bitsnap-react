@@ -547,6 +547,9 @@ function useCartControllerState(
   // same delayed key as the payment methods; nothing waits for the answer.
   // With a coupon code it is asked when the price of the products is known:
   // "free delivery over X" counts them after the discount.
+  // The hint waits for the answer: the country is read asynchronously.
+  const isCountryMissing = countryData !== undefined && selectedCountry == null;
+
   const askDelivery =
     open !== false && cartSignature != null && view.isSomeProductDeliverable;
   const canAskDelivery = askDelivery && products.deliveryKey != null;
@@ -578,13 +581,21 @@ function useCartControllerState(
     products,
     onScreen,
     {
-      askedFor: askDelivery ? signature(discountItemsSignature, cartSignature) : undefined,
+      // The country is still being read, or the cart has just changed: the question comes in a moment.
+      askedFor: askDelivery
+        ? signature(discountItemsSignature, cartSignature)
+        : view.isSomeProductDeliverable && !isCountryMissing
+          ? ""
+          : undefined,
       value: deliveryData,
       isAsking: isDeliveryFetching,
       isOld: isDeliveryPlaceholder,
     },
     // A shop with its own note about the delivery keeps it as it wrote it.
-    { isShown: ownTexts?.extrasCalculatedNext == null && ownTexts?.shippingTaxesNext == null },
+    {
+      isShown: ownTexts?.extrasCalculatedNext == null && ownTexts?.shippingTaxesNext == null,
+      isShipped: view.isSomeProductDeliverable,
+    },
   );
 
   // Everything the price is made of, asked again together: one new part next to an old one is the price of no cart.
@@ -631,9 +642,6 @@ function useCartControllerState(
 
   const lines = view.lines;
   const itemCount = lines.reduce((sum, item) => sum + item.line.quantity, 0);
-
-  // The hint waits for the answer: the country is read asynchronously.
-  const isCountryMissing = countryData !== undefined && selectedCountry == null;
 
   // A stored country the shop does not ship to (or none at all) would leave the checkout button disabled.
   const autoSelectedCountry = React.useRef(false);
@@ -1023,7 +1031,7 @@ function useCartControllerState(
     isRefreshing: cart.isRefreshing,
     showReviewPrices: showReviewPrices && lines.length > 0,
     money,
-    confirmsEmail: money.discounts?.outcome != null && discountContext?.confirmsEmail === true,
+    confirmsEmail: money.discounts?.outcome != null && (money.confirmsEmail ?? discountContext?.confirmsEmail) === true,
     removeCoupon,
     restoreCoupon,
     retryCoupon: () => {

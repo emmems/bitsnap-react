@@ -83,18 +83,24 @@ const NAMES = Object.keys(STATES) as (keyof typeof STATES)[];
 const text = (key: CheckoutTextKey) => getCheckoutText(key, "pl-PL");
 const plain = (value: string) => value.replace(/\u00a0/g, " ");
 
-function footer(
-  cart: Partial<CartOnScreen>,
-  answers: {
-    coupon?: CartAnswer<CartCoupon>;
-    discounts?: CartAnswer<CartDiscountContext>;
-    delivery?: CartAnswer<CartDeliveryAnswer>;
-  },
-) {
-  const none = { askedFor: undefined, value: undefined, isAsking: false };
+type Answers = {
+  coupon?: CartAnswer<CartCoupon>;
+  discounts?: CartAnswer<CartDiscountContext>;
+  delivery?: CartAnswer<CartDeliveryAnswer>;
+  /** The cart has something to send. */
+  isShipped?: boolean;
+};
+const none = { askedFor: undefined, value: undefined, isAsking: false };
+
+function moneyOf(cart: Partial<CartOnScreen>, answers: Answers) {
   const onScreen = { ...CART, ...cart };
   const products = priceProducts(onScreen, { coupon: answers.coupon ?? none, discounts: answers.discounts ?? none });
-  const money = addDelivery(products, onScreen, answers.delivery ?? none);
+  return addDelivery(products, onScreen, answers.delivery ?? none, { isShipped: answers.isShipped });
+}
+
+function footer(cart: Partial<CartOnScreen>, answers: Answers) {
+  const onScreen = { ...CART, ...cart };
+  const money = moneyOf(cart, answers);
   const { shown, spoken } = cartMoneySentence(money, {
     currency: "PLN",
     locale: "pl-PL",
@@ -504,11 +510,54 @@ describe("the footer of a cart with a coupon code", () => {
         delivery: fresh<CartDeliveryAnswer>({ delivery: courier, price: priceOf([code]) }),
       });
       assert.deepEqual([buyer.status, buyer.lines, buyer.whole, buyer.express], ["listed", ["coupon"], 6000, "open"]);
-      // The server asked with that delivery, and the code still waits.
-      assert.deepEqual([say({ delivery: courier }).status, say({ delivery: courier }).express], ["waiting", "open"]);
-      // It could not be asked: a wallet might take the code off, and the footer does not say so.
-      assert.equal(say(null).express, "held");
+      // The server asked with that delivery and the code still waits: the price is the usual one, and it says so.
+      const waits = say({ delivery: courier, price: priceOf([]) });
+      assert.deepEqual([waits.status, waits.products, waits.whole, waits.express], ["waiting", 5000, 6500, "open"]);
+      // Nobody knows: no answer, one without a price (the server could not count it, or is an older one), a cart with
+      // something to send that cannot be asked about. A wallet might take the code off, and the footer does not say so.
+      for (const value of [null, { delivery: null }, { delivery: courier }]) {
+        const unknown = say(value);
+        assert.deepEqual([unknown.status, unknown.whole, unknown.express], ["waiting", undefined, "held"]);
+      }
+      assert.equal(footer({}, { coupon: fresh(coupon), isShipped: true }).express, "held");
+      assert.equal(footer({}, { coupon: fresh(coupon), isShipped: false }).express, "open");
     }
+  });
+
+  it("nothing is sent: the products are the whole price, and the express buttons stay", () => {
+    const waiting: CartCoupon = {
+      status: "waiting", reason: "minimum", minimumMinor: 6000, missingMinor: 1000, deliveryCounts: false, currency: "PLN",
+    };
+    const minors = { [works.status]: 500, waiting: 0 };
+    for (const coupon of [works, waiting]) {
+      const off = minors[coupon.status];
+      const price = priceOf(off ? [code] : [], [], { totalMinor: 5000 - off });
+      for (const delivery of [undefined, fresh<CartDeliveryAnswer>({ delivery: null, price })]) {
+        const said = footer({}, { coupon: fresh(coupon), delivery });
+        assert.deepEqual([said.products, said.whole, said.express], [5000 - off, undefined, "open"]);
+      }
+    }
+  });
+
+  it("the server has another word about a code that works for the products: nothing is promised", () => {
+    const said = footer({}, { coupon: fresh(works), delivery: fresh<CartDeliveryAnswer>({ delivery: courier, price: priceOf([]) }) });
+    assert.deepEqual([said.whole, said.express], [undefined, "held"]);
+  });
+
+  it("the price with the delivery says whether the buyer confirms their e-mail", () => {
+    const minimum: CartCoupon = {
+      status: "waiting", reason: "minimum", minimumMinor: 6000, missingMinor: 1000, deliveryCounts: true, currency: "PLN",
+    };
+    const say = (price?: CartPrice) =>
+      moneyOf({ isSignedIn: true }, {
+        discounts: fresh(about(minimum, context([]))),
+        delivery: fresh<CartDeliveryAnswer>({ delivery: courier, price }),
+      }).confirmsEmail;
+    assert.equal(say(priceOf([code], [], { confirmsEmail: true })), true);
+    assert.equal(say(priceOf([code])), false);
+    assert.equal(say(priceOf([])), false);
+    // Without a price the answer about the products decides.
+    assert.equal(say(), undefined);
   });
 
   it("the express buttons of a signed-in buyer need an answer about them", () => {

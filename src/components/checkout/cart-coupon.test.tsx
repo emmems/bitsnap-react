@@ -776,6 +776,32 @@ describe("a coupon link and the cart", () => {
       assert.equal(confirm(), "W kasie potwierdź swój e-mail, żeby zachować rabat.");
     });
 
+    for (const [where, confirmsEmail, note] of [
+      ["on the shop's own domain", true, "W kasie potwierdź swój e-mail, żeby zachować rabat."],
+      ["on ours", undefined, null],
+    ] as const) {
+      it(`a code for members that begins to work with the delivery, ${where}: the price with it decides about the e-mail`, async () => {
+        // The answer about the products alone: nothing applies yet, so nobody has to confirm anything.
+        const minimum = { status: "waiting", reason: "minimum", minimumMinor: "6000", missingMinor: "1000", deliveryCounts: true, currency: "PLN", needsVerifiedBuyer: true };
+        ownDiscounts = () => member(minimum, [], 5000);
+        deliveryAnswer = () =>
+          json({
+            success: true,
+            delivery: { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false },
+            price: {
+              totalMinor: 6000,
+              deliveryDiscountMinor: 0,
+              withoutCode: { totalMinor: 6500, deliveryMinor: 1500 },
+              discounts: { applied: [lato(500)], struck: [], customerWon: false },
+              confirmsEmail,
+            },
+          });
+        visit("/?coupon=lato");
+        await openSentCart();
+        assert.deepEqual([status(), withDelivery(), confirm()], ["listed", "Razem z dostawą: 60,00 zł", note]);
+      });
+    }
+
     it("asks again when the code ends, and then says that it does not work", async () => {
       ownDiscounts = () => member({ status: "applied", expiresAt: inSeconds(1), needsVerifiedBuyer: true }, [code], 4525);
       visit("/?coupon=lato");
