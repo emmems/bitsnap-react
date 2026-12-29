@@ -58,6 +58,7 @@ const priceOf = (applied: CartDiscountLine[], struck: CartDiscountLine[] = [], r
   deliveryDiscountMinor: 0,
   withoutCode: { totalMinor: 6500, deliveryMinor: 1500 },
   outcome: { applied, struck, customerWon: applied.some((line) => line.kind === "customer") },
+  confirmsEmail: false,
   ...rest,
 });
 const courier: CartDelivery = { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false };
@@ -87,15 +88,13 @@ type Answers = {
   coupon?: CartAnswer<CartCoupon>;
   discounts?: CartAnswer<CartDiscountContext>;
   delivery?: CartAnswer<CartDeliveryAnswer>;
-  /** The cart has something to send. */
-  isShipped?: boolean;
 };
 const none = { askedFor: undefined, value: undefined, isAsking: false };
 
 function moneyOf(cart: Partial<CartOnScreen>, answers: Answers) {
   const onScreen = { ...CART, ...cart };
   const products = priceProducts(onScreen, { coupon: answers.coupon ?? none, discounts: answers.discounts ?? none });
-  return addDelivery(products, onScreen, answers.delivery ?? none, { isShipped: answers.isShipped });
+  return addDelivery(products, onScreen, answers.delivery ?? none);
 }
 
 function footer(cart: Partial<CartOnScreen>, answers: Answers) {
@@ -519,8 +518,8 @@ describe("the footer of a cart with a coupon code", () => {
         const unknown = say(value);
         assert.deepEqual([unknown.status, unknown.whole, unknown.express], ["waiting", undefined, "held"]);
       }
-      assert.equal(footer({}, { coupon: fresh(coupon), isShipped: true }).express, "held");
-      assert.equal(footer({}, { coupon: fresh(coupon), isShipped: false }).express, "open");
+      // Nothing is sent, so nobody was asked.
+      assert.equal(footer({}, { coupon: fresh(coupon) }).express, "open");
     }
   });
 

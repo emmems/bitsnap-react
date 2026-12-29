@@ -51,7 +51,7 @@ export type CartPrice = {
   /** Which discounts apply once the delivery is in the price. */
   outcome: CartDiscountOutcome;
   /** One of them is for this buyer alone, and the checkout has to learn who they are. */
-  confirmsEmail?: boolean;
+  confirmsEmail: boolean;
 };
 
 export type CartDeliveryAnswer = { delivery: CartDelivery | null; price?: CartPrice };
@@ -109,7 +109,7 @@ function parsePrice(body: unknown): CartPrice | undefined {
         deliveryDiscountMinor,
         withoutCode: { totalMinor: without.totalMinor, deliveryMinor: without.deliveryMinor },
         outcome,
-        ...(confirmsEmail === true ? { confirmsEmail } : {}),
+        confirmsEmail: confirmsEmail === true,
       }
     : undefined;
 }

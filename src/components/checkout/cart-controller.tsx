@@ -543,16 +543,13 @@ function useCartControllerState(
   const products = priceProducts(onScreen, answers);
   const codeAnswer = answerInUse(onScreen.isSignedIn, answers);
 
+  // The hint waits for the answer: the country is read asynchronously.
+  const isCountryMissing = countryData !== undefined && selectedCountry == null;
+
   // What the delivery costs, for a cart with something to ship. Asked with the
   // same delayed key as the payment methods; nothing waits for the answer.
   // With a coupon code it is asked when the price of the products is known:
   // "free delivery over X" counts them after the discount.
-  // The hint waits for the answer: the country is read asynchronously.
-  const isCountryMissing = countryData !== undefined && selectedCountry == null;
-
-  const askDelivery =
-    open !== false && cartSignature != null && view.isSomeProductDeliverable;
-  const canAskDelivery = askDelivery && products.deliveryKey != null;
   // Who the buyer is matters to the delivery only through what their code does.
   const deliveryBuyer = couponCode != null ? panelSession : undefined;
   const {
@@ -574,28 +571,25 @@ function useCartControllerState(
         ),
       deliveryBuyer != null ? `${products.deliveryKey}:${shortHash(deliveryBuyer.token)}` : products.deliveryKey,
     ),
-    enabled: canAskDelivery,
+    enabled:
+      open !== false && cartSignature != null && view.isSomeProductDeliverable && products.deliveryKey != null,
   });
   const { texts: ownTexts } = useCheckoutTextsConfig();
   const money = addDelivery(
     products,
     onScreen,
     {
-      // The country is still being read, or the cart has just changed: the question comes in a moment.
-      askedFor: askDelivery
-        ? signature(discountItemsSignature, cartSignature)
-        : view.isSomeProductDeliverable && !isCountryMissing
-          ? ""
-          : undefined,
-      value: deliveryData,
+      // `undefined`: nothing to send. The delayed cart is not the one on screen while the country is being read or the
+      // lines have just changed: the question comes in a moment. Without a country nobody can answer it.
+      askedFor: view.isSomeProductDeliverable
+        ? signature(discountItemsSignature, isCountryMissing ? cart.localSignature : cartSignature)
+        : undefined,
+      value: isCountryMissing ? null : deliveryData,
       isAsking: isDeliveryFetching,
       isOld: isDeliveryPlaceholder,
     },
     // A shop with its own note about the delivery keeps it as it wrote it.
-    {
-      isShown: ownTexts?.extrasCalculatedNext == null && ownTexts?.shippingTaxesNext == null,
-      isShipped: view.isSomeProductDeliverable,
-    },
+    { isShown: ownTexts?.extrasCalculatedNext == null && ownTexts?.shippingTaxesNext == null },
   );
 
   // Everything the price is made of, asked again together: one new part next to an old one is the price of no cart.
@@ -1031,7 +1025,7 @@ function useCartControllerState(
     isRefreshing: cart.isRefreshing,
     showReviewPrices: showReviewPrices && lines.length > 0,
     money,
-    confirmsEmail: money.discounts?.outcome != null && (money.confirmsEmail ?? discountContext?.confirmsEmail) === true,
+    confirmsEmail: money.discounts?.outcome != null && (money.confirmsEmail ?? discountContext?.confirmsEmail ?? false),
     removeCoupon,
     restoreCoupon,
     retryCoupon: () => {

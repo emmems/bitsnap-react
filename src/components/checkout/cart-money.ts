@@ -1,6 +1,6 @@
 import type { CartCoupon } from "./cart-coupon";
 import type { CartDelivery, CartDeliveryAnswer } from "./cart-delivery";
-import {
+import { type CartDiscountOutcome,
   cartDiscountsView,
   discountLabel,
   hasOwnDiscount,
@@ -137,6 +137,10 @@ const hasEnded = ({ value, at = 0 }: CartAnswer<CartCoupon>, now: number) =>
   value?.expiresAtMs != null && value.expiresAtMs <= now && at < value.expiresAtMs;
 
 const hasCoupon = (lines: readonly { kind: string }[]) => lines.some((line) => line.kind === "coupon");
+const sumOf = (lines: readonly { minor: number }[]) => lines.reduce((sum, line) => sum + line.minor, 0);
+/** It works, or loses to another discount. */
+const knowsCoupon = (outcome: CartDiscountOutcome | undefined) =>
+  outcome != null && hasCoupon([...outcome.applied, ...outcome.struck]);
 
 export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
   const { code, totalMinor, removed } = cart;
@@ -243,7 +247,7 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
         : { code, ...answer },
     );
   }
-  const isListed = outcome != null && hasCoupon([...outcome.applied, ...outcome.struck]);
+  const isListed = knowsCoupon(outcome);
   // A cart the code cannot be asked about: the discounts of a signed-in buyer still know it.
   if (codeState === "none" || answer == null) return isListed ? withOwn({ code, status: "listed" }) : unchecked();
   if (answer.status === "applied") {
@@ -265,15 +269,12 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
   return withOwn({ code, ...answer });
 }
 
-/**
- * `isShown: false`: the shop has its own sentence about the delivery, so the footer says nothing of its price.
- * `isShipped`: the cart has something to send, so a delivery that nobody was asked about is still to come.
- */
+/** `isShown: false`: the shop has its own sentence about the delivery, so the footer says nothing of its price. */
 export function addDelivery(
   money: CartMoney,
   cart: CartOnScreen,
   answer: CartAnswer<CartDeliveryAnswer>,
-  { isShown = true, isShipped = false }: { isShown?: boolean; isShipped?: boolean } = {},
+  { isShown = true }: { isShown?: boolean } = {},
 ): CartMoney {
   const { delivery = null, price } = answer.value ?? {};
   // Without a code no total has the delivery in it: the last price stays until the new one is there.
@@ -284,10 +285,7 @@ export function addDelivery(
     return {
       ...money,
       coupon: money.coupon == null ? null : { code: money.coupon.code, status: "checking" },
-      discounts:
-        money.discounts?.signInHint === true
-          ? { totalAfterDiscounts: cart.totalMinor, signInHint: true, pending: false }
-          : null,
+      discounts: money.discounts?.signInHint ? money.discounts : null,
       productsMinor: cart.isComplete ? cart.totalMinor : undefined,
       isDiscounted: false,
       isUnsure: true,
@@ -298,36 +296,35 @@ export function addDelivery(
   const { coupon, productsMinor } = money;
   // The server adds up what depends on the code: which discount wins with the delivery in the price, what the delivery
   // costs then, and what the buyer would pay without the code. A code that waits can work once the delivery is paid for.
-  const off = price?.outcome.applied.reduce((sum, line) => sum + line.minor, 0) ?? 0;
-  const isOfThisCart = price?.totalMinor === cart.totalMinor - off + (known?.amount ?? 0);
+  const off = sumOf(price?.outcome.applied ?? []);
+  const afterDiscounts = cart.totalMinor - off;
+  const isOfThisCart = price?.totalMinor === afterDiscounts + (known?.amount ?? 0);
   const certain = state === "fresh" && isOfThisCart ? price : undefined;
-  const hasCode = certain != null && hasCoupon([...certain.outcome.applied, ...certain.outcome.struck]);
+  const hasCode = knowsCoupon(certain?.outcome);
   if (coupon == null || coupon.status === "refused" || certain == null || !hasCode) {
     const isTaken = coupon?.status === "applied" || coupon?.status === "listed";
     const canStillApply =
       coupon?.status === "waiting" && (coupon.reason === "delivery" || (coupon.reason === "minimum" && coupon.deliveryCounts));
-    // Nobody was asked: with nothing to send there is nothing to ask. No price in the answer: the server does not know
+    // Nobody was asked: there is nothing to send. No price in the answer: the server does not know
     // it (or is an older one), and only a code that does nothing in any case leaves the usual one. A price that does not
     // agree with what was said about the code promises nothing.
     const isPriceKnown =
       coupon == null ||
-      (state === "none" && !isShipped) ||
-      (price == null ? !isTaken && !canStillApply : certain != null && !hasCode && !isTaken);
-    const whole =
-      isPriceKnown && known != null && productsMinor != null && isShown
-        ? { minor: productsMinor + known.amount, isFrom: known.from }
-        : undefined;
+      state === "none" ||
+      (!isTaken && (price == null ? !canStillApply : certain != null && !hasCode));
     return {
       ...money,
       delivery: known,
       isPriceKnown,
-      ...(whole != null ? { whole } : {}),
-      ...(isPriceKnown && certain != null ? { confirmsEmail: certain.confirmsEmail === true } : {}),
+      ...(isPriceKnown && known != null && productsMinor != null && isShown
+        ? { whole: { minor: productsMinor + known.amount, isFrom: known.from } }
+        : {}),
+      confirmsEmail: isPriceKnown ? certain?.confirmsEmail : undefined,
     };
   }
   const { code } = coupon;
-  const applied = certain.outcome.applied.filter((line) => line.minor > 0);
-  const struck = certain.outcome.struck.filter((line) => line.minor > 0);
+  const { applied, struck, customerWon } = certain.outcome;
+  const paid = (lines: typeof applied) => lines.filter((line) => line.minor > 0);
   const isGuest = coupon.status === "applied" || !cart.isSignedIn;
   const isFrom = known?.from === true;
   const extraMinor = certain.totalMinor - certain.withoutCode.totalMinor;
@@ -335,20 +332,20 @@ export function addDelivery(
   return {
     ...money,
     delivery: known,
-    confirmsEmail: certain.confirmsEmail === true,
+    confirmsEmail: certain.confirmsEmail,
     ...(isGuest
       ? { coupon: { code, status: "applied", discountMinor: off } }
       : {
           coupon: { code, status: "listed" },
           discounts: {
-            totalAfterDiscounts: cart.totalMinor - off,
+            totalAfterDiscounts: afterDiscounts,
             signInHint: false,
             pending: false,
-            outcome: { applied, struck, customerWon: certain.outcome.customerWon },
+            outcome: { applied: paid(applied), struck: paid(struck), customerWon },
           },
         }),
     // One line has what comes off the products and the delivery, so it stands next to the full price of both.
-    productsMinor: cart.totalMinor - (coversDelivery ? 0 : off),
+    productsMinor: coversDelivery ? cart.totalMinor : afterDiscounts,
     isDiscounted: off > 0,
     coversDelivery,
     ...(known != null && isShown ? { whole: { minor: certain.totalMinor, isFrom } } : {}),
@@ -396,6 +393,10 @@ export const fillAmounts = (template: string, amounts: Record<string, string>): 
     return part.startsWith("{") && amount != null ? { amount } : part;
   });
 
+/** "od 10 zł" for a price that can be higher. */
+const priceText = (text: (key: CheckoutTextKey) => string, amount: string, isFrom: boolean) =>
+  isFrom ? text("deliveryPriceFrom").replace("{price}", () => amount) : amount;
+
 const asText = (sentence: MoneySentence) =>
   sentence.map((part) => (typeof part === "string" ? part : part.amount)).join("");
 
@@ -411,8 +412,7 @@ export function walletsSentence(
   },
 ): MoneySentence {
   if (wallets == null) return [text("couponNotInWallets").replace("{code}", () => code.toUpperCase())];
-  const price = (minor: number) =>
-    wallets.isFrom ? text("deliveryPriceFrom").replace("{price}", () => format(minor)) : format(minor);
+  const price = (minor: number) => priceText(text, format(minor), wallets.isFrom);
   const list =
     names.length === 0
       ? text("walletsUnnamed")
@@ -455,7 +455,7 @@ export function cartMoneySentence(
     outcome != null && money.isDiscounted && money.discounts != null &&
     text("discountsSaved")
       .replace("{discounts}", () => outcome.applied.map((line) => discountLabel(line, { text, locale })).join(", "))
-      .replace("{amount}", () => format(outcome.applied.reduce((sum, line) => sum + line.minor, 0), currency));
+      .replace("{amount}", () => format(sumOf(outcome.applied), currency));
   const price = saved || (!money.isUnsure && say("couponRegularPrice"));
   const toPay =
     whole != null
@@ -468,10 +468,9 @@ export function cartMoneySentence(
   if (money.dearer != null) {
     // Nothing is saved: both totals, on screen and read out.
     const { extraMinor, withoutMinor, isFrom } = money.dearer;
-    const total = format(withoutMinor, currency);
     const parts = fillAmounts(text("couponDearer"), {
       amount: format(extraMinor, currency),
-      total: isFrom ? text("deliveryPriceFrom").replace("{price}", () => total) : total,
+      total: priceText(text, format(withoutMinor, currency), isFrom),
     });
     return { shown: asText(parts), spoken: toPay, parts };
   }

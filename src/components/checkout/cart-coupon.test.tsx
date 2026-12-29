@@ -410,6 +410,23 @@ describe("a coupon link and the cart", () => {
     }
   });
 
+  it("has no express buttons with a code while no country is chosen: the delivery is still to come", async () => {
+    const usual = globalThis.fetch;
+    // The cart cannot choose one by itself either.
+    globalThis.fetch = (async (input: string, init?: RequestInit) =>
+      String(input).includes("/public-commerce/countries") ? json({}, 500) : usual(input, init)) as typeof fetch;
+    delivery = { amount: 1299, currency: "PLN", from: false, free: false, pickupOnly: false };
+    taken = [lato()];
+    for (const [country, seen] of [["", ["applied", null, true]], ["PL", ["applied", "Razem z dostawą: 57,99 zł", false]]] as const) {
+      page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country }));
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.deepEqual([status(), withDelivery(), $("[data-bitsnap-checkout-wallets]") == null], seen);
+      await closePage();
+      forgetCart();
+    }
+  });
+
   it("never replaces a code the buyer typed, also the one a link gave before", async () => {
     const cart = { read: () => stored().couponCode, write: (code: string | undefined) => provider.storedCoupon.write(code) };
     visit("/?coupon=lato");
