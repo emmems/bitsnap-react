@@ -68,6 +68,7 @@ import {
   type PaymentMethod,
   type PaymentMethodChoice as Choice,
 } from "./payment-method";
+import { isPaymentOpen, useOpenPayment, type OpenPayment } from "./open-payment";
 import { rememberPendingOrder } from "./pending-order";
 import { useCheckoutStore } from "./state";
 import { useCheckoutText, useCheckoutTextResolver, useCheckoutTextsConfig } from "./texts.context";
@@ -156,6 +157,8 @@ export type CartController = {
     items: WalletItem[];
     /** The code of the cart needs the buyer's e-mail, which these buttons learn too late: they charge without it. */
     ignoresCoupon: boolean;
+    /** A wallet payment that nobody knows the end of yet: nothing starts another one before the buyer has read about it. */
+    openPayment: OpenPayment | undefined;
   };
 
   countries: CartCountry[] | undefined;
@@ -762,6 +765,8 @@ function useCartControllerState(
   }
 
   async function continueToCheckout() {
+    // Also from a button of the site: the order would stand next to a payment that may still go through.
+    if (isPaymentOpen()) return;
     try {
       setErrMsg("");
       setMissingItemIds([]);
@@ -979,6 +984,7 @@ function useCartControllerState(
           : "loading"
         : "ready";
 
+  const openPayment = useOpenPayment();
   const isCheckingOut =
     isContinueToCheckoutLoading || isWaitingForChoice || isCheckingPrices;
 
@@ -1035,6 +1041,7 @@ function useCartControllerState(
       items: walletItems(view),
       // The wallet gives the e-mail only with the payment, after the sheet showed the price.
       ignoresCoupon: money.isOnlyForBuyer,
+      openPayment,
     },
     countries,
     country: selectedCountry,
@@ -1065,6 +1072,7 @@ function useCartControllerState(
     canCheckout: !(
       status !== "ready" ||
       isCheckingOut ||
+      isPaymentOpen(openPayment) ||
       selectedCountry == null ||
       unavailable.length > 0
     ),

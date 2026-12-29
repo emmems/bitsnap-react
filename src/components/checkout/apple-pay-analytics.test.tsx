@@ -4,6 +4,7 @@ import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape }
 import { resetTracker } from "@/src/analytics/core";
 import { collector, findPII, setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
 import {
+  GetOrderResponseSchema,
   GetPreOrderDetailsResponseSchema,
   IsOneClickPaymentAvailableResponseSchema,
   OneClickAuthorizePaymentRequestSchema,
@@ -57,6 +58,8 @@ let authorizeSucceeds = true;
 let preOrder: MessageInitShape<typeof GetPreOrderDetailsResponseSchema>;
 let hasPriceChanged = false;
 let charges: OneClickAuthorizePaymentRequest[] = [];
+/** What a server of today says about the order it names; an older one names none. */
+let orderStatus: string | undefined;
 const roots: Array<{ unmount: () => void }> = [];
 const originalLog = console.log;
 const originalError = console.error;
@@ -73,6 +76,7 @@ beforeEach(() => {
   authorizeSucceeds = true;
   preOrder = { totalAmount: 2500, currency: "PLN", country: "PL" };
   hasPriceChanged = false;
+  orderStatus = undefined;
   charges = [];
   FakeApplePaySession.instances = [];
   page.win.localStorage.setItem("checkout", JSON.stringify({ products: [] }));
@@ -97,8 +101,10 @@ beforeEach(() => {
         isSuccess: authorizeSucceeds,
         redirectUrl: "",
         transactionId: "tx",
+        orderId: orderStatus != null ? charges.at(-1)!.orderId : undefined,
       });
     }
+    if (url.endsWith("/GetOrder")) return proto(GetOrderResponseSchema, { details: { status: orderStatus } });
     if (url.includes("/public-commerce/products")) {
       return new Response(JSON.stringify({ success: true, result: [product] }), {
         status: 200,
@@ -185,6 +191,34 @@ describe("ApplePayButton analytics", () => {
     assert.ok(!JSON.stringify(seen.events).includes("00-001"));
   });
 
+  for (const [status, expected] of [["paid", [{ outcome: "success" }]], ["canceled", [{ outcome: "fail" }]], ["created", []]] as const) {
+    it(`an accepted payment is a sale only when it is paid: ${status}`, async () => {
+      orderStatus = "created";
+      const seen = collector();
+      const session = await start({ onEvent: seen.onEvent });
+      const setTimer = globalThis.setTimeout;
+      globalThis.setTimeout = ((run: () => void, ms = 0) => setTimer(run, ms >= 1000 ? ms / 200 : ms)) as typeof setTimeout;
+      try {
+        await React.act(async () => {
+          await (session.onpaymentauthorized as (e: unknown) => Promise<void>)({
+            payment: { token: { paymentData: {}, paymentMethod: {}, transactionIdentifier: "tx" } },
+          });
+        });
+        assert.deepEqual([session.completed, seen.named("apple_pay_result").length], [[FakeApplePaySession.STATUS_SUCCESS], 0]);
+        orderStatus = status;
+        await settle();
+        await settle();
+        await settle();
+        await settle();
+        await settle();
+        await settle();
+      } finally {
+        globalThis.setTimeout = setTimer;
+      }
+      assert.deepEqual(seen.named("apple_pay_result").map((e) => e.props), expected);
+    });
+  }
+
   it("reports a declined payment as fail", async () => {
     authorizeSucceeds = false;
     const seen = collector();
@@ -217,7 +251,9 @@ describe("ApplePayButton amount", () => {
 
   it("sends the amount of the sheet: the first one, then the one of the last change with the delivery it has selected", async () => {
     const session = await start(false);
+    authorizeSucceeds = false;
     await pay(session);
+    authorizeSucceeds = true;
     assert.equal(charges[0]?.shownTotalMinor, 2500);
 
     preOrder = {

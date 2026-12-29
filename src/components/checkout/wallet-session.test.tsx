@@ -64,8 +64,21 @@ class FakeApplePayError {
 }
 
 type GoogleAnswer = { error?: { reason: string; message: string }; newTransactionInfo?: google.payments.api.TransactionInfo };
-type GoogleOptions = { paymentDataCallbacks?: { onPaymentDataChanged?: (data: object) => Promise<GoogleAnswer> } };
-let google_: { request: google.payments.api.PaymentDataRequest; change: (data: object) => Promise<GoogleAnswer>; pay: (data: object) => void; leave: (why: object) => void };
+type GoogleResult = { transactionState: "SUCCESS" | "ERROR"; error?: { reason: string; intent: string; message: string } };
+type GoogleOptions = {
+  paymentDataCallbacks?: {
+    onPaymentDataChanged?: (data: object) => Promise<GoogleAnswer>;
+    onPaymentAuthorized?: (data: object) => Promise<GoogleResult>;
+  };
+};
+let google_: {
+  request: google.payments.api.PaymentDataRequest;
+  change: (data: object) => Promise<GoogleAnswer>;
+  pay: (data: object) => Promise<void>;
+  leave: (why: object) => void;
+  /** What the sheet was told about each payment. It closes by itself only after a SUCCESS. */
+  results: GoogleResult[];
+};
 class FakePaymentsClient {
   constructor(readonly options: GoogleOptions) {}
   isReadyToPay = async () => ({ result: true, paymentMethodPresent: true });
@@ -75,8 +88,20 @@ class FakePaymentsClient {
     return button;
   }
   loadPaymentData = (request: google.payments.api.PaymentDataRequest) =>
-    new Promise((pay, leave) => {
-      google_ = { request, pay, leave, change: (data) => this.options.paymentDataCallbacks!.onPaymentDataChanged!(data) };
+    new Promise((close, leave) => {
+      const callbacks = this.options.paymentDataCallbacks!;
+      // As Google's own script does (tried in its TEST environment): each callback goes with its intents.
+      const asksFor = (intent: string) => request.callbackIntents?.includes(intent as never) ?? false;
+      if ((callbacks.onPaymentDataChanged != null) !== asksFor("SHIPPING_ADDRESS") || (callbacks.onPaymentAuthorized != null) !== asksFor("PAYMENT_AUTHORIZATION")) {
+        return leave({ statusCode: "DEVELOPER_ERROR" });
+      }
+      const results: GoogleResult[] = [];
+      const pay = async (data: object) => {
+        const result = await callbacks.onPaymentAuthorized!(data);
+        results.push(result);
+        if (result.transactionState === "SUCCESS") close(data);
+      };
+      google_ = { request, pay, leave, results, change: (data) => callbacks.onPaymentDataChanged!(data) };
     });
 }
 win.ApplePaySession = FakeApplePaySession;
@@ -112,7 +137,11 @@ const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
 const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
 const CART = "Koszyk się zmienił, więc nic nie pobraliśmy. Sprawdź go i zapłać jeszcze raz.";
 const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
+const METHOD = "Ta dostawa nie jest już dostępna, więc nic nie pobraliśmy. Wybierz inną i zapłać jeszcze raz.";
 const FREE = "Nie ma nic do zapłaty, więc dokończ zamówienie w kasie.";
+const BUSY = "Trwa już inna płatność. Poczekaj, aż się skończy, zanim zapłacisz.";
+const CONFIRMING = "Potwierdzamy płatność…";
+const ACCEPTED = "Płatność została przyjęta, ale bank musi ją jeszcze potwierdzić. Nie płać drugi raz. Gdy ją potwierdzi, dostaniesz e-mail.";
 const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
 const UNCHECKED = "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.";
 const PAID = "Płatność potwierdzona. Dziękujemy!";
@@ -127,11 +156,16 @@ const PICKUP = { id: "dm_2", name: "Odbiór osobisty", amount: 0 };
 /** Whether the goods are sent; nobody takes them to Germany. */
 let isSent = false;
 let addedMinor = 0;
+/** An offer of the shop on the first line. The products of the shop, and what is kept of them, do not know it. */
+let offerMinor = 0;
 /** How the server answers each method: `down`, `silent` (never), or its own answer. */
 let broken: Record<string, "down" | "silent" | (() => Response) | undefined> = {};
 let asked: GetPreOrderDetailsRequest[] = [];
 let charges: OneClickAuthorizePaymentRequest[] = [];
 let orderStatus: string | undefined;
+/** What the server says about the order each time it is asked, before `orderStatus`. */
+let statuses: (string | undefined)[] = [];
+let lookUps = 0;
 /** The server says nothing about an order before this. */
 let mayLookUp = Promise.resolve();
 
@@ -149,11 +183,14 @@ const setTimer = globalThis.setTimeout;
 beforeEach(() => {
   isSent = false;
   addedMinor = 0;
+  offerMinor = 0;
   broken = {};
   asked = [];
   charges = [];
   opened = [];
   orderStatus = undefined;
+  statuses = [];
+  lookUps = 0;
   mayLookUp = Promise.resolve();
   brokenAt = undefined;
   applePresses = 0;
@@ -168,13 +205,17 @@ beforeEach(() => {
     const how = broken[method];
     if (method === "AuthorizeOneClickPayment") charges.push(await read(OneClickAuthorizePaymentRequestSchema, init));
     if (how === "down") throw new TypeError("Failed to fetch");
-    if (how === "silent") return new Promise(() => {});
+    if (how === "silent") {
+      if (method === "GetOrder") lookUps++;
+      return new Promise(() => {});
+    }
     if (method === "GetPreOrderDetails") {
       const order = await read(GetPreOrderDetailsRequestSchema, init);
       asked.push(order);
       if (how != null) return how();
       if (isSent && order.countryCode === "DE") return refuse("failed_precondition", "incorrect_delivery_method")();
-      const goods = order.items.reduce((sum, { quantity }) => sum + 2500 * quantity, 0) + addedMinor;
+      const itemAmounts = order.items.map(({ quantity }, index) => 2500 * quantity + (index === 0 ? addedMinor - offerMinor : 0));
+      const goods = itemAmounts.reduce((sum, minor) => sum + minor, 0);
       const off = Math.round((goods * (PERCENT[order.couponCode?.toUpperCase() ?? ""] ?? 0)) / 100);
       const delivery = [COURIER, PICKUP].find(({ id }) => id === order.selectedDeliveryMethod) ?? COURIER;
       return proto(GetPreOrderDetailsResponseSchema, {
@@ -183,16 +224,22 @@ beforeEach(() => {
         country: order.countryCode ?? "PL",
         couponCode: order.couponCode,
         couponValue: off || undefined,
+        itemAmounts,
         ...(isSent ? { methods: delivery === COURIER ? [COURIER, PICKUP] : [PICKUP, COURIER], selectedDeliveryMethod: delivery.id } : {}),
       });
     }
     if (method === "AuthorizeOneClickPayment") {
-      return how != null ? how() : proto(OneClickAuthorizePaymentResponseSchema, { isSuccess: true, orderId: charges.at(-1)!.orderId });
+      if (how != null) return how();
+      // Accepted; whether it is paid the order says.
+      orderStatus ??= "paid";
+      return proto(OneClickAuthorizePaymentResponseSchema, { isSuccess: true, orderId: charges.at(-1)!.orderId });
     }
     if (method === "GetOrder") {
       assert.equal((await read(GetOrderRequestSchema, init)).id, charges.at(-1)?.orderId);
+      lookUps++;
       await mayLookUp;
-      return proto(GetOrderResponseSchema, orderStatus == null ? {} : { details: { status: orderStatus } });
+      const status = statuses.length > 0 ? statuses.shift() : orderStatus;
+      return proto(GetOrderResponseSchema, status == null ? {} : { details: { status } });
     }
     if (method === "IsOneClickPaymentAvailable") {
       return proto(IsOneClickPaymentAvailableResponseSchema, {
@@ -260,7 +307,7 @@ async function show(wallet: Wallet, items = [{ id: "mug", name: "Kubek", price: 
           },
         });
       } else {
-        google_.pay({ email: "anna@example.com", paymentMethodData: { type: "CARD", tokenizationData: { token: "t" } } });
+        await google_.pay({ email: "anna@example.com", paymentMethodData: { type: "CARD", tokenizationData: { token: "t" } } });
       }
     });
     await settle(8);
@@ -315,7 +362,7 @@ for (const wallet of WALLETS) {
         [4500, [["mug", 2]], "lato", "anna@example.com"],
       );
       assert.match(charge?.orderId ?? "", /^c_[0-9A-HJKMNP-TV-Z]{26}$/);
-      assert.deepEqual([stored().products, stored().couponCode, said(), pending()], [[], undefined, "", null]);
+      assert.deepEqual([stored().products, stored().couponCode, said(), pending()], [[], undefined, PAID, null]);
     });
 
     it("a button on a page pays for its own product and leaves the cart alone", async () => {
@@ -358,6 +405,133 @@ for (const wallet of WALLETS) {
       await pay();
       assert.deepEqual([pending(), page.win.localStorage.getItem("bitsnap_order_coupon")], [other, '{"code":"stary"}']);
       assert.deepEqual([stored(), said()], [before, FAILED]);
+    });
+
+    for (const [name, status, end, isStillOpen] of [
+      ["and paid", "paid", PAID, false],
+      ["and cancelled by the bank", "canceled", FAILED, false],
+      ["and nobody hears of it for long", "created", ACCEPTED, true],
+      ["and the server cannot find it for a while", undefined, ACCEPTED, true],
+    ] as const) {
+      it(`accepted is not paid: the cart waits for the order, ${name}`, async () => {
+        store();
+        const before = stored();
+        const { press, pay, said, isUsable } = await show(wallet);
+        let answerLookUps!: () => void;
+        mayLookUp = new Promise((resolve) => (answerLookUps = resolve));
+        await press();
+        await pay();
+        assert.deepEqual([said(), stored(), pending()?.orderId, isUsable()], [CONFIRMING, before, charges[0]!.orderId, false]);
+        orderStatus = status;
+        answerLookUps();
+        await settle(60);
+        assert.deepEqual([said(), pending() != null, isUsable()], [end, isStillOpen, true]);
+        assert.deepEqual(stored().products, status === "paid" ? [] : before.products);
+        if (!isStillOpen) return;
+        // The pending order does the rest, when the shop is opened again.
+        orderStatus = "paid";
+        await cart.reconcileOrderOfLastPayment(TEST_KEY);
+        assert.deepEqual([stored().products, pending()], [[], null]);
+      });
+    }
+
+    it("an order that was seen once did not fail because a later question found nothing", async () => {
+      store();
+      const { press, pay, said } = await show(wallet);
+      broken.AuthorizeOneClickPayment = "silent";
+      statuses = ["created", undefined, undefined, undefined, undefined];
+      await press();
+      await pay();
+      await settle(80);
+      assert.deepEqual([said(), pending()?.orderId], [UNCHECKED, charges[0]!.orderId]);
+    });
+
+    it("the whole look-up has one deadline, whatever each answer takes", async () => {
+      store();
+      const { press, pay, said } = await show(wallet);
+      await press();
+      broken.GetOrder = "silent";
+      const now = Date.now;
+      const start = now();
+      // The clock goes as fast as the timers of this test. Without the deadline it is 97 seconds: four pauses and four waits.
+      Date.now = () => start + (now() - start) * 200;
+      try {
+        await pay();
+        const paidAt = Date.now();
+        let endedAt: number | undefined;
+        for (let turn = 0; turn < 150 && endedAt == null; turn++) {
+          await settle(1);
+          if (said() === ACCEPTED) endedAt = Date.now();
+        }
+        assert.ok(endedAt != null && endedAt - paidAt < 75_000, `ended after ${endedAt == null ? "never" : endedAt - paidAt} ms`);
+      } finally {
+        Date.now = now;
+      }
+      assert.ok(lookUps >= 2, `${lookUps} questions`);
+    });
+
+    it("a payment in another tab that nobody knows the end of: this one waits, also when its sheet is open", async () => {
+      store();
+      const { press, pay, said, isUsable } = await show(wallet);
+      await press();
+      const theirs = { orderId: "c_other", projectId: TEST_KEY, cartProjectId: TEST_KEY, lines: [{ id: "line", quantity: 2 }], ts: Date.now() };
+      page.win.localStorage.setItem("bitsnap-pending-order", JSON.stringify(theirs));
+      page.win.localStorage.setItem("bitsnap_open_payment", JSON.stringify({ id: "c_other", until: Date.now() + 300, isAccepted: false }));
+      await React.act(async () => void page.win.dispatchEvent(new page.win.Event("storage")));
+      await pay();
+      assert.deepEqual([charges.length, said(), pending()?.orderId], [0, BUSY, "c_other"]);
+      assert.equal(isUsable(), false);
+      await settle(100);
+      // Nobody found out in time: the buyer reads what may happen, and decides.
+      assert.deepEqual([isUsable(), said()], [true, UNCHECKED]);
+      await press();
+      await pay();
+      assert.equal(charges.length, 1);
+    });
+
+    it("a page that opens while another tab pays: the button waits and says why", async () => {
+      store();
+      page.win.localStorage.setItem("bitsnap-pending-order", JSON.stringify({ orderId: "c_other", projectId: TEST_KEY, lines: [], ts: Date.now() }));
+      page.win.localStorage.setItem("bitsnap_open_payment", JSON.stringify({ id: "c_other", until: Date.now() + 60_000, isAccepted: true }));
+      const { said, isUsable } = await show(wallet);
+      assert.deepEqual([said(), isUsable()], [BUSY, false]);
+      // It was paid there: the other tab takes its order and its mark away.
+      page.win.localStorage.removeItem("bitsnap-pending-order");
+      page.win.localStorage.removeItem("bitsnap_open_payment");
+      await React.act(async () => void page.win.dispatchEvent(new page.win.Event("storage")));
+      assert.deepEqual([said(), isUsable()], ["", true]);
+    });
+
+    it("a second authorisation of the same sheet charges nothing while the first one is not known", async () => {
+      store();
+      const { press, pay, said } = await show(wallet);
+      let answerLookUps!: () => void;
+      mayLookUp = new Promise((resolve) => (answerLookUps = resolve));
+      broken.AuthorizeOneClickPayment = "down";
+      await press();
+      await pay();
+      await pay();
+      assert.deepEqual([charges.length, said()], [1, CHECKING]);
+      orderStatus = "paid";
+      answerLookUps();
+      await settle(40);
+      assert.deepEqual([charges.length, said(), stored().products], [1, PAID, []]);
+    });
+
+    it("another tab reconciles the order first: this one still says that it was paid", async () => {
+      store();
+      const { press, pay, said } = await show(wallet);
+      let answerLookUps!: () => void;
+      mayLookUp = new Promise((resolve) => (answerLookUps = resolve));
+      await press();
+      await pay();
+      const next = { id: "next", productID: "book", quantity: 1 };
+      page.win.localStorage.removeItem("bitsnap-pending-order");
+      store({ products: [next], couponCode: undefined });
+      orderStatus = "paid";
+      answerLookUps();
+      await settle(40);
+      assert.deepEqual([said(), stored().products], [PAID, [next]]);
     });
 
     for (const [name, answer, status, expected] of [
@@ -414,7 +588,7 @@ for (const wallet of WALLETS) {
       }
     });
 
-    for (const [reason, text] of [["price_changed", PRICE], ["incorrect_delivery_method", NO_DELIVERY], ["product_not_available", FAILED]] as const) {
+    for (const [reason, text] of [["price_changed", PRICE], ["incorrect_delivery_method", METHOD], ["product_not_available", FAILED]] as const) {
       it(`the server refuses with ${reason}, and the text says why`, async () => {
         store();
         const before = stored();
@@ -629,20 +803,102 @@ describe("Apple Pay", () => {
     assert.deepEqual([apple.paid, apple.states, said()], [[1], ["open"], FAILED]);
     broken = {};
     await pay();
-    assert.deepEqual([apple.paid, said(), stored().products], [[1, 0], "", []]);
+    assert.deepEqual([apple.paid, said(), stored().products], [[1, 0], PAID, []]);
     assert.notEqual(charges[0]!.orderId, charges[1]!.orderId);
   });
 
-  it("an offer of the shop that is in the total is a line of its own", async () => {
+  it("the lines have the prices that the total is made of, also when the products come from a cache", async () => {
     store({ couponCode: undefined });
-    addedMinor = -500;
+    offerMinor = 500;
     const { press } = await show("Apple Pay");
     await press();
-    assert.deepEqual(apple.request.lineItems!.map(({ label, amount }) => [label, amount]), [["Kubek x 2", "50.00"], ["Rabat", "-5.00"]]);
+    // The product that was read costs 25,00: the line is the one of the total, and nobody invents a discount.
+    assert.deepEqual(apple.request.lineItems!.map(({ label, amount }) => [label, amount]), [["Kubek x 2", "45.00"]]);
+    assert.equal(apple.request.total.amount, "45.00");
   });
 });
 
 describe("Google Pay", () => {
+  it("asks for the authorisation callback with the shipping ones, as Google wants, and charges once in it", async () => {
+    isSent = true;
+    store();
+    const { press, pay } = await show("Google Pay");
+    await press();
+    assert.deepEqual(google_.request.callbackIntents, ["SHIPPING_ADDRESS", "SHIPPING_OPTION", "PAYMENT_AUTHORIZATION"]);
+    await pay();
+    assert.deepEqual([charges.length, google_.results], [1, [{ transactionState: "SUCCESS" }]]);
+  });
+
+  it("goods that are not sent: only the authorisation callback", async () => {
+    store({ products: [{ ...MUGS, productID: "book" }] });
+    const { press, pay } = await show("Google Pay", [{ id: "book", name: "E-book", price: 2500, quantity: 2 }]);
+    await press();
+    assert.deepEqual(google_.request.callbackIntents, ["PAYMENT_AUTHORIZATION"]);
+    await pay();
+    assert.deepEqual([charges.length, google_.results], [1, [{ transactionState: "SUCCESS" }]]);
+  });
+
+  it("a refused card is said in the sheet, which stays open for another one", async () => {
+    store();
+    const { press, pay, said } = await show("Google Pay");
+    await press();
+    broken.AuthorizeOneClickPayment = refuse("internal", "payment_refused");
+    await pay();
+    assert.deepEqual(google_.results, [{ transactionState: "ERROR", error: { reason: "OTHER_ERROR", intent: "PAYMENT_AUTHORIZATION", message: FAILED } }]);
+    broken = {};
+    await pay();
+    assert.deepEqual([charges.length, google_.results.at(-1), said(), stored().products], [2, { transactionState: "SUCCESS" }, PAID, []]);
+    assert.notEqual(charges[0]!.orderId, charges[1]!.orderId);
+  });
+
+  it("the price changed between the button and the press: nothing is charged, and the sheet says the new amount", async () => {
+    store();
+    const { press, pay, said, leave } = await show("Google Pay");
+    addedMinor = 1000;
+    await press();
+    assert.equal(google_.request.transactionInfo.totalPrice, "45.00", "Google opens in the press, so it cannot be asked before");
+    broken.AuthorizeOneClickPayment = refuse("failed_precondition", "price_changed");
+    await pay();
+    assert.match(google_.results[0]!.error!.message, /^Cena się zmieniła, więc nic nie pobraliśmy\. Nowa kwota to 54,00\szł\. Zamknij to okno/);
+    await leave();
+    assert.equal(said(), PRICE);
+    await press();
+    assert.equal(google_.request.transactionInfo.totalPrice, "54.00");
+  });
+
+  it("the price changed and the goods are sent: the first answer in the sheet has the new total", async () => {
+    isSent = true;
+    store();
+    const { press, pay } = await show("Google Pay");
+    addedMinor = 1000;
+    await press();
+    let answer!: GoogleAnswer;
+    await React.act(async () => void (answer = await google_.change({ callbackTrigger: "INITIALIZE" })));
+    assert.equal(answer.newTransactionInfo?.totalPrice, "69.00");
+    await pay();
+    assert.equal(charges[0]?.shownTotalMinor, 6900);
+  });
+
+  it("the chosen delivery is gone when the buyer pays: the sheet asks for another one", async () => {
+    isSent = true;
+    store();
+    const { press, pay } = await show("Google Pay");
+    await press();
+    broken.AuthorizeOneClickPayment = refuse("failed_precondition", "incorrect_delivery_method");
+    await pay();
+    assert.deepEqual(google_.results, [{ transactionState: "ERROR", error: { reason: "SHIPPING_OPTION_INVALID", intent: "SHIPPING_OPTION", message: METHOD } }]);
+  });
+
+  it("the bank wants the buyer: the page goes there only when the sheet is gone", async () => {
+    store();
+    broken.AuthorizeOneClickPayment = () =>
+      proto(OneClickAuthorizePaymentResponseSchema, { isSuccess: true, redirectUrl: "https://bank.example/3ds", orderId: charges.at(-1)!.orderId });
+    const { press, pay } = await show("Google Pay");
+    await press();
+    await pay();
+    assert.deepEqual([google_.results, opened], [[{ transactionState: "SUCCESS" }], ["https://bank.example/3ds"]]);
+  });
+
   it("the lines are whole lines, the discount is a minus, and they add up to the total", async () => {
     isSent = true;
     store();

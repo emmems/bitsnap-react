@@ -1,10 +1,10 @@
 import React from "react";
 import type { CheckoutTextKey } from "./texts";
 import { useCheckoutTextResolver } from "./texts.context";
-import type { WalletFailure } from "./wallet-session";
+import type { WalletEnd, WalletFailure } from "./wallet-session";
 
-/** `paid`: found out after a payment without an answer. */
-export type WalletNews = WalletFailure | "paid";
+/** `confirming`: the gateway took the payment, and it is not paid yet. */
+export type WalletNews = WalletFailure | WalletEnd | "confirming";
 
 export type Failures = { apple?: WalletNews; google?: WalletNews };
 /** Kept by the cart: it takes a button away when its price is no longer known, and the buyer still has to read why. */
@@ -25,12 +25,18 @@ export const WALLET_TEXTS: Record<WalletNews, CheckoutTextKey> = {
   price: "walletPriceChanged",
   cart: "walletCartChanged",
   delivery: "walletNoDelivery",
+  method: "walletMethodGone",
   free: "walletFree",
   failed: "expressFailed",
+  busy: "walletBusy",
   unknown: "walletChecking",
   unchecked: "walletUnchecked",
+  confirming: "expressPending",
+  accepted: "walletAccepted",
   paid: "expressConfirmed",
 };
+
+const WAITING: ReadonlySet<WalletNews | undefined> = new Set<WalletNews>(["busy", "unknown", "confirming"]);
 
 /**
  * The status under a wallet button: a spinner and a visually hidden "Confirming your payment…" while the payment is
@@ -41,7 +47,7 @@ export function WalletStatus({ busy = false, failure }: { busy?: boolean; failur
   const text = useCheckoutTextResolver();
   return (
     <span role="status" data-bitsnap-checkout-part="wallet-busy">
-      {busy || failure === "unknown" ? <span className="bsc-spinner" aria-hidden="true" /> : null}
+      {busy || WAITING.has(failure) ? <span className="bsc-spinner" aria-hidden="true" /> : null}
       {busy ? <span data-bitsnap-checkout-part="sr">{text("expressPending")}</span> : failure != null ? text(WALLET_TEXTS[failure]) : null}
     </span>
   );

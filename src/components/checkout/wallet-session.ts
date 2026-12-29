@@ -13,6 +13,7 @@ import { HOST } from "./constants";
 import { isErr } from "./lib/err";
 import { keepOrderCoupon, linkSpelling, rememberOrderCoupon } from "./link-coupon";
 import { getReferenceIfPossible } from "./methods";
+import { dropOpenPayment, holdPayment, isPaymentOpen } from "./open-payment";
 import {
   clearPendingOrder,
   orderStatusFromResponse,
@@ -54,11 +55,14 @@ export type WalletQuote = {
 };
 
 /**
- * Why a payment did not go through. `price`, `cart`, `delivery`, `free` (nothing is left to pay, and no wallet takes that):
- * nothing was charged, and the buyer can act on it.
- * `unknown`: no answer came, so nobody knows; it is being checked. `unchecked`: and could not be found out.
+ * Why a payment did not go through. `price`, `cart`, `delivery` (nobody delivers there), `method` (the shop took the chosen
+ * one off), `free` (nothing is left to pay, and no wallet takes that): nothing was charged, and the buyer can act on it.
+ * `busy`: another payment is open, so this one was not sent. `unknown`: no answer came, so nobody knows; it is being checked.
  */
-export type WalletFailure = "price" | "cart" | "delivery" | "free" | "failed" | "unknown" | "unchecked";
+export type WalletFailure = "price" | "cart" | "delivery" | "method" | "free" | "failed" | "busy" | "unknown";
+
+/** What became of a payment. After too long: `accepted` by the gateway and not confirmed yet, or `unchecked`. */
+export type WalletEnd = "paid" | "failed" | "accepted" | "unchecked";
 
 class WalletProblem extends Error {
   constructor(readonly why: WalletFailure, options?: ErrorOptions) {
@@ -71,8 +75,11 @@ export const failureOf = (error: unknown): WalletFailure => (error instanceof Wa
 /** Apple closes a sheet that waits 30 seconds for an answer. */
 const QUESTION_MS = 15_000;
 const PAYMENT_MS = 25_000;
-/** When a payment without an answer is looked up again. */
+/** What is left of the 30 seconds after a payment took its time. */
+const NEW_PRICE_MS = 4_000;
+/** When a payment that is not confirmed is looked up again, and when that ends, whatever the answers take. */
 const LOOK_UP_AFTER_MS = [2_000, 5_000, 10_000, 20_000];
+const LOOK_UP_MS = 45_000;
 
 /** Every question has a time limit: a sheet that waits for an answer cannot be used. */
 export function within<T>(work: Promise<T>, ms = QUESTION_MS): Promise<T> {
@@ -118,10 +125,11 @@ export async function quoteWallet(
       totalMinor: answer.totalAmount,
       currency: answer.currency,
       country: answer.country || asked.country || "PL",
-      goods: products.map(({ details, quantity }) => ({
+      // The products can come from a cache: a sheet shows the amounts its total is made of. An older server names none.
+      goods: products.map(({ details, quantity }, index) => ({
         name: details?.name ?? "",
         quantity,
-        minor: quantity * (details?.pricing?.effectivePrice ?? details?.price ?? 0),
+        minor: answer.itemAmounts[index] ?? quantity * (details?.pricing?.effectivePrice ?? details?.price ?? 0),
       })),
       methods: answer.methods,
       delivery: answer.methods.find(({ id }) => id === answer.selectedDeliveryMethod),
@@ -137,19 +145,11 @@ export async function quoteWallet(
 export const sheetPrice = (minor: number) => (minor / 100).toFixed(2);
 
 /** The lines of a sheet, in the buyer's language: they add up to its total. */
-export function sheetLines(
-  { asked, goods, delivery, couponMinor, totalMinor }: WalletQuote,
-  text: (key: "coupon" | "walletOtherDiscount") => string,
-) {
-  const lines = [
-    ...goods.map(({ name, quantity, minor }) => ({ kind: "goods" as const, label: quantity > 1 ? `${name} x ${quantity}` : name, minor })),
-    ...(delivery != null ? [{ kind: "delivery" as const, label: delivery.name, minor: delivery.amount }] : []),
-    ...(couponMinor ? [{ kind: "discount" as const, label: `${text("coupon")} ${linkSpelling(asked.code ?? "")}`, minor: -couponMinor }] : []),
-  ];
-  const other = totalMinor - lines.reduce((sum, { minor }) => sum + minor, 0);
-  // An offer of the shop ("3 for 2") is in the total and not in the prices of the products.
-  return other < 0 ? [...lines, { kind: "discount" as const, label: text("walletOtherDiscount"), minor: other }] : lines;
-}
+export const sheetLines = ({ asked, goods, delivery, couponMinor }: WalletQuote, text: (key: "coupon") => string) => [
+  ...goods.map(({ name, quantity, minor }) => ({ kind: "goods" as const, label: quantity > 1 ? `${name} x ${quantity}` : name, minor })),
+  ...(delivery != null ? [{ kind: "delivery" as const, label: delivery.name, minor: delivery.amount }] : []),
+  ...(couponMinor ? [{ kind: "discount" as const, label: `${text("coupon")} ${linkSpelling(asked.code ?? "")}`, minor: -couponMinor }] : []),
+];
 
 /** The buyer's part of the payment, as the wallet gave it. */
 export type WalletPayment = Pick<
@@ -183,7 +183,7 @@ const REFUSALS = new Set([Code.InvalidArgument, Code.FailedPrecondition, Code.No
 function paymentProblem(error: unknown): WalletFailure {
   const reason = reasonOf(error);
   if (reason === "price_changed") return "price";
-  if (reason === "incorrect_delivery_method") return "delivery";
+  if (reason === "incorrect_delivery_method") return "method";
   if (reason === "payment_refused" || reason === "SHOP_PAUSED") return "failed";
   return error instanceof ConnectError && REFUSALS.has(error.code) ? "failed" : "unknown";
 }
@@ -207,6 +207,9 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
   let last = quote;
   let latest = Promise.resolve(quote);
   let orderID: string | undefined;
+  let isAccepted = false;
+  /** The payment is being looked up, or was: until it is known to have failed this session sends no other one. */
+  let end: Promise<WalletEnd> | undefined;
 
   const assertSameCart = () => {
     if (paysCart && !sameLines(itemsOf(readLocalCartLines()), items)) throw new WalletProblem("cart");
@@ -231,10 +234,45 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
   let putBack = () => {};
   const isOurs = () => readPendingOrder()?.orderId === orderID;
 
-  function settlePaid(): void {
+  function settlePaid(): "paid" {
     // The page may have found out by itself meanwhile, and taken the lines out.
     if (isOurs()) removeOrderLinesFromCart(paysCart ? atStart : []);
     putBack();
+    return "paid";
+  }
+
+  async function lookUp(): Promise<WalletEnd> {
+    const until = Date.now() + LOOK_UP_MS;
+    holdPayment({ id: orderID!, until, isAccepted });
+    let wasSeen = isAccepted;
+    let isMissing = false;
+    for (const pause of LOOK_UP_AFTER_MS) {
+      await new Promise((resolve) => setTimeout(resolve, Math.min(pause, until - Date.now())));
+      const left = until - Date.now();
+      if (left <= 0) break;
+      isMissing = false;
+      try {
+        const order = await within(PublicApiClient.get(HOST).getOrder({ id: orderID, projectId: projectID }), Math.min(QUESTION_MS, left));
+        const status = orderStatusFromResponse(order);
+        if (status === "paid" || status === "placed") return settlePaid();
+        if (status === "canceled") return comeToNothing();
+        isMissing = order.details == null;
+        wasSeen ||= !isMissing;
+      } catch {
+        // The next question may get an answer.
+      }
+    }
+    // The server never made the order: nothing was charged.
+    if (isMissing && !wasSeen) return comeToNothing();
+    // From here on the buyer decides, and reads what may happen.
+    holdPayment({ id: orderID!, until: Date.now(), isAccepted });
+    return isAccepted ? "accepted" : "unchecked";
+  }
+
+  function comeToNothing(): "failed" {
+    end = undefined;
+    putBack();
+    return "failed";
   }
 
   return {
@@ -249,6 +287,9 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
       const now = await choose({});
       if (now.totalMinor !== totalMinor || now.currency !== currency) throw new WalletProblem("price");
     },
+
+    /** What the snapshot costs now, for the words about a refused total. The sheet goes on showing the old one. */
+    priceNow: async (): Promise<WalletQuote> => within(quoteWallet(projectID, items, choice, locale), NEW_PRICE_MS),
 
     /** The code typed in the sheet. The code from before stays for one that does nothing for this cart, or takes everything off. */
     async tryCode(typed: string): Promise<"works" | "invalid" | "free"> {
@@ -266,10 +307,13 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
     },
 
     /**
-     * Charges the total of the sheet, and nothing else. `redirectURL`: not paid yet, the buyer finishes there; the cart waits
-     * for the order (`pending-order.ts`). Throws the reason when it was not paid.
+     * Charges the total of the sheet, and nothing else. `redirectURL`: the buyer finishes there. Without one the payment was
+     * accepted: `findOut` says what became of it. Either way it is not paid yet, and the cart waits for the order
+     * (`pending-order.ts`). Throws the reason when it was not taken.
      */
     async pay(payment: WalletPayment): Promise<{ redirectURL: string | undefined }> {
+      if (end != null) throw new WalletProblem("unknown");
+      if (isPaymentOpen()) throw new WalletProblem("busy");
       assertSameCart();
       const { asked, delivery, totalMinor } = await latest;
       const { email: buyersEmail = email, phone, postCode, ...rest } = payment;
@@ -278,6 +322,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
       const putBackCoupon = keepOrderCoupon();
       const before = readPendingOrder();
       putBack = () => {
+        dropOpenPayment(orderID);
         if (isOurs()) before == null ? clearPendingOrder() : savePendingOrder(before);
         putBackCoupon();
         putBack = () => {};
@@ -286,6 +331,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
       const lines = paysCart ? atStart.map(({ id, quantity }) => ({ id, quantity })) : [];
       const pending = { orderId: orderID, projectId: projectID, cartProjectId: projectID, lines, ts: Date.now() };
       savePendingOrder(pending);
+      holdPayment({ id: orderID, until: Date.now() + PAYMENT_MS + LOOK_UP_MS, isAccepted: false });
       rememberOrderCoupon(asked.code);
       try {
         const answer = await within(
@@ -307,13 +353,12 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
         );
         if (!answer.isSuccess) throw new WalletProblem("failed");
         const redirectURL = answer.redirectUrl || undefined;
-        if (redirectURL == null) {
-          settlePaid();
-        } else if (
-          !rememberPendingOrder({ url: redirectURL, orderId: answer.orderId, projectId: projectID }, { cartProjectId: projectID, lines })
-        ) {
-          // An older server names no order, so nobody would ever take the lines out.
-          settlePaid();
+        // An older server names no order, so nobody could ever ask about it.
+        if (answer.orderId == null) end = Promise.resolve(settlePaid());
+        else if (redirectURL == null) isAccepted = true;
+        else {
+          dropOpenPayment(orderID);
+          rememberPendingOrder({ url: redirectURL, orderId: answer.orderId, projectId: projectID }, { cartProjectId: projectID, lines });
         }
         return { redirectURL };
       } catch (error) {
@@ -324,28 +369,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
       }
     },
 
-    /** After `unknown`: what became of the payment. `unchecked`: still not known, and the page asks again when the buyer comes back. */
-    async findOut(): Promise<"paid" | "failed" | "unchecked"> {
-      let isThere = true;
-      for (const pause of LOOK_UP_AFTER_MS) {
-        await new Promise((resolve) => setTimeout(resolve, pause));
-        try {
-          const order = await within(PublicApiClient.get(HOST).getOrder({ id: orderID, projectId: projectID }));
-          const status = orderStatusFromResponse(order);
-          if (status === "paid" || status === "placed") {
-            settlePaid();
-            return "paid";
-          }
-          isThere = order.details != null;
-          if (status === "canceled") break;
-        } catch {
-          isThere = true;
-        }
-        if (pause === LOOK_UP_AFTER_MS.at(-1) && isThere) return "unchecked";
-      }
-      // Cancelled, or the server never made the order: nothing was charged.
-      putBack();
-      return "failed";
-    },
+    /** What became of a payment that was accepted, or that had no answer. Asked twice, it is looked up once. */
+    findOut: (): Promise<WalletEnd> => (end ??= lookUp()),
   };
 }

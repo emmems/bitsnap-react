@@ -15,6 +15,7 @@ import { sendAnalyticEvent } from "./frontent.analytics";
 import { googlePayment, googlePayRequest, googlePaySheet } from "./google.pay.mapper";
 import { currentProjectID } from "./project-id";
 import { useWallet, waitingPlace } from "./use-wallet";
+import { formatCurrency } from "./lib/round.number";
 import { failureOf, type WalletSession } from "./wallet-session";
 import { WALLET_TEXTS, WalletStatus } from "./WalletStatus";
 
@@ -48,6 +49,7 @@ export type Props = {
 // CommonJS package cannot be tree-shaken, so a static import would put it in
 // every bundle of the library's entry (slice 5). Made on first use: a
 // top-level call cannot be tree-shaken either.
+type ButtonProps = React.ComponentProps<typeof import("@google-pay/button-react").default>;
 let googlePayButton:
   | React.LazyExoticComponent<typeof import("@google-pay/button-react").default>
   | undefined;
@@ -72,13 +74,71 @@ function GooglePayButtonComponent({
   const instrument = useInstrumentContext();
   const { data: shop } = useQuery({ queryKey: ["google-pay-shop"], queryFn: getGooglePayShop });
   const wallet = useWallet("google", items, shop != null);
-  const { quote, place, failure, setFailure, start, explain, text } = wallet;
+  const { quote, place, failure, setFailure, start, follow, explain, text, locale } = wallet;
   const [isPaying, setIsPaying] = React.useState(false);
-  /** The payment of the open sheet. */
+  /** The payment of the open sheet, and where the buyer finishes it once the sheet is gone. */
   const payment = React.useRef<WalletSession>(undefined);
+  const finishAt = React.useRef<string>(undefined);
+  // Google's button keeps the callbacks it was made with, so what changes later is read from here.
+  const now = React.useRef({ items, quote });
+  now.current = { items, quote };
   if (shop == null || quote == null) {
     return failure == null ? null : <WalletStatus failure={failure} />;
   }
+
+  /** The sheet is gone. */
+  function leave() {
+    payment.current = undefined;
+    const url = finishAt.current;
+    finishAt.current = undefined;
+    if (url != null) open(url, "_self");
+  }
+
+  /** What the sheet says about a payment that did not go through. */
+  async function reasonInSheet(error: unknown, session: WalletSession): Promise<string> {
+    const why = failureOf(error);
+    if (why !== "price") return text(WALLET_TEXTS[why]);
+    try {
+      // The sheet of goods that are not sent has no way to show another total.
+      const { totalMinor, currency } = await session.priceNow();
+      return text("walletNewPrice").replace("{amount}", formatCurrency(totalMinor, currency, locale));
+    } catch {
+      return text("walletPriceChanged");
+    }
+  }
+
+  /** The buyer picked an address or a delivery, also what the sheet opens with. */
+  const onChange: ButtonProps["onPaymentDataChanged"] = async ({ shippingAddress, shippingOptionData }) => {
+    const { items, quote: { currency } = quote } = now.current;
+    sendAnalyticEvent({
+      event: "initiateCheckout",
+      items: items.map(({ id, name, price, quantity }) => ({ id, name, price, quantity, currency })),
+    });
+    reportCheckoutStarted({ currency, items: walletEventItems(items) });
+    try {
+      if (payment.current == null) throw new Error("the sheet is closed");
+      const now = await payment.current.choose({
+        ...(shippingAddress?.countryCode ? { country: shippingAddress.countryCode } : {}),
+        ...(shippingAddress?.postalCode ? { postCode: shippingAddress.postalCode } : {}),
+        ...(shippingOptionData?.id ? { deliveryMethod: shippingOptionData.id } : {}),
+      });
+      setFailure(undefined);
+      const { transactionInfo, shippingOptionParameters } = googlePaySheet(now, wallet);
+      return { newTransactionInfo: transactionInfo, newShippingOptionParameters: shippingOptionParameters };
+    } catch (error) {
+      console.warn("no total for the choice in the Google Pay sheet", error);
+      // The sheet may not go on with the last total. The buyer can pick again in it, and reads the same when they leave it.
+      const why = failureOf(error);
+      setFailure(why === "failed" ? undefined : why);
+      return {
+        error: {
+          reason: why === "delivery" ? "SHIPPING_ADDRESS_UNSERVICEABLE" : "OTHER_ERROR",
+          intent: "SHIPPING_ADDRESS",
+          message: text(WALLET_TEXTS[why]),
+        },
+      };
+    }
+  };
 
   const GooglePayButton = googlePayButtonComponent();
   return (
@@ -97,74 +157,46 @@ function GooglePayButtonComponent({
               method: "google_pay",
             });
           }}
-          onCancel={() => {
-            payment.current = undefined;
-          }}
+          onCancel={leave}
           onError={(error) => {
-            // Also called when the button cannot load: nobody pressed it then.
-            if (payment.current != null) void explain(error);
-            payment.current = undefined;
+            // Also called when the button cannot load: nobody pressed it then. The payment itself ends in the sheet.
+            if (payment.current != null && finishAt.current == null) void explain(error);
+            leave();
           }}
           environment={test === true ? "TEST" : "PRODUCTION"}
-          onPaymentDataChanged={async ({ shippingAddress, shippingOptionData }) => {
-            sendAnalyticEvent({
-              event: "initiateCheckout",
-              items: items.map((el) => ({
-                id: el.id,
-                name: el.name,
-                price: el.price,
-                quantity: el.quantity,
-                currency: quote.currency,
-              })),
-            });
-            reportCheckoutStarted({
-              currency: quote.currency,
-              items: walletEventItems(items),
-            });
-            try {
-              if (payment.current == null) throw new Error("the sheet is closed");
-              const now = await payment.current.choose({
-                ...(shippingAddress?.countryCode ? { country: shippingAddress.countryCode } : {}),
-                ...(shippingAddress?.postalCode ? { postCode: shippingAddress.postalCode } : {}),
-                ...(shippingOptionData?.id ? { deliveryMethod: shippingOptionData.id } : {}),
-              });
-              setFailure(undefined);
-              const { transactionInfo, shippingOptionParameters } = googlePaySheet(now, wallet);
-              return { newTransactionInfo: transactionInfo, newShippingOptionParameters: shippingOptionParameters };
-            } catch (error) {
-              console.warn("no total for the choice in the Google Pay sheet", error);
-              // The sheet may not go on with the last total. The buyer can pick again in it, and reads the same when they leave it.
-              const why = failureOf(error);
-              setFailure(why === "failed" ? undefined : why);
-              return {
-                error: {
-                  reason: why === "delivery" ? "SHIPPING_ADDRESS_UNSERVICEABLE" : "OTHER_ERROR",
-                  intent: "SHIPPING_ADDRESS",
-                  message: text(WALLET_TEXTS[why]),
-                },
-              };
-            }
-          }}
+          // Google opens no sheet when this is set for goods without a delivery: it wants a shipping intent with it.
+          onPaymentDataChanged={quote.methods.length > 0 ? onChange : undefined}
           paymentRequest={googlePayRequest(quote, shop, wallet)}
-          onLoadPaymentData={async (paymentData) => {
+          onPaymentAuthorized={async (paymentData) => {
             instrument.track("payment_submitted", {
               gateway: "google_pay",
               method: "google_pay",
             });
             const session = payment.current;
-            payment.current = undefined;
-            if (session == null) return;
+            if (session == null) return { transactionState: "ERROR" };
             setIsPaying(true);
             try {
               const { redirectURL } = await session.pay(googlePayment(paymentData));
-              setFailure(undefined);
-              if (redirectURL != null) open(redirectURL, "_self");
+              finishAt.current = redirectURL;
+              if (redirectURL == null) void follow(session, "confirming");
+              else setFailure(undefined);
+              return { transactionState: "SUCCESS" };
             } catch (error) {
               void explain(error, session);
+              const isMethod = failureOf(error) === "method";
+              return {
+                transactionState: "ERROR",
+                error: {
+                  reason: isMethod ? "SHIPPING_OPTION_INVALID" : "OTHER_ERROR",
+                  intent: isMethod ? "SHIPPING_OPTION" : "PAYMENT_AUTHORIZATION",
+                  message: await reasonInSheet(error, session),
+                },
+              };
             } finally {
               setIsPaying(false);
             }
           }}
+          onLoadPaymentData={leave}
         />
       </span>
       <WalletStatus busy={isPaying} failure={failure} />

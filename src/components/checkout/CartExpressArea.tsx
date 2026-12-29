@@ -6,6 +6,8 @@ import ApplePayButton from "./ApplePay";
 import type { WalletItem } from "./cart-view";
 import { getProjectID } from "./CartProvider";
 import GooglePayButton from "./GooglePay";
+import { isPaymentOpen, useOpenPayment } from "./open-payment";
+import { waitingPlace } from "./use-wallet";
 import { walletArtworkFor } from "./wallet-artwork";
 
 /**
@@ -34,6 +36,8 @@ export default function CartExpressArea({
   const artwork = walletArtworkFor(useCheckoutAppearance());
   // One height for the wallet row (Apple Pay's default is 30px, Google Pay's 40px).
   const walletStyle = { width: "100%", height: "48px" };
+  // Apple Pay and Google Pay wait by themselves: what they say about a payment has to stay readable.
+  const others = waitingPlace(isPaymentOpen(useOpenPayment()) ? "waiting" : "ready");
 
   return (
     <>
@@ -69,16 +73,18 @@ export default function CartExpressArea({
         className={cx("bsc-express-btn bsc-express-wide", paymentButtons.className)}
         style={paymentButtons.style}
       >
-        <InPostPayButtonInner projectID={projectID} locale={locale} />
-        {/* Artwork as the wallets, 48px. Its frame
-            is 5px wider than its box (Revolut's `min-width: calc(100% + 5px)`):
-            the padding keeps it inside the panel. */}
-        <RevolutPayButtonInner
-          projectID={projectID}
-          locale={locale}
-          buttonStyle={{ variant: artwork.revolutPay, height: "48px" }}
-          style={{ paddingRight: 5 }}
-        />
+        <span {...others}>
+          <InPostPayButtonInner projectID={projectID} locale={locale} />
+          {/* Artwork as the wallets, 48px. Its frame
+              is 5px wider than its box (Revolut's `min-width: calc(100% + 5px)`):
+              the padding keeps it inside the panel. */}
+          <RevolutPayButtonInner
+            projectID={projectID}
+            locale={locale}
+            buttonStyle={{ variant: artwork.revolutPay, height: "48px" }}
+            style={{ paddingRight: 5 }}
+          />
+        </span>
       </div>
     </>
   );

@@ -38,9 +38,9 @@ class FakeApplePaySession {
     this.states.push("closed");
   }
 }
-type GoogleOptions = { paymentDataCallbacks?: { onPaymentDataChanged?: (data: unknown) => Promise<unknown> } };
+type GoogleOptions = { paymentDataCallbacks?: Partial<Record<"onPaymentDataChanged" | "onPaymentAuthorized", (data: unknown) => Promise<unknown>>> };
 let google: GoogleOptions;
-let closeGoogle: { pay: (data: object) => void; leave: (why: object) => void };
+let leaveGoogle: (why: object) => void;
 class FakePaymentsClient {
   constructor(options: GoogleOptions) {
     google = options;
@@ -53,7 +53,7 @@ class FakePaymentsClient {
   }
   loadPaymentData = (request: { transactionInfo: { totalPrice: string } }) => {
     sheets.push(request.transactionInfo.totalPrice);
-    return new Promise((pay, leave) => void (closeGoogle = { pay, leave }));
+    return new Promise((_, leave) => void (leaveGoogle = leave));
   };
 }
 win.ApplePaySession = FakeApplePaySession;
@@ -76,6 +76,8 @@ before(async () => {
 });
 
 const product = { id: "prod1", ownerID: "o", name: "E-book", description: null, price: 2500, currency: "PLN", metadata: {}, image_url: null };
+/** Whether the goods need a delivery; there is one, and it is free. */
+let isSent = false;
 /** What the server says about a cart: its total, a refusal, or nothing yet. */
 let answer: (quantity: number, code: string | undefined) => number | "no delivery" | "failed" | Promise<number>;
 const roots: Array<{ unmount: () => void }> = [];
@@ -96,6 +98,7 @@ const store = (couponCode: string | undefined, quantity = 1) =>
 
 beforeEach(() => {
   sheets = [];
+  isSent = false;
   answer = (quantity) => 2250 * quantity;
   page.win.localStorage.clear();
   setProjectID(TEST_KEY);
@@ -113,7 +116,10 @@ beforeEach(() => {
       const said = await answer(asked.items[0]?.quantity ?? 0, asked.couponCode);
       if (said === "failed") return refuse("internal", "invalid pre order");
       if (said === "no delivery") return refuse("failed_precondition", "incorrect_delivery_method");
-      return proto(GetPreOrderDetailsResponseSchema, { totalAmount: said, currency: "PLN", country: "PL" });
+      return proto(GetPreOrderDetailsResponseSchema, {
+        totalAmount: said, currency: "PLN", country: "PL",
+        ...(isSent ? { methods: [{ id: "dhl", name: "DHL", amount: 0 }], selectedDeliveryMethod: "dhl" } : {}),
+      });
     }
     if (url.endsWith("/AuthorizeOneClickPayment")) return refuse("internal", "payment_refused");
     if (url.includes("/public-commerce/products")) {
@@ -322,18 +328,19 @@ describe("without a code", () => {
 
   const abroad = { shippingAddress: { countryCode: "DE", postalCode: "10115" }, shippingOptionData: { id: "dhl" } };
   for (const [how, close, text] of [
-    ["the buyer closes it", () => closeGoogle.leave({ statusCode: "CANCELED" }), ""],
-    ["it breaks", () => closeGoogle.leave({ statusCode: "INTERNAL_ERROR" }), FAILED],
-    ["the payment is refused", () => closeGoogle.pay({ paymentMethodData: { tokenizationData: { token: "t" } } }), FAILED],
+    ["the buyer closes it", () => leaveGoogle({ statusCode: "CANCELED" }), ""],
+    ["it breaks", () => leaveGoogle({ statusCode: "INTERNAL_ERROR" }), FAILED],
+    ["the payment is refused", () => google.paymentDataCallbacks!.onPaymentAuthorized!({ paymentMethodData: { tokenizationData: { token: "t" } } }), FAILED],
   ] as const) {
     it(`Google Pay leaves the cart its delivery when ${how}`, async () => {
+      isSent = true;
       store("LATO");
       const { press, said } = await open("Google Pay");
       const before = stored();
       await press();
       await React.act(async () => void (await google.paymentDataCallbacks!.onPaymentDataChanged!(abroad)));
       assert.deepEqual(stored(), before);
-      await React.act(async () => close());
+      await React.act(async () => void (await close()));
       await settle();
       assert.deepEqual([stored(), said()], [before, text]);
     });

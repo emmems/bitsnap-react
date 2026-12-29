@@ -36,6 +36,7 @@ import {
   type GooglePayConfig,
 } from "./validate";
 import { forgetLinkCoupon, ownCartCoupon, takeOrderCoupon, tellCartPaid } from "./link-coupon";
+import { dropOpenPayment, tellOpenPayment } from "./open-payment";
 import { getLocale, normalizeLocale } from "./locale";
 import {
   readSnapshot as readCartSnapshot,
@@ -263,14 +264,16 @@ const CartProvider = ({
 
 let reconciling: Promise<PendingOrderOutcome | undefined> | undefined;
 
-const askAboutOrder = throttleOrderStatus(async (order) =>
-  orderStatusFromResponse(
+const askAboutOrder = throttleOrderStatus(async (order) => {
+  const status = orderStatusFromResponse(
     await PublicApiClient.get(HOST).getOrder({
       id: order.orderId,
       projectId: order.projectId,
     }),
-  ),
-);
+  );
+  if (status === "canceled") dropOpenPayment(order.orderId);
+  return status;
+});
 
 /** What the buyer picked that changes the totals (for cache keys of wallet previews). */
 export function getCheckoutSelection() {
@@ -325,6 +328,7 @@ export function reconcileOrderOfLastPayment(
     })
     .finally(() => {
       reconciling = undefined;
+      tellOpenPayment();
     });
   return reconciling;
 }

@@ -18,7 +18,7 @@ import { HOST } from "./constants";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { currentProjectID } from "./project-id";
 import { useWallet, waitingPlace } from "./use-wallet";
-import { failureOf, within, type WalletQuote } from "./wallet-session";
+import { failureOf, within, type WalletEnd, type WalletQuote } from "./wallet-session";
 import { WalletStatus } from "./WalletStatus";
 
 // A CommonJS package with a `default` export: bundlers unwrap it, Node's own
@@ -82,7 +82,7 @@ export type Props = {
   analytics?: AnalyticsOption;
 };
 
-/** The buyer is told that the payment is done before the page of the bank opens. */
+/** The sheet says that the payment was accepted before the page of the bank opens. */
 const REDIRECT_AFTER_MS = 2000;
 
 function ApplePayButtonComponent({
@@ -98,7 +98,7 @@ function ApplePayButtonComponent({
     queryKey: ["is-apple-pay-available"],
     queryFn: checkIfApplePayIsAvailable,
   });
-  const { quote, place, failure, setFailure, start, explain, text } = useWallet("apple", items, isAvailable);
+  const { quote, place, failure, setFailure, start, follow, explain, text } = useWallet("apple", items, isAvailable);
   if (!isAvailable) {
     return null;
   }
@@ -135,13 +135,17 @@ function ApplePayButtonComponent({
     };
     let sheet: ApplePaySession | undefined;
     let isOver = false;
+    /** Only what is known: a payment that is not confirmed yet is neither. */
+    const reportEnd = (end: WalletEnd) => {
+      if (end === "paid") report("success");
+      if (end === "failed") report("fail");
+    };
     /** The sheet goes, and the text under the button says why. */
     const stop = (error: unknown) => {
       if (isOver) return;
       isOver = true;
       console.error("Apple Pay cannot go on:", error);
-      report("fail");
-      void explain(error, payment);
+      void explain(error, payment).then(reportEnd);
       try {
         sheet?.abort();
       } catch {
@@ -215,10 +219,11 @@ function ApplePayButtonComponent({
         });
         try {
           const { redirectURL } = await payment.pay(applePayment(event.payment));
-          setFailure(undefined);
-          report("success");
+          // "STATUS_SUCCESS to indicate when the payment authorization succeeds" (Apple). It is not paid yet.
           session.completePayment({ status: ApplePaySession.STATUS_SUCCESS });
-          if (redirectURL != null) setTimeout(() => open(redirectURL, "_self"), REDIRECT_AFTER_MS);
+          if (redirectURL == null) return void follow(payment, "confirming").then(reportEnd);
+          setFailure(undefined);
+          setTimeout(() => open(redirectURL, "_self"), REDIRECT_AFTER_MS);
         } catch (error) {
           // Another card can be tried in the sheet. After any other reason its amount is old, or nobody knows what happened.
           if (failureOf(error) !== "failed") return stop(error);

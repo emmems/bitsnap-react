@@ -57,7 +57,8 @@ export function googlePayRequest(
   return {
     apiVersion: 2,
     apiVersionMinor: 0,
-    callbackIntents: isSent ? ["SHIPPING_ADDRESS", "SHIPPING_OPTION"] : [],
+    // "If you use SHIPPING_ADDRESS, SHIPPING_OPTION or PAYMENT_METHOD, you must also include PAYMENT_AUTHORIZATION" (Google).
+    callbackIntents: [...(isSent ? (["SHIPPING_ADDRESS", "SHIPPING_OPTION"] as const) : []), "PAYMENT_AUTHORIZATION"],
     allowedPaymentMethods: [
       {
         type: "CARD",

@@ -4,7 +4,8 @@ import { getCheckoutSelection, getProjectID } from "./CartProvider";
 import { getLocale } from "./locale";
 import { useCheckoutStore } from "./state";
 import { useCheckoutTextResolver, useCheckoutTextsConfig } from "./texts.context";
-import { failureOf, quoteWallet, startWalletSession, type WalletQuote, type WalletSession } from "./wallet-session";
+import { isPaymentOpen, useOpenPayment } from "./open-payment";
+import { failureOf, quoteWallet, startWalletSession, type WalletEnd, type WalletQuote, type WalletSession } from "./wallet-session";
 import { useWalletFailure, WalletFailures } from "./WalletStatus";
 
 /**
@@ -21,7 +22,10 @@ export function useWallet(
   const locale = useCheckoutTextsConfig().locale ?? getLocale();
   const text = useCheckoutTextResolver();
   const isCart = React.useContext(WalletFailures) != null;
-  const [failure, setFailure] = useWalletFailure(wallet);
+  const [said, setFailure] = useWalletFailure(wallet);
+  const open = useOpenPayment();
+  // The cart says it once, for all its buttons.
+  const failure = said ?? (isCart || open === "mine" ? undefined : open);
   const priceRound = useCheckoutStore((state) => state.priceRound);
   const { country, couponCode: code, selectedDeliveryMethod: deliveryMethod, postalCode: postCode, email } = getCheckoutSelection();
   const lines = items.map(({ id, quantity }) => ({ id, quantity }));
@@ -34,22 +38,38 @@ export function useWallet(
   });
   const quote = data === "none" ? undefined : data;
 
+  /** Looks the payment up until it is known, and says so meanwhile. */
+  async function follow(session: WalletSession, meanwhile: "confirming" | "unknown"): Promise<WalletEnd> {
+    setFailure(meanwhile);
+    const end = await session.findOut();
+    setFailure(end);
+    return end;
+  }
+
   return {
     text,
     locale,
     quote,
     failure,
     setFailure,
-    /** `waiting`: the total is being asked, or the last payment is being looked up. `off`: no total can be had; the checkout works. */
-    place: data === undefined || isPlaceholderData || failure === "unknown" ? "waiting" : quote == null ? "off" : "ready",
+    /** `waiting`: the total is being asked, or a payment is open. `off`: no total can be had; the checkout works. */
+    place:
+      data === undefined || isPlaceholderData || isPaymentOpen(open) || said === "unknown" || said === "confirming"
+        ? "waiting"
+        : quote == null
+          ? "off"
+          : "ready",
     /** The payment that a press starts. */
     start: (opensWith: WalletQuote) => startWalletSession({ projectID, locale, items: lines, quote: opensWith, isCart, email }),
-    /** Says why a payment did not go through, and does what follows from it. */
-    async explain(error: unknown, session?: WalletSession): Promise<void> {
+    follow,
+    /** Says why a payment did not go through, does what follows from it, and answers how it ended. */
+    async explain(error: unknown, session?: WalletSession): Promise<WalletEnd> {
       const why = failureOf(error);
-      setFailure(why);
-      if (why === "price" || why === "cart") useCheckoutStore.getState().askPricesAgain();
-      if (why === "unknown" && session != null) setFailure(await session.findOut());
+      if (why === "unknown" && session != null) return follow(session, why);
+      // The payment that is open says so itself, for as long as it is.
+      setFailure(why === "busy" ? undefined : why);
+      if (why === "price" || why === "cart" || why === "method") useCheckoutStore.getState().askPricesAgain();
+      return "failed";
     },
   } as const;
 }

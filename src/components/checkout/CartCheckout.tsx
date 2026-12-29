@@ -108,7 +108,10 @@ export function CartOptions() {
   const { coupon } = money;
   const walletFailures = React.useState<Failures>();
   const [failures, setFailures] = walletFailures;
-  const walletNews = failures?.apple ?? failures?.google;
+  // This tab says what became of its own payment; the one of another tab is said once, for all buttons.
+  const said = failures?.apple ?? failures?.google;
+  const openElsewhere = said == null && wallets.openPayment !== "mine" ? wallets.openPayment : undefined;
+  const walletNews = said ?? openElsewhere;
   const walletsNoteId = React.useId();
   const text = useCheckoutTextResolver();
   const walletsRef = React.useRef<HTMLDivElement>(null);
@@ -198,6 +201,7 @@ export function CartOptions() {
               </WalletFailures.Provider>
             </React.Suspense>
           </div>
+          <WalletStatus failure={openElsewhere} />
           {showWalletsNote && (
             <p
               role="status"

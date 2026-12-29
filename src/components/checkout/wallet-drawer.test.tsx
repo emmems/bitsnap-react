@@ -53,6 +53,8 @@ before(async () => {
 
 const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
 const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
+const BUSY = "Trwa już inna płatność. Poczekaj, aż się skończy, zanim zapłacisz.";
+const UNCHECKED = "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.";
 const PAID = "Płatność potwierdzona. Dziękujemy!";
 const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
 const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
@@ -69,6 +71,8 @@ const proto = <T extends DescMessage>(schema: T, init: MessageInitShape<T>) =>
 let askedCountry: string | undefined;
 /** The answer to a payment is lost, and the order is paid. */
 let isAnswerLost = false;
+/** How many orders the checkout was asked for. */
+let bought = 0;
 /** What the mug costs from now on. */
 let mugMinor = 2500;
 /** What stops working after the cart is open. */
@@ -80,6 +84,7 @@ beforeEach(() => {
   down = undefined;
   mugMinor = 2500;
   isAnswerLost = false;
+  bought = 0;
   page.win.localStorage.clear();
   page.win.sessionStorage.clear();
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
@@ -114,6 +119,7 @@ beforeEach(() => {
         ...(couponCode != null ? { price } : {}),
       });
     }
+    if (url.includes("/public-commerce/buy")) bought++;
     if (url.includes("/public-commerce/countries")) return json([{ name: "Polska", code: "PL" }, { name: "Niemcy", code: "DE" }]);
     if (url.includes("/public-commerce/payment-methods")) return json({ success: true, choice: null });
     return new Response(null, { status: 202 });
@@ -221,6 +227,34 @@ describe("Apple Pay in the cart", () => {
     assert.deepEqual([said(), stored().products], [PAID, []]);
     await React.act(async () => void (await Bitsnap.addProductToCart("var1", 1)));
     await until(() => button() != null);
+    assert.equal(said(), "");
+  });
+
+  it("a payment of another tab is open: every way to pay waits, and the cart says why once", async () => {
+    await openCart("lato");
+    const store = (key: string, value: object | undefined) =>
+      value == null ? page.win.localStorage.removeItem(key) : page.win.localStorage.setItem(key, JSON.stringify(value));
+    const tell = async () => {
+      await React.act(async () => void page.win.dispatchEvent(new page.win.Event("storage")));
+      await settle();
+    };
+    const checkout = () => page.win.document.querySelector<HTMLButtonElement>('[data-bitsnap-checkout-slot="checkoutButton"]')!;
+    const express = () => page.win.document.querySelector('[data-bitsnap-checkout-slot="paymentButtons"]')!;
+    const canPay = () => [button()!.closest("[inert]") == null, !checkout().disabled, express().querySelector("[inert]") == null];
+    assert.deepEqual([said(), canPay()], ["", [true, true, true]]);
+    store("bitsnap-pending-order", { orderId: "c_other", projectId: TEST_KEY, cartProjectId: TEST_KEY, lines: [], ts: Date.now() });
+    store("bitsnap_open_payment", { id: "c_other", until: Date.now() + 60_000, isAccepted: false });
+    await tell();
+    assert.deepEqual([said(), canPay()], [BUSY, [false, false, false]]);
+    await React.act(async () => checkout().click());
+    await settle();
+    assert.equal(bought, 0);
+    // Too long: the buyer decides, and reads what may happen.
+    store("bitsnap_open_payment", { id: "c_other", until: Date.now() - 1, isAccepted: false });
+    await tell();
+    assert.deepEqual([said(), canPay()], [UNCHECKED, [true, true, true]]);
+    store("bitsnap-pending-order", undefined);
+    await tell();
     assert.equal(said(), "");
   });
 

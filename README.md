@@ -94,14 +94,21 @@ defaults, overridable through `texts`).
   about that one payment. Nothing of it is written to the cart, also when the page closes in the middle.
 - **Fixed: a payment is about the lines the sheet was opened with.** Lines changed meanwhile, for example in another tab,
   stop the payment and stay in the cart. A paid order takes exactly its own lines out.
-- **Fixed: a page of the bank is not a payment.** When the payment goes on there, the cart and the code stay until the order
-  is paid.
+- **Fixed: an accepted payment is not a paid order.** The cart and the code stay until the order is paid, also when the bank
+  shows no page of its own. The button then says that the payment is being confirmed. When that takes long, the text asks the
+  buyer not to pay again, and the cart is emptied later by itself. `apple_pay_result` says `success` only for a paid order.
+- **Fixed: one payment at a time.** While nobody knows how a payment with Apple Pay or Google Pay ended, the wallet buttons,
+  the other express buttons and the checkout button wait, in every tab of the browser. After 45 seconds the buyer decides,
+  and reads what may happen.
+- **Fixed: Google Pay takes the payment inside its sheet**, as Google asks for with a delivery (`PAYMENT_AUTHORIZATION`). A
+  refused card, a changed price or a delivery that is gone is said there, and the buyer can try again.
 - **Fixed: the text under the button says why** nothing was paid: the price changed, the cart changed, no delivery to this
   address, or it did not work. It stays when the button goes away. When no answer comes to the payment, the cart does not
   say that it failed: it asks about the order and then says what happened. New keys of `texts`: `walletCartChanged`,
-  `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`, `walletOtherDiscount`.
+  `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`,
+  `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletBusy`, `walletAccepted`.
 - **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
-  buyer's language; both sheets add up to their total. Apple Pay names the days of a delivery only when the shop has set
+  buyer's language; both sheets add up to their total, also when the page still has an older price. Apple Pay names the days of a delivery only when the shop has set
   them; before, it was told -1 days.
 - **Fixed: a phone on its side** shows why the goods cannot be delivered, with "Check again" when that was not known.
 - **Fixed: your statistics** get no false "removed from cart" and "added to cart" from a press on Apple Pay any more.
