@@ -86,6 +86,9 @@ defaults, overridable through `texts`).
   products, as on the order page. Before, such a code took the discount off the whole cart, also off other products.
 - **Changed: `couponCode` always gives a real discount.** The checkout then opens the Bitsnap order page, also in a shop
   that goes straight to the page of its payment gateway without a code.
+- **Changed: Apple Pay and Google Pay with a code** open only with the server's total of this cart and code. Until it is there,
+  and when it cannot be had, there is no button and the checkout works. Goods that no delivery method of the shop can bring
+  have no wallet button, with a code or without one: the server refuses such a payment.
 - **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
 
 ## 1.61.0
@@ -1259,7 +1262,8 @@ While a code is in the cart, the total is labelled "Products" or "Products after
 `productsAfterDiscount`), and the total with the delivery stands under it, larger, when the price of the delivery is known
 (`[data-bitsnap-checkout-part="total-with-delivery"]`; the smaller value has `data-bitsnap-checkout-secondary`). The server
 adds it up, also for a code that lowers the delivery, and says what the cart costs without the code: when that is less, the
-cart names both (`couponDearer`). The code is
+cart names both (`couponDearer`). Ways to deliver that cost different totals give the lowest one with "from" (`totalWithDeliveryFrom`),
+and `couponCanBeDearer` when only some of them are cheaper without the code. The code is
 checked again when the buyer comes back to the tab, changes the cart, brings the code back, and at the moment it ends; no
 saving is shown meanwhile. The block is `[data-bitsnap-checkout-part="coupon"]` with
 `data-bitsnap-checkout-coupon="applied" | "waiting" | "refused" | "checking" | "unchecked" | "removed" | "listed"`; its
