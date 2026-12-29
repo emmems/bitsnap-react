@@ -9,7 +9,6 @@ import { useInstrumentContext } from "@/src/analytics/instrument";
 import { buyErrorText } from "./buy-error";
 import { comingSoonUrlOf, pageNavigation } from "./coming-soon";
 import {
-  getCartLines,
   getProjectID,
   purchaseOf,
   readLocalCartLines,
@@ -771,7 +770,6 @@ function useCartControllerState(
   async function continueToCheckout() {
     // Also from a button of the site: the order would stand next to a payment that may still go through.
     if (purchase.view().isOpen) return;
-    let claim: string | undefined;
     try {
       setErrMsg("");
       setMissingItemIds([]);
@@ -899,12 +897,6 @@ function useCartControllerState(
       if (opening == null || cart.opening() !== opening) {
         return;
       }
-      // What this order is made of; only these lines go once it is paid.
-      const orderLines = getCartLines();
-      const { couponCode: code } = getCheckoutSelection();
-      // Taken before the request: a payment of another tab may have started while the prices were checked.
-      claim = (await purchase.claim({ step: "buying", projectId: projectID ?? "", lines: orderLines, code }))?.orderID;
-      if (claim == null) return;
       const response = await continueToCheckoutAsync({
         ...(paymentMethod != null ? { paymentMethod } : {}),
         shownAmounts,
@@ -914,6 +906,8 @@ function useCartControllerState(
       });
 
       if (isErr(response)) {
+        // Another payment has this purchase: the text about it is in the cart.
+        if (response.error == "payment-open" || response.error == "already-paid") return;
         if (response.error == "cart-changed") {
           setShowReviewPrices(cart.opening() === opening);
           return;
@@ -956,16 +950,11 @@ function useCartControllerState(
 
       // The cart stays until the order is paid (or placed, for cash on
       // delivery); without an order to ask about it is cleared now.
-      const order = resolvePendingOrder(response, Date.now(), { cartProjectId: getProjectID(), lines: orderLines });
-      await purchase.bought(claim, order);
-      claim = undefined;
-      if (order == null) await clearCart();
+      if (resolvePendingOrder(response) == null) await clearCart();
       window.location.href = response.url;
     } catch (e: unknown) {
       console.warn("checkout failed", e);
       setErrMsg(resolveCheckoutText("checkoutFailed"));
-    } finally {
-      if (claim != null) await purchase.bought(claim, undefined);
     }
   }
 

@@ -29,6 +29,7 @@ import type { ExpressCartSession } from "@/src/express/cart-session";
 import type { FetchLike } from "@/src/express/client";
 import {
   expressCartLocal,
+  expressPurchase,
   resolveExpressCart,
   resolveExpressHost,
   useExpressAvailability,
@@ -52,7 +53,7 @@ import {
   withExpressReturn,
   withoutExpressReturn,
 } from "@/src/express/return-url";
-import { ExpressStatus, type ExpressPhase } from "./ExpressStatus";
+import { ExpressStatus, phaseOfFailure, type ExpressPhase } from "./ExpressStatus";
 
 /**
  * Revolut Pay, mounted through the official Revolut Checkout embed script.
@@ -139,6 +140,7 @@ function RevolutPayButtonInner(
     ],
   );
   const signature = [cart.source, cart.items.map((line) => `${line.id}:${line.quantity}`).sort().join(",")].join("|");
+  const purchase = expressPurchase(cart);
   const availability = useExpressAvailability({
     provider: "revolutPay",
     projectID,
@@ -270,6 +272,15 @@ function RevolutPayButtonInner(
       });
     };
 
+    /** The provider's window closed. What that means for the payment is the server's word. */
+    const closed = async (as: "cancelled" | "failed") => {
+      setPhase("pending");
+      const isKnown = await purchase.look();
+      if (!cancelled && mounted.current) {
+        setPhase(isKnown && !purchase.view().isOpen ? as : "unchecked");
+      }
+    };
+
     const handlePayment = (event: RevolutPaymentEvent) => {
       if (event.type === "cancel") {
         instrument.track("payment_returned", {
@@ -278,7 +289,7 @@ function RevolutPayButtonInner(
           outcome: "cancel",
         });
         session.clearPending();
-        setPhase("cancelled");
+        void closed("cancelled");
         props.onPaymentResult?.({ status: "cancelled" });
         return;
       }
@@ -291,8 +302,10 @@ function RevolutPayButtonInner(
         session.clearPending();
         const surfaced = surfacedPhase.current;
         surfacedPhase.current = undefined;
-        setPhase(surfaced ?? "failed");
-        if (surfaced == null) {
+        if (surfaced != null) {
+          setPhase(surfaced);
+        } else {
+          void closed("failed");
           props.onPaymentResult?.({ status: "failed" });
         }
         return;
@@ -302,6 +315,7 @@ function RevolutPayButtonInner(
         method: "revolut_pay",
         outcome: "pending",
       });
+      void purchase.look();
       confirmOnce(session);
     };
 
@@ -387,15 +401,13 @@ function RevolutPayButtonInner(
               cancelUrl: props.cancelUrl ?? returnBase,
               embedOrigin: window.location.origin,
               ...(props.fetch != null ? { fetch: props.fetch } : {}),
+              purchase,
             },
             "revolutPay",
             session,
           );
           if (!result.ok) {
-            surfacedPhase.current =
-              result.code === "revision-conflict"
-                ? "cart-conflict"
-                : "cart-unavailable";
+            surfacedPhase.current = phaseOfFailure(result.code);
             throw new Error(`revolut-start-${result.code}`);
           }
           if (!sameMountedAmount(result.value.snapshot, mountedAmount.current)) {
@@ -534,7 +546,7 @@ function RevolutPayButtonInner(
       style={props.style}
     >
       <div ref={containerRef} />
-      <ExpressStatus phase={phase} />
+      <ExpressStatus phase={phase} purchase={purchase} />
     </div>
   );
 }

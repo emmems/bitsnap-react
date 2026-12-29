@@ -1,44 +1,61 @@
-import { PENDING_ORDER_MAX_AGE_MS, type PendingOrder, type PendingOrderLine } from "./pending-order";
+import type { PendingOrder, PendingOrderLine } from "./pending-order";
 
 /**
- * Who owns a purchase, from the press until it is known what became of it: for the cart, or for a button with its own
- * products.
+ * What the browser keeps of a purchase, for the cart or for a button with its own products: its id, the last answer of the
+ * server about its payments, and the lines of its orders. How a payment ended is the server's word alone
+ * (`server/payment-gateways/purchase/attempts.ts` in Bitsnap). Here a payment that was sent is `UNKNOWN` until the server
+ * tells of it, and without an answer it stays that.
  *
- * Everything known about its orders is one record in the browser, so every tab, a reload and the way back from the bank
- * read the same. An order is written there before anything is sent, under a lock, and only when no other payment is open.
- * It goes away when the server says that it is paid or cannot be paid any more, never because of a page or a timer; until
- * then it is looked up. Each order has its own lines, code and address of the bank, so an older one never touches those of
- * another.
+ * | the attempts of the purchase                | news                                        | another payment      |
+ * | ------------------------------------------- | ------------------------------------------- | -------------------- |
+ * | one in the way was not asked to stop        | `bank` or `page` with an address, else      | no                   |
+ * |                                             | `confirming`, then `accepted` for a wallet the gateway took, |     |
+ * |                                             | `checking`, then `unchecked` for any other  |                      |
+ * | every one in the way was asked to stop      | `warned`                                    | yes, naming them all |
+ * | more than one is paid                       | `paidTwice`                                 | of the next purchase |
+ * | one is paid or placed, another can still go through | `paidWithOpen`                              | of the next purchase |
+ * | the one this page told of is over           | `paid`, `ended`, `failed`                   | yes                  |
  *
- * | step       | what is known                          | the buyer can                       |
- * | ---------- | -------------------------------------- | ----------------------------------- |
- * | `buying`   | the way to the checkout is being made  | wait                                |
- * | `sending`  | the payment was sent, no answer yet    | wait                                |
- * | `accepted` | the gateway took it                    | ask again                           |
- * | `unknown`  | no answer came                         | ask again, end it and pay another way |
- * | `bank`     | the bank wants the buyer               | finish it, end it and pay another way |
- * | `page`     | the card was refused, a page is left   | the same                            |
- * | none       | an order of the checkout               | everything                          |
- *
- * `isWarned`: the buyer wanted to pay another way, the end could not be confirmed, and they read that both can be charged.
+ * A paid purchase is over: its lines leave the cart once, and the next one has another id. It is made before the first
+ * payment, so tabs that start at once name the same purchase and the server takes one of them. Nothing is locked here:
+ * every record is written in one step, and the cart itself remembers which purchase was taken out of it.
  */
 
-export type PurchaseStep = "buying" | "sending" | "accepted" | "unknown" | "bank" | "page";
+/** `PaymentAttempt.State` of the public API. */
+export const State = { UNKNOWN: 0, OPEN: 1, PAID: 2, ENDED: 3, REFUSED: 4 } as const;
 
-/** The fields of `PendingOrder` stay first in the record: an older version in another tab reads them. */
-export type PurchaseOrder = PendingOrder & {
-  /** The code it was made with, `null` for none. Absent from an older version. */
-  code?: string | null;
-  step?: PurchaseStep;
-  /** When the step began. */
-  since?: number;
-  /** The tab that sends it. */
-  by?: string;
+export type Attempt = {
+  id: string;
+  orderId: string;
+  state: number;
+  method: string;
   /** Where the buyer finishes it. */
   url?: string;
-  /** The server has it. */
-  isSeen?: true;
-  isWarned?: true;
+  isStopAsked?: boolean;
+  isInTheWay: boolean;
+  /** When it began. */
+  at: number;
+  /** Sent from here, and the server has not told of it yet. */
+  isLocal?: true;
+  /** The wallet's card was refused, and the gateway's page is left. */
+  isCardRefused?: true;
+};
+
+/**
+ * `code`: `null` for none, absent from an order of an older version. Of an express button the method is known, and the order
+ * is made later.
+ */
+export type PurchaseOrder = { id?: string; method?: string; lines: PendingOrderLine[]; code?: string | null; at: number };
+
+export type KeptPurchase = {
+  /** "pu_" and a ULID, or the order of an older version. */
+  id: string;
+  projectId: string;
+  at: number;
+  /** When the answer was asked for: an older one says less. */
+  askedAt: number;
+  attempts: Attempt[];
+  orders: PurchaseOrder[];
 };
 
 /** Nothing was charged, and the buyer can act on it; `failed` when there is nothing more to say. */
@@ -46,331 +63,283 @@ export type PurchaseRefusal = "price" | "cart" | "delivery" | "method" | "point"
 
 /** What the buyer reads about the purchase. */
 export type PurchaseNews =
-  | PurchaseRefusal
-  | "busy"
-  | "confirming"
-  | "checking"
   | "asking"
+  | "confirming"
   | "accepted"
+  | "checking"
   | "unchecked"
   | "bank"
   | "page"
   | "warned"
   | "ended"
-  | "paid";
+  | "failed"
+  | "paid"
+  | "paidWithOpen"
+  | "paidTwice";
 
 export type PurchaseView = {
-  /** One message: about the payment that is open, else about the last one. */
+  /** Why the last press charged nothing. It never takes the place of a warning. */
+  refusal?: PurchaseRefusal;
   news?: PurchaseNews;
+  /** The payments the news is about. */
+  payments: Attempt[];
   /** No other payment may start. */
   isOpen: boolean;
-  url?: string;
 };
 
-export type OrderState = "paid" | "canceled" | "missing" | "open";
-export type OrderEnd = "ended" | "paid" | "open";
-
 export type PurchaseEnv = {
-  storage(): Pick<Storage, "getItem" | "setItem" | "removeItem">;
-  /** Absent in an old browser: then the shared name of the order lets the server refuse the second payment. */
-  locks: Pick<LockManager, "request"> | undefined;
+  storage(): Pick<Storage, "getItem" | "setItem">;
   projectID(): string | undefined;
-  newOrderID(): string;
-  /** Rejects when there is no answer. */
-  look(order: PurchaseOrder): Promise<OrderState>;
-  /** Ends an unpaid order at the gateway. Rejects when there is no answer. */
-  end(order: PurchaseOrder): Promise<OrderEnd>;
-  /** Called once for an order that is paid. */
-  paid(order: PurchaseOrder): void;
-  /** Another tab wrote something (`changed`), the buyer came to this one (`arrived`), or its page goes (`leaving`). */
-  listen(changed: () => void, arrived: () => void, leaving: () => void): () => void;
+  newID(prefix: "pu_"): string;
+  /** An order an older version left in the browser, taken over once. */
+  takeOver(): PendingOrder | undefined;
+  /** The attempts as the server knows them. Rejects when there is no answer. */
+  read(purchase: KeptPurchase): Promise<Attempt[]>;
+  /** Ends one at its gateway, or closes an id that never came. Rejects when there is no answer. */
+  end(purchase: KeptPurchase, attemptID: string): Promise<Attempt[]>;
+  /** The purchase is paid. Can be called again for the same one. */
+  paid(purchaseID: string, order: PurchaseOrder | undefined): void;
+  /** Another tab wrote something (`changed`), or the buyer came to this one (`arrived`). */
+  listen(changed: () => void, arrived: () => void): () => void;
   isVisible(): boolean;
 };
 
 export type Purchase = ReturnType<typeof createPurchase>;
 
-/** Longer than a payment waits for its answer: after that the tab that sent it is gone. */
-const CLAIM_MS = 40_000;
-/** For how long the buyer only waits, and when the order is looked up meanwhile. */
-const FIRST_LOOKS_MS = [2_000, 7_000, 17_000, 37_000];
-const LOOK_UP_MS = 45_000;
+/** For how long a payment is in the way when the server cannot be asked again, as there (`BLOCKS_SECONDS`). */
+const BLOCKS_MS = 24 * 60 * 60_000;
+/** For how long the server is asked about it. */
+const KEPT_MS = 30 * BLOCKS_MS;
+const KEPT = 6;
+/** For how long the buyer only waits, and when the server is asked meanwhile. */
+const WAITS_MS = 45_000;
+const LOOKS_MS = [2_000, 7_000, 17_000, 31_000, 47_000];
 const NEXT_LOOK_MS = 60_000;
-/** The buyer came back: the answer from before may be old. */
-const ARRIVED_LOOK_MS = 5_000;
-/** An order the server does not know by then was never made. */
-const MISSING_MS = 15_000;
-/** Of orders the buyer left at the checkout, only the last ones are asked about. */
-const KEPT_CHECKOUTS = 3;
+/** Longer than a payment waits for its answer: what the server has not heard of by then is closed, so it cannot come later. */
+const MISSING_MS = 30_000;
+/** Nothing is paid online here, and the order is placed all the same. */
+const LATER = new Set(["bank_transfer", "cash_on_delivery"]);
+const WALLETS = new Set(["apple_pay", "google_pay"]);
 
-const NOTHING: PurchaseView = { isOpen: false };
+const isPaid = ({ state }: Attempt) => state === State.PAID;
+const isPlaced = ({ state, method }: Attempt) => state === State.OPEN && LATER.has(method);
+const isOver = ({ attempts }: Pick<KeptPurchase, "attempts">) => attempts.some((one) => isPaid(one) || isPlaced(one));
+const isInTheWay = (one: Attempt) => one.isInTheWay && !isPlaced(one) && Date.now() - one.at < BLOCKS_MS;
 
 export function createPurchase(key: string, env: PurchaseEnv) {
-  const me = Math.random().toString(36).slice(2);
-  const nameKey = `${key}-name`;
   const listeners = new Set<() => void>();
-  const askedAt = new Map<string, number>();
-  const flights = new Map<string, Promise<void>>();
   const waiting = new Map<string, (end: "paid" | "failed") => void>();
-  /** What this tab learned last. */
-  let last: PurchaseNews | undefined;
+  let refusal: PurchaseRefusal | undefined;
   let isAsking = false;
-  let shown = NOTHING;
-  /** The payment as this tab told of it last. Another tab may settle it. */
-  let following: PurchaseOrder | undefined;
-  /** Of this tab; without locks another one can write over it. */
-  let claimed: PurchaseOrder | undefined;
+  /** The attempt this page told of last: its end is said here. */
+  let told: string | undefined;
+  /** When something began to be open: from then on the looks are counted. */
+  let since = 0;
+  let lookedAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopListening: (() => void) | undefined;
-  /** Blocked storage: the purchase lives as long as the page. */
-  const memory = new Map<string, string | null>();
+  let shown: PurchaseView = { payments: [], isOpen: false };
+  let shownAs = "";
+  /** Blocked storage: the purchase lives as long as the page, and so does the cart. */
+  let memory: KeptPurchase[] | undefined;
 
-  const readText = (at: string) => {
-    if (memory.has(at)) return memory.get(at)!;
+  function stored(): KeptPurchase[] {
+    if (memory != null) return memory;
     try {
-      return env.storage().getItem(at);
-    } catch {
-      return null;
-    }
-  };
-  const writeText = (at: string, text: string | null) => {
-    try {
-      if (text == null) env.storage().removeItem(at);
-      else env.storage().setItem(at, text);
-      memory.delete(at);
-    } catch {
-      memory.set(at, text);
-    }
-  };
-
-  /** The newest first. */
-  function read(): PurchaseOrder[] {
-    try {
-      const { earlier = [], ...order } = JSON.parse(readText(key) ?? "null") as PurchaseOrder & { earlier?: PurchaseOrder[] };
-      return [order, ...earlier].filter(
-        ({ orderId, projectId, ts, lines }) =>
-          typeof orderId === "string" && orderId !== "" && typeof projectId === "string" && Array.isArray(lines) &&
-          Date.now() - ts <= PENDING_ORDER_MAX_AGE_MS,
-      );
+      const kept = JSON.parse(env.storage().getItem(key) ?? "[]") as KeptPurchase[];
+      return Array.isArray(kept) ? kept.filter(({ at }) => Date.now() - at < KEPT_MS) : [];
     } catch {
       return [];
     }
   }
-  function write(orders: PurchaseOrder[]) {
-    let checkouts = 0;
-    const [order, ...earlier] = orders.filter(({ step }) => step != null || checkouts++ < KEPT_CHECKOUTS);
-    writeText(key, order == null ? null : JSON.stringify(earlier.length === 0 ? order : { ...order, earlier }));
-  }
-
-  /** One tab at a time reads and writes. `work` answers the new orders, or nothing when they stay. */
-  async function change<T>(work: (orders: PurchaseOrder[]) => { orders?: PurchaseOrder[]; answer: T }): Promise<T> {
-    let result: { answer: T } | undefined;
-    const run = () => {
-      const { orders, answer } = work(read());
-      if (orders != null) write(orders);
-      result = { answer };
-    };
-    let problem: unknown;
+  function write(kept: KeptPurchase[]) {
     try {
-      await env.locks?.request(`bitsnap:${key}`, () => {
-        try {
-          run();
-        } catch (error) {
-          problem = error;
-        }
-      });
+      env.storage().setItem(key, JSON.stringify(kept.slice(0, KEPT)));
     } catch {
-      // A frame that may not lock.
+      memory = kept;
     }
-    if (problem != null) throw problem;
-    if (result == null) run();
+  }
+  /** The newest first. */
+  const read = () => stored().filter(({ projectId }) => projectId === env.projectID());
+
+  const openOne = () => read().find((one) => one.id.startsWith("pu_") && !isOver(one));
+  /** The purchase of the next payment. It is there before anybody presses. */
+  function current(): KeptPurchase {
+    const kept = openOne();
+    if (kept != null) return kept;
+    const made = { id: env.newID("pu_"), projectId: env.projectID() ?? "", at: Date.now(), askedAt: 0, attempts: [], orders: [] };
+    write([made, ...stored()]);
+    return made;
+  }
+
+  function change(id: string, work: (purchase: KeptPurchase) => KeptPurchase) {
+    write(stored().map((one) => (one.id === id ? work(one) : one)));
+    settle();
     wake();
-    return result!.answer;
+  }
+  const changeAttempt = (id: string, work: (attempt: Attempt) => Attempt[]) => {
+    const purchase = read().find(({ attempts }) => attempts.some((one) => one.id === id));
+    if (purchase != null)
+      change(purchase.id, (one) => ({ ...one, attempts: one.attempts.flatMap((a) => (a.id === id ? work(a) : [a])) }));
+  };
+
+  /** Whoever waits for the end of a payment hears of it once. */
+  function settle() {
+    if (waiting.size === 0) return;
+    for (const { id, state } of read().flatMap(({ attempts }) => attempts)) {
+      if (state < State.PAID) continue;
+      waiting.get(id)?.(state === State.PAID ? "paid" : "failed");
+      waiting.delete(id);
+    }
   }
 
-  /** What the buyer reads about this order while it is open, `undefined` when it holds nothing. */
-  function stageOf({ step, since, ts, by, isWarned }: PurchaseOrder): PurchaseNews | "buying" | undefined {
-    const age = Date.now() - (since ?? ts);
-    if (step === "buying") return age >= CLAIM_MS ? undefined : by === me ? "buying" : "busy";
-    if (isWarned) return "warned";
-    if (step === "sending" && age < CLAIM_MS) return by === me ? "confirming" : "busy";
-    if (step === "sending" || step === "unknown") return age < LOOK_UP_MS ? "checking" : "unchecked";
-    if (step === "accepted") return age < LOOK_UP_MS ? "confirming" : "accepted";
-    return step;
-  }
-  const isOurs = ({ cartProjectId }: PurchaseOrder) => cartProjectId == null || cartProjectId === env.projectID();
-  const openOf = (orders: PurchaseOrder[]) =>
-    orders.find((order) => {
-      const stage = isOurs(order) ? stageOf(order) : undefined;
-      return stage != null && stage !== "warned";
+  /** An answer of the server. What was sent after the question, or has not reached it, stays. */
+  function take({ id }: KeptPurchase, attempts: Attempt[], askedAt: number) {
+    change(id, (before) => {
+      if (askedAt < before.askedAt) return before;
+      const known = (one: Attempt) => attempts.some((other) => other.id === one.id);
+      const after = {
+        ...before,
+        askedAt,
+        attempts: [
+          ...before.attempts.filter((one) => one.isLocal && !known(one)),
+          ...attempts.map((one) =>
+            before.attempts.some((other) => other.id === one.id && other.isCardRefused) ? { ...one, isCardRefused: true as const } : one,
+          ),
+        ],
+      };
+      if (isOver(after) && !isOver(before)) {
+        const paid = after.attempts.find(isPaid) ?? after.attempts.find(isPlaced)!;
+        env.paid(id, after.orders.find((one) => one.id === paid.orderId) ?? after.orders.find(({ method }) => method === paid.method));
+      }
+      return after;
     });
-  const currentOf = (orders: PurchaseOrder[]) => openOf(orders) ?? orders.find((order) => isOurs(order) && stageOf(order) != null);
+  }
 
+  async function ask(purchase: KeptPurchase, question: Promise<Attempt[]>): Promise<boolean> {
+    const askedAt = Date.now();
+    try {
+      take(purchase, await question, askedAt);
+      return true;
+    } catch (error) {
+      console.warn("nobody knows what became of a payment", error);
+      return false;
+    }
+  }
+
+  /** `false`: at least one question has no answer. `isRefused`: the server knows of a payment that this browser does not. */
+  async function look(isRefused = false): Promise<boolean> {
+    lookedAt = Date.now();
+    const kept = read().filter((one) => (isOver(one) ? one.attempts.some(isInTheWay) : isRefused || one.attempts.length + one.orders.length > 0));
+    const answers = await Promise.all(
+      kept.map(async (one) => {
+        const isAnswered = await ask(one, env.read(one));
+        const now = read().find(({ id }) => id === one.id);
+        for (const lost of now?.attempts ?? [])
+          if (now!.askedAt >= lookedAt && lost.isLocal && Date.now() - lost.at >= MISSING_MS) await ask(now!, env.end(now!, lost.id));
+        return isAnswered;
+      }),
+    );
+    wake();
+    return answers.every(Boolean);
+  }
+
+  function newsOf(one: Attempt): PurchaseNews {
+    if (one.url != null) return one.isCardRefused ? "page" : "bank";
+    const waits = Date.now() - one.at < WAITS_MS;
+    if (one.state === State.OPEN && WALLETS.has(one.method)) return waits ? "confirming" : "accepted";
+    return waits ? "checking" : "unchecked";
+  }
+
+  function compute(): PurchaseView {
+    const kept = read();
+    const inTheWay = kept.filter((one) => !isOver(one)).flatMap(({ attempts }) => attempts.filter(isInTheWay));
+    const open = inTheWay.find(({ isStopAsked }) => !isStopAsked);
+    const about = open ?? inTheWay[0];
+    if (about != null && told !== about.id) {
+      told = about.id;
+      since = Date.now();
+    }
+    if (open != null) return { news: newsOf(open), payments: [open], isOpen: true };
+    const free = { refusal, isOpen: false };
+    if (inTheWay.length > 0) return { ...free, news: "warned", payments: inTheWay };
+    for (const { attempts } of kept) {
+      const paid = attempts.filter(isPaid);
+      if (paid.length > 1) return { ...free, news: "paidTwice", payments: paid };
+      const late = attempts.filter(isInTheWay);
+      if (isOver({ attempts }) && late.length > 0) return { ...free, news: "paidWithOpen", payments: late };
+    }
+    const last = kept.flatMap(({ attempts }) => attempts).find(({ id }) => id === told);
+    const news = last && ({ [State.PAID]: "paid", [State.ENDED]: "ended", [State.REFUSED]: "failed" } as const)[last.state as 2];
+    return news == null || (refusal != null && news !== "paid") ? { ...free, payments: [] } : { ...free, news, payments: [last!] };
+  }
+
+  /** The same object for the same view, as React wants it. */
   function view(): PurchaseView {
-    const order = currentOf(read());
-    const stage = order && stageOf(order);
-    const isOpen = stage != null && stage !== "warned";
-    const news = isAsking ? "asking" : stage === "buying" ? undefined : isOpen ? stage : (last ?? stage);
-    // The same object for the same view, as React wants it.
-    if (shown.news !== news || shown.isOpen !== isOpen || shown.url !== order?.url) shown = { news, isOpen, url: order?.url };
+    const now = compute();
+    if (isAsking) now.news = "asking";
+    const as = JSON.stringify(now);
+    if (as !== shownAs) [shown, shownAs] = [now, as];
     return shown;
   }
 
-  function say(news: PurchaseNews | undefined) {
-    last = news;
+  const tell = () => {
+    // What is open now is remembered, so that its end can be told, also when nothing is drawn.
+    view();
+    listeners.forEach((listener) => listener());
+  };
+
+  /** Tells what is new, and asks again when the time comes: also about a payment the buyer gave up. */
+  function wake() {
+    clearTimeout(timer);
     tell();
-  }
-  const tell = () => listeners.forEach((listener) => listener());
-
-  function settled(order: PurchaseOrder, news: "paid" | "failed" | "ended") {
-    if (following?.orderId === order.orderId) following = undefined;
-    // The buyer wanted this end, and may be paying another way already.
-    if (order.step != null) last = news === "failed" && order.isWarned ? "ended" : news;
-    waiting.get(order.orderId)?.(news === "paid" ? "paid" : "failed");
-    waiting.delete(order.orderId);
+    if (listeners.size === 0 || !read().some(({ attempts }) => attempts.some(isInTheWay))) return;
+    const age = Date.now() - since;
+    const next = LOOKS_MS.find((at) => at > age);
+    timer = setTimeout(() => (env.isVisible() ? void look() : wake()), next != null ? next - age : NEXT_LOOK_MS);
   }
 
-  /** The end of an order is known. The cart hears of it once, whichever tab learns it, and every tab says it. */
-  async function settle(order: PurchaseOrder, news: "paid" | "failed" | "ended") {
-    const older = await change((orders) => {
-      const at = orders.findIndex(({ orderId }) => orderId === order.orderId);
-      const found = orders[at];
-      if (found != null && news === "paid") env.paid(found);
-      settled(found ?? order, news);
-      if (found == null) return { answer: [] };
-      renew(order.orderId);
-      // Its lines are out of the cart, so what was ordered before has nothing left to take out of it.
-      return news === "paid"
-        ? { orders: orders.slice(0, at), answer: orders.slice(at + 1) }
-        : { orders: orders.filter((one) => one !== found), answer: [] };
-    });
-    // The payment the buyer gave up can still be made at the bank: now it must not.
-    for (const one of older) if (one.isWarned) void env.end(one).catch(() => undefined);
-    tell();
-  }
-
-  /** The buyer reads what became of a payment that another tab settled. */
-  async function learn(order: PurchaseOrder) {
-    const state = await env.look(order).catch(() => undefined);
-    if (state === "paid" || (order.by === me && state !== "open")) settled(order, state === "paid" ? "paid" : "failed");
-    tell();
-  }
-
-  /** The next order of this purchase has another name, again one for all tabs: their sheets may be open already. */
-  function renew(orderID: string) {
-    const name = readText(nameKey);
-    if (name?.startsWith(orderID)) writeText(nameKey, env.newOrderID() + name.slice(orderID.length));
-  }
-
-  const isSentHere = ({ step, by, since = 0 }: PurchaseOrder) => step === "sending" && by === me && Date.now() - since < CLAIM_MS;
-
-  function ask(order: PurchaseOrder): Promise<void> {
-    const { orderId } = order;
-    let flight = flights.get(orderId);
-    if (flight == null) {
-      askedAt.set(orderId, Date.now());
-      flight = lookAt(order)
-        .catch((error) => console.warn("cannot find out what became of an order", error))
-        .finally(() => {
-          flights.delete(orderId);
-          wake();
-        });
-      flights.set(orderId, flight);
+  function arrive() {
+    const old = env.takeOver();
+    if (old != null) {
+      const { orderId: id, projectId, cartProjectId = projectId, lines, ts: at } = old;
+      write([{ id, projectId: cartProjectId, at, askedAt: 0, attempts: [], orders: [{ id, lines, at }] }, ...stored()]);
     }
-    return flight;
+    current();
+    since = Date.now();
+    if (since - lookedAt >= 5_000) void look();
+    else wake();
   }
 
-  async function lookAt(order: PurchaseOrder) {
-    const { orderId } = order;
-    const state = await env.look(order);
-    if (state === "paid") return settle(order, "paid");
-    const now = read().find((one) => one.orderId === orderId);
-    if (now?.step == null) return;
-    if (state === "canceled") return settle(now, "failed");
-    if (state === "open") {
-      if (!now.isSeen) await patch(orderId, { isSeen: true });
-      return;
-    }
-    // The server does not know it. It may still be on its way, so its name is closed before the buyer pays again.
-    const isSure = Date.now() - now.ts >= (now.step === "sending" ? CLAIM_MS : MISSING_MS);
-    if (now.isSeen || !isSure) return;
-    const end = await env.end(now);
-    if (end !== "open") await settle(now, end === "paid" ? "paid" : "failed");
-  }
-
-  const patch = (orderID: string, by: Partial<PurchaseOrder>) =>
-    change((orders) => ({
-      orders: orders.map((order) => (order.orderId === orderID ? { ...order, ...by } : order)),
-      answer: undefined,
-    }));
-
-  async function whileAsking(order: PurchaseOrder | undefined, work: (order: PurchaseOrder) => Promise<void>): Promise<void> {
-    if (order == null || isAsking) return;
+  async function whileAsking(work: () => Promise<unknown>): Promise<void> {
+    if (isAsking) return;
     isAsking = true;
     tell();
-    await work(order);
+    await work();
     isAsking = false;
     tell();
   }
 
-  /** When this order is to be asked about next. */
-  function dueAt(order: PurchaseOrder, hasArrived: boolean): number {
-    const { orderId, step, since = order.ts } = order;
-    if (step === "buying" || isSentHere(order) || flights.has(orderId)) return Infinity;
-    const asked = askedAt.get(orderId);
-    if (hasArrived) return asked == null ? 0 : asked + (step == null ? NEXT_LOOK_MS : ARRIVED_LOOK_MS);
-    if (step == null) return Infinity;
-    const next = FIRST_LOOKS_MS.find((pause) => since + pause > (asked ?? since));
-    return next != null ? since + next : (asked ?? 0) + NEXT_LOOK_MS;
-  }
-
-  /** After every change, and when the time comes: asks what is due, and tells the page what is new. */
-  function wake(hasArrived = false) {
-    clearTimeout(timer);
-    if (listeners.size === 0) return;
-    const orders = read().filter(isOurs);
-    const gone = following;
-    if (gone != null && !orders.some(({ orderId }) => orderId === gone.orderId)) {
-      following = undefined;
-      if (!flights.has(gone.orderId)) void learn(gone);
-    }
-    const now = currentOf(orders);
-    if (now != null && now.step !== "buying") following = now;
-
-    const time = Date.now();
-    let next = Infinity;
-    for (const order of orders) {
-      let due = dueAt(order, hasArrived);
-      if (due <= time && env.isVisible()) {
-        void ask(order);
-        due = Infinity;
-      }
-      if (due > time) next = Math.min(next, due);
-      // The words change with the time as well.
-      for (const after of [CLAIM_MS, LOOK_UP_MS]) {
-        const at = (order.since ?? order.ts) + after;
-        if (order.step != null && at > time) next = Math.min(next, at);
-      }
-    }
-    if (next < Infinity) timer = setTimeout(wake, next - time + 1);
-    tell();
-  }
-
-  /** The way to the checkout ends with its page, so it holds nobody after a reload. No other tab writes while it is there. */
-  function leave() {
-    const orders = read();
-    const left = orders.filter(({ step, by }) => step !== "buying" || by !== me);
-    if (left.length < orders.length) write(left);
-  }
+  /** Whether another payment than one of this method is open. */
+  const isHeldFor = (method: string | undefined) =>
+    compute().isOpen &&
+    !read().filter((one) => !isOver(one)).every(({ attempts }) => attempts.every((one) => !isInTheWay(one) || one.isStopAsked || one.method === method));
 
   return {
     view,
-    say,
+    isHeldFor,
+
+    say(why: PurchaseRefusal | undefined) {
+      refusal = why;
+      if (why == null) told = undefined;
+      tell();
+    },
 
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       if (listeners.size === 1) {
-        stopListening = env.listen(() => wake(), () => wake(true), leave);
-        wake(true);
+        stopListening = env.listen(() => (settle(), wake()), arrive);
+        arrive();
       }
       return () => {
         listeners.delete(listener);
@@ -380,100 +349,79 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       };
     },
 
-    /** Without locks two tabs can both start: they get one name here, before either of them pays, and the server takes one. */
-    prepare(lines: readonly PendingOrderLine[]) {
-      const of = JSON.stringify(lines);
-      if (env.locks == null && !readText(nameKey)?.endsWith(of)) writeText(nameKey, env.newOrderID() + of);
-    },
-
     /**
-     * Takes the purchase before anything is sent; `undefined` when another payment is open. `isStillRight` throws when the
-     * payment is not about the cart any more: nothing can change between that look and the claim.
+     * What a request that starts a payment names; `undefined` while another one is open, and the server refuses it then as
+     * well. `payment` is one that is sent now, under the id of its order; a button without one goes on with its own order.
      */
-    async claim(
-      { step, projectId, lines, code }: { step: "buying" | "sending"; projectId: string; lines: PendingOrderLine[]; code: string | undefined },
-      isStillRight?: () => void,
-    ): Promise<{ orderID: string; replaces: string | undefined } | undefined> {
-      return change((orders) => {
-        if (openOf(orders) != null) return { answer: undefined };
-        isStillRight?.();
-        const of = JSON.stringify(lines);
-        const name = readText(nameKey);
-        const shared = env.locks == null && name?.endsWith(of) ? name.slice(0, -of.length) : undefined;
-        const orderID = shared != null && !orders.some(({ orderId }) => orderId === shared) ? shared : env.newOrderID();
-        const now = Date.now();
-        claimed = { orderId: orderID, projectId, cartProjectId: projectId, lines, ts: now, code: code ?? null, step, since: now, by: me };
-        last = undefined;
-        const replaces = orders.find((order) => isOurs(order) && stageOf(order) === "warned")?.orderId;
-        return { orders: [claimed, ...orders], answer: { orderID, replaces } };
-      });
+    start(method?: string, payment?: { id: string; lines: PendingOrderLine[]; code: string | undefined }) {
+      const { news, payments, isOpen } = compute();
+      if (payment != null ? isOpen : isHeldFor(method)) return undefined;
+      const acceptedAttemptIds = news === "warned" ? payments.map(({ id }) => id) : [];
+      // What was paid is told of until the next purchase.
+      write(stored().filter((one) => !isOver(one) || one.attempts.some(isInTheWay)));
+      const { id: purchaseId } = current();
+      refusal = told = undefined;
+      if (payment != null) {
+        const at = Date.now();
+        const { id, lines, code = null } = payment;
+        change(purchaseId, (one) => ({
+          ...one,
+          attempts: [{ id, orderId: id, state: State.UNKNOWN, method: method!, isInTheWay: true, at, isLocal: true }, ...one.attempts],
+          orders: [{ id, lines, code, at }, ...one.orders],
+        }));
+      }
+      return { purchaseId, acceptedAttemptIds };
     },
 
-    /** The answer to the payment. */
-    async advance(orderID: string, step: "accepted" | "unknown" | "bank" | "page", url?: string): Promise<void> {
-      // An answer means that the server has it.
-      const next = { step, since: Date.now(), ...(url != null ? { url } : {}), ...(step !== "unknown" ? { isSeen: true as const } : {}) };
-      await change((orders) => {
-        // With locks an order that is gone was settled. Without them another tab may have written over it.
-        const isLost = env.locks == null && claimed?.orderId === orderID && !orders.some(({ orderId }) => orderId === orderID);
-        return {
-          orders: (isLost ? [claimed!, ...orders] : orders).map((order) =>
-            order.orderId === orderID && (step !== "unknown" || order.step === "sending") ? { ...order, ...next } : order,
-          ),
-          answer: undefined,
-        };
-      });
+    /** An order was made for it, or will be: these lines leave the cart when it is paid. */
+    ordered(purchaseID: string, order: Omit<PurchaseOrder, "at">) {
+      const isSame = (one: PurchaseOrder) => (order.id != null ? one.id === order.id : one.method === order.method);
+      change(purchaseID, (one) => ({ ...one, orders: [{ ...order, at: Date.now() }, ...one.orders.filter((other) => !isSame(other))] }));
     },
 
-    /** Nothing was charged for it, and nothing will be. */
-    async drop(orderID: string, news?: PurchaseRefusal): Promise<void> {
-      await change((orders) => {
-        renew(orderID);
-        if (following?.orderId === orderID) following = undefined;
-        waiting.delete(orderID);
-        // Of two tabs with one name the other one may still be paying.
-        return { orders: orders.filter(({ orderId, by }) => orderId !== orderID || by !== me), answer: undefined };
-      });
-      say(news);
-    },
-
-    /** The checkout has its order; `undefined` when there is none to ask about. */
-    async bought(claim: string, order: PendingOrder | undefined): Promise<void> {
-      await change((orders) => ({
-        orders: orders.flatMap((one) =>
-          one.orderId !== claim ? one : order == null ? [] : { ...order, lines: one.lines, code: one.code },
-        ),
-        answer: undefined,
-      }));
+    /** The gateway has the payment. */
+    answered(id: string, answer: { url?: string; isCardRefused?: true }) {
+      changeAttempt(id, ({ isLocal: _, ...one }) => [{ ...one, ...answer, state: State.OPEN }]);
     },
 
     /** Paid, as an older server says it: it names no order that could be asked about. */
-    async trust(orderID: string): Promise<void> {
-      const order = read().find(({ orderId }) => orderId === orderID);
-      if (order != null) await settle(order, "paid");
+    trust(id: string) {
+      const purchase = read().find(({ attempts }) => attempts.some((one) => one.id === id));
+      if (purchase != null)
+        take(purchase, purchase.attempts.map((one) => (one.id === id ? { ...one, state: State.PAID, isInTheWay: false } : one)), Date.now());
     },
 
-    /** Calls back once, when it is known what became of the order. */
-    whenSettled(orderID: string, end: (end: "paid" | "failed") => void): void {
-      waiting.set(orderID, end);
+    /** The server took nothing for it. */
+    drop(id: string, why: PurchaseRefusal | undefined) {
+      waiting.delete(id);
+      refusal = why;
+      changeAttempt(id, () => []);
     },
 
+    /** Calls back once, when it is known what became of the payment. */
+    whenSettled(id: string, end: (end: "paid" | "failed") => void) {
+      waiting.set(id, end);
+    },
+
+    /** The cart is empty: what comes next is another purchase, unless this one can still be paid. */
+    emptied() {
+      const kept = openOne();
+      if (kept == null || kept.attempts.some(isInTheWay)) return;
+      write(stored().filter(({ id }) => id !== kept.id));
+      if (listeners.size > 0) current();
+    },
+
+    look,
     /** The buyer asks now. */
-    check: () => whileAsking(currentOf(read()), ask),
+    check: () => whileAsking(look),
 
-    /** The buyer wants to pay another way: the payment is ended first, or they read that both can be charged. */
+    /** The buyer wants to pay another way: what is open is ended first, or they read that both can be charged. */
     payAnotherWay: () =>
-      whileAsking(openOf(read()), async (order) => {
-        const end = await env.end(order).catch(() => "open" as const);
-        if (end !== "open") return settle(order, end);
-        last = undefined;
-        await patch(order.orderId, { isWarned: true });
-        renew(order.orderId);
+      whileAsking(async () => {
+        refusal = undefined;
+        for (const purchase of read().filter((one) => !isOver(one)))
+          for (const one of purchase.attempts)
+            if (isInTheWay(one) && !one.isStopAsked) await ask(purchase, env.end(purchase, one.id));
       }),
-
-    /** Asks about the orders the buyer left, as at a page load (for tests and for a page that knows better). */
-    async lookUp(): Promise<void> {
-      await Promise.all(read().filter((order) => isOurs(order) && order.step !== "buying" && !isSentHere(order)).map(ask));
-    },
   };
 }

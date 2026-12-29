@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import {
   buildLocalCartUpload,
   localCartVersionSnapshot,
+  purchaseOf,
   readLocalCartLines,
   subscribeToLocalCart,
 } from "@/src/components/checkout/CartProvider";
 import { HOST } from "@/src/components/checkout/constants";
+import type { Purchase } from "@/src/components/checkout/purchase";
 import {
   createExpressSession,
   sdkLocalCart,
@@ -130,6 +132,14 @@ export function expressCartLocal(
     removeLines: () => {},
   };
 }
+
+/** The purchase of the SDK cart, or of the products a button names itself. */
+export const expressPurchase = (cart: ResolvedExpressCart): Purchase =>
+  purchaseOf(
+    cart.source === "cart"
+      ? undefined
+      : `bitsnap-button-order:${cart.items.map(({ id }) => id).sort().join()}`,
+  );
 
 export type UseExpressAvailabilityArgs = {
   provider: "inpostPay" | "revolutPay";

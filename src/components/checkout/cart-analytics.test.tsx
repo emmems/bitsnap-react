@@ -154,8 +154,8 @@ describe("BitsnapCheckout analytics", () => {
     assert.ok(seen.events.length >= 2);
     assert.deepEqual(findPII([...seen.events, ...wire]), []);
     assert.ok(!JSON.stringify(wire).includes("Mug"), "product names are not sent");
-    // The cart, its product snapshot and the locale are the library's own; analytics adds no key.
-    assert.deepEqual(Object.keys(page.win.localStorage).sort(), ["bitsnap-cart-view", "bitsnap-locale", "checkout"]);
+    // The cart, its product snapshot, the id of its purchase and the locale are the library's own; analytics adds no key.
+    assert.deepEqual(Object.keys(page.win.localStorage).sort(), ["bitsnap-cart-view", "bitsnap-locale", "bitsnap-purchase", "checkout"]);
     assert.equal(page.win.sessionStorage.length, 0);
     assert.equal(page.win.document.cookie, "");
   });

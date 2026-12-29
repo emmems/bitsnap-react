@@ -110,7 +110,7 @@ function ApplePayButtonComponent({
     queryFn: async () => (await walletAvailability.shop(currentProjectID() ?? "")).merchantName ?? null,
     enabled: isAvailable,
   });
-  const { quote, place, purchase, isAlone, start, explain, text } = useWallet({ items, isAvailable, isCart });
+  const { quote, place, purchase, isAlone, start, leave, explain, text } = useWallet({ method: "apple_pay", items, isAvailable, isCart });
   if (!isAvailable) {
     return null;
   }
@@ -162,6 +162,7 @@ function ApplePayButtonComponent({
       } catch {
         // It was not open.
       }
+      leave();
     };
     /** A question of the open sheet: one that cannot be answered closes it. */
     const answering =
@@ -233,11 +234,13 @@ function ApplePayButtonComponent({
           if (!isAccepted) {
             // The card was refused. The text under the button says so, and the buyer opens the other page themselves.
             isOver = true;
-            return session.abort();
+            session.abort();
+            return leave();
           }
           // "STATUS_SUCCESS to indicate when the payment authorization succeeds" (Apple). It is not paid yet.
           session.completePayment({ status: ApplePaySession.STATUS_SUCCESS });
           if (url != null) setTimeout(() => open(url, "_self"), REDIRECT_AFTER_MS);
+          else leave();
         } catch (error) {
           // Another card can be tried in the sheet. After any other reason its amount is old, or nobody knows what happened.
           if (failureOf(error) !== "failed") return stop(error);

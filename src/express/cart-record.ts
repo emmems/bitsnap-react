@@ -23,6 +23,8 @@ export type PendingExpressAttempt = {
   lines: { id: string; quantity: number }[];
   /** When the attempt started (ms since epoch). */
   ts: number;
+  /** The purchase it pays for (`purchase.ts`). */
+  purchaseID?: string;
 };
 
 export type ExpressCartRecord = {

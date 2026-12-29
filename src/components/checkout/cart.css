@@ -1457,7 +1457,18 @@
     column-gap: 20px;
 }
 
-[data-bitsnap-checkout-part="purchase-actions"] > * {
+[data-bitsnap-checkout-part="purchase-payments"] {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-bitsnap-checkout-part="purchase-payments"] > * {
+    align-items: center;
+}
+
+[data-bitsnap-checkout-part="purchase-actions"] > :where(a, button) {
     display: inline-flex;
     align-items: center;
     min-width: 44px;
@@ -1473,7 +1484,7 @@
     cursor: pointer;
 }
 
-[data-bitsnap-checkout-part="purchase-actions"] > *:focus-visible {
+[data-bitsnap-checkout-part="purchase-actions"] > :where(a, button):focus-visible {
     outline: 2px solid var(--bsc-ring, currentColor);
     outline-offset: 2px;
 }

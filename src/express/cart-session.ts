@@ -47,7 +47,7 @@ export type ExpressCartLocal = {
   /** Adds quantities to the local cart (lines added during a request). */
   appendLines(lines: LocalCartLineId[]): void;
   /** Removes the purchased quantities only. */
-  removeLines(lines: LocalCartLineId[]): void;
+  removeLines(lines: LocalCartLineId[], purchaseID?: string): void;
   /**
    * Replaces the local lines with a merged set after a revision conflict.
    * Absent when the SDK does not own the cart (explicit `items`): a merge that
@@ -372,6 +372,8 @@ export class ExpressCartSession {
       returnUrl?: string;
       cancelUrl?: string;
       embedOrigin?: string;
+      /** The purchase it is for: its lines leave the cart once, whoever learns first that it is paid. */
+      purchaseID?: string;
       start: (request: {
         cartId: string;
         cartToken: string;
@@ -431,6 +433,7 @@ export class ExpressCartSession {
               quantity: line.quantity,
             })),
             ts: (this.options.now ?? Date.now)(),
+            ...(args.purchaseID != null ? { purchaseID: args.purchaseID } : {}),
           },
         },
         this.options.storage,
@@ -463,7 +466,7 @@ export class ExpressCartSession {
     const record = this.getRecord();
     const purchased = lines ?? record?.pending?.lines ?? [];
     if (purchased.length > 0) {
-      this.options.local.removeLines(purchased);
+      this.options.local.removeLines(purchased, record?.pending?.purchaseID);
     }
     clearExpressCartRecord(this.options);
   }

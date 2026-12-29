@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
-import { create, toBinary } from "@bufbuild/protobuf";
-import { GetOrderResponseSchema } from "@/src/gen/proto/public/v1/public_api_pb";
 import { resetTracker } from "@/src/analytics/core";
 import { setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
+import { FakePurchases } from "./purchase-testing";
+import { State } from "./purchase";
 
 /*
  * A coupon link (`?coupon=KOD`): the cart keeps the code, shows what the server says it does to exactly this cart,
@@ -28,7 +28,6 @@ let link: typeof import("./link-coupon.ts");
 let coupons: typeof import("./cart-coupon.ts");
 let provider: typeof import("./CartProvider.tsx");
 let forgetCart: typeof import("./cart-snapshot.ts").resetCartSnapshotState;
-let savePendingOrder: typeof import("./pending-order.ts").savePendingOrder;
 let onlineManager: typeof import("@tanstack/react-query").onlineManager;
 let panelSessionKey: typeof import("../../panel/session-storage.ts").panelSessionKey;
 
@@ -42,7 +41,6 @@ before(async () => {
   coupons = await import("./cart-coupon.ts");
   provider = await import("./CartProvider.tsx");
   forgetCart = (await import("./cart-snapshot.ts")).resetCartSnapshotState;
-  ({ savePendingOrder } = await import("./pending-order.ts"));
   ({ onlineManager } = await import("@tanstack/react-query"));
   ({ panelSessionKey } = await import("../../panel/session-storage.ts"));
 });
@@ -55,7 +53,17 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const applied = (discountMinor: number) => json({ isValid: true, cart: { status: "applied", code: "lato", discountMinor } });
 
-const PAID_ORDER = toBinary(GetOrderResponseSchema, create(GetOrderResponseSchema, { id: "o1", details: { status: "paid" } }));
+/** The checkout made an order of these lines, and it is paid; the page hears of it with the next look. */
+function payOrder(lines: ReturnType<typeof provider.getCartLines>, code: string | null) {
+  const purchase = provider.purchaseOf();
+  const { purchaseId } = purchase.start()!;
+  purchase.ordered(purchaseId, { id: "o1", lines, code });
+  const shop = new FakePurchases();
+  shop.take(purchaseId, { id: "a_1", orderId: "o1", method: "page", state: State.PAID });
+  const shopFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init?: RequestInit) =>
+    (await shop.fetch(String(input).split("/").at(-1)!, init)) ?? shopFetch(input, init)) as typeof fetch;
+}
 
 const roots: Array<{ unmount: () => void }> = [];
 let checks: string[] = [];
@@ -578,13 +586,10 @@ describe("a coupon link and the cart", () => {
     visit("/?coupon=lato");
     await mount();
     await React.act(async () => void (await Bitsnap.addProductToCart("var1", 2)));
-    savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: provider.getCartLines(), ts: Date.now() });
-    const shopFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: string, init?: RequestInit) =>
-      String(input).includes("/GetOrder") ? new Response(PAID_ORDER as BodyInit, { headers: { "Content-Type": "application/proto" } }) : shopFetch(input, init)) as typeof fetch;
+    payOrder(provider.getCartLines(), "lato");
     const told: unknown[] = [];
     page.win.addEventListener(link.LINK_COUPON_REMOVED_EVENT, () => told.push(1));
-    await React.act(() => provider.purchaseOf().lookUp());
+    await React.act(async () => void (await provider.purchaseOf().look()));
     assert.deepEqual(stored().products, []);
     assert.equal(stored().couponCode, undefined);
     assert.equal(page.win.localStorage.getItem("bitsnap_link_coupon_cart"), null);
@@ -644,13 +649,10 @@ describe("a coupon link and the cart", () => {
 
     it("is the code the order was made with, not the one of a visit that came while the bank confirmed it", async () => {
       await mount();
-      savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: [], ts: Date.now(), code: "lato" } as never);
+      payOrder([], "lato");
       await closePage();
-      const { ts: at } = JSON.parse(page.win.localStorage.getItem("bitsnap-pending-order")!) as { ts: number };
-      const shopFetch = globalThis.fetch;
-      globalThis.fetch = (async () => new Response(PAID_ORDER as BodyInit, { headers: { "Content-Type": "application/proto" } })) as unknown as typeof fetch;
-      await provider.purchaseOf().lookUp();
-      globalThis.fetch = shopFetch;
+      const { at } = JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!)[0].orders[0] as { at: number };
+      await provider.purchaseOf().look();
       assert.deepEqual(JSON.parse(page.win.localStorage.getItem(PAID)!), { code: "lato", at });
       page.win.sessionStorage.clear();
       visit("/?coupon=lato");
@@ -683,22 +685,17 @@ describe("a coupon link and the cart", () => {
       visit("/?coupon=lato");
       await mount();
       await React.act(async () => void (await Bitsnap.addProductToCart("var1", 2)));
-      savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: provider.getCartLines(), ts: Date.now(), code: "lato" } as never);
+      payOrder(provider.getCartLines(), "lato");
       if (inCart !== "lato") {
         // Another link, opened while the payment was on its way.
         visit(`/?coupon=${inCart}`);
         link.adoptLinkCoupon(TEST_KEY, provider.storedCoupon);
       }
-      const shopFetch = globalThis.fetch;
-      globalThis.fetch = (async (input: string, init?: RequestInit) =>
-        String(input).includes("/GetOrder") ? new Response(PAID_ORDER as BodyInit, { headers: { "Content-Type": "application/proto" } }) : shopFetch(input, init)) as typeof fetch;
       const told: unknown[] = [];
       const listen = (event: Event) => told.push([(event as CustomEvent).detail, stored().couponCode, stored().products]);
       page.win.addEventListener(link.CART_PAID_EVENT, listen);
-      clockOffset += 60_000; // The order is not asked about more often than this.
-      await React.act(async () => void (await provider.purchaseOf().lookUp()));
+      await React.act(async () => void (await provider.purchaseOf().look()));
       page.win.removeEventListener(link.CART_PAID_EVENT, listen);
-      globalThis.fetch = shopFetch;
       assert.deepEqual(told, [[{ projectID: TEST_KEY, code: "lato" }, left, []]]);
       await closePage();
     }

@@ -13,6 +13,7 @@ import { getCheckoutSelection, getProducts, readLocalCartLines, type LocalCartLi
 import { HOST } from "./constants";
 import { isErr } from "./lib/err";
 import { linkSpelling } from "./link-coupon";
+import { newID } from "./order-id";
 import { getReferenceIfPossible } from "./methods";
 import type { Purchase, PurchaseRefusal } from "./purchase";
 import { within } from "./within";
@@ -171,7 +172,8 @@ const PAYMENT_REASONS: Record<string, WalletFailure> = {
   incorrect_delivery_method: "method",
   pickup_point_required: "point",
   [NOTHING_TO_PAY]: "free",
-  // The earlier payment of this purchase went through meanwhile.
+  // Another payment has this purchase, and the server knows which.
+  payment_open: "busy",
   already_paid: "busy",
   payment_refused: "failed",
   SHOP_PAUSED: "failed",
@@ -186,7 +188,7 @@ const sameDelivery = (one: DeliveryMethod | undefined, other: DeliveryMethod | u
 export type WalletSession = ReturnType<typeof startWalletSession>;
 
 /** `isCart`: the lines are the ones of the cart. A button with its own products leaves the cart alone, whatever is in it. */
-export function startWalletSession({ projectID, locale, items, quote, isCart, purchase, email, onEnd }: {
+export function startWalletSession({ projectID, locale, items, quote, isCart, purchase, method, email, onEnd }: {
   projectID: string;
   locale: string;
   items: readonly WalletItem[];
@@ -194,6 +196,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
   quote: WalletQuote;
   isCart: boolean;
   purchase: Purchase;
+  method: "apple_pay" | "google_pay";
   /** What the shop knows, for a wallet that gives no e-mail. */
   email?: string;
   /** Called once, when it is known what became of the payment. */
@@ -203,7 +206,6 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
   let choice = quote.asked;
   let last = quote;
   let latest = Promise.resolve(quote);
-  purchase.prepare(lines);
 
   /** The cart, its code and its country, as somebody else can change them. What was picked in the sheet is not there. */
   const assertSameCart = () => {
@@ -284,9 +286,11 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
      */
     async pay(payment: WalletPayment): Promise<{ url: string | undefined; isAccepted: boolean }> {
       const { asked, delivery, totalMinor, currency } = await latest;
-      const claim = await purchase.claim({ step: "sending", projectId: projectID, lines, code: asked.code }, assertSameCart);
-      if (claim == null) throw new WalletProblem("busy");
-      const id = claim.orderID;
+      // Nothing can change between this look and the start.
+      assertSameCart();
+      const id = newID("c_");
+      const request = purchase.start(method, { id, lines, code: asked.code });
+      if (request == null) throw new WalletProblem("busy");
       if (onEnd != null) purchase.whenSettled(id, onEnd);
       const { email: buyersEmail = email, phone, postCode, ...rest } = payment;
       const reference = getReferenceIfPossible();
@@ -295,10 +299,8 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
           PublicApiClient.get(HOST).authorizeOneClickPayment(
             {
               ...rest,
+              ...request,
               orderId: id,
-              replacesOrderId: claim.replaces,
-              // Without that warning the purchase would still be taken.
-              acceptsSecondCharge: claim.replaces != null,
               order: {
                 ...orderOf(projectID, items, { ...asked, postCode: postCode || asked.postCode, deliveryMethod: delivery?.id }),
                 email: buyersEmail,
@@ -316,15 +318,15 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
         const url = answer.redirectUrl || undefined;
         const isAccepted = answer.outcome !== OneClickAuthorizePaymentResponse_Outcome.OTHER_PAGE;
         // An older server names no order, so nobody could ever ask about it.
-        if (answer.orderId == null) await purchase.trust(id);
-        else await purchase.advance(id, url == null ? "accepted" : isAccepted ? "bank" : "page", url);
+        if (answer.orderId == null) purchase.trust(id);
+        else purchase.answered(id, { ...(url != null ? { url } : {}), ...(isAccepted ? {} : { isCardRefused: true }) });
         return { url, isAccepted };
       } catch (error) {
         console.error("the wallet payment did not go through", error);
         const why = error instanceof WalletProblem ? error.why : paymentProblem(error);
-        if (why === "unknown") await purchase.advance(id, "unknown");
-        else await purchase.drop(id, why === "busy" ? undefined : why);
-        if (why === "busy") void purchase.lookUp();
+        // Without an answer it stays open here, and the server is asked.
+        if (why !== "unknown") purchase.drop(id, why === "busy" ? undefined : why);
+        if (why === "busy") void purchase.look(true);
         throw new WalletProblem(why, { cause: error });
       }
     },

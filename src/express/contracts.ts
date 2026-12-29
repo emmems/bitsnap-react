@@ -151,6 +151,9 @@ export type StartFailureCode =
   | "cart-forbidden"
   | "cart-locked"
   | "invalid-cart"
+  /** Another payment of the same purchase is open, or it is paid. */
+  | "payment-open"
+  | "already-paid"
   | "provider-error";
 
 export type ProviderStart = {

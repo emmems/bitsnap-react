@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
 import { setupReactPage, TEST_KEY } from "@/src/analytics/react-testing";
+import { State } from "@/src/components/checkout/purchase";
+import { FakePurchases } from "@/src/components/checkout/purchase-testing";
 import type {
   RevolutCheckoutNamespace,
   RevolutPayPaymentOptions,
@@ -89,6 +91,7 @@ async function installMocks(args: {
   cartWrite?: Parameters<typeof import("./test-support").installExpressMocks>[0]["cartWrite"];
   deliveryMethods?: import("./test-support").MockDeliveryMethod[];
   snapshot?: () => unknown;
+  purchases?: FakePurchases;
 }) {
   const { installExpressMocks, snapshotOf } = await import("./test-support");
   return installExpressMocks({
@@ -122,6 +125,7 @@ async function installMocks(args: {
           },
         }),
     ...(args.status !== undefined ? { revolutStatus: args.status } : {}),
+    ...(args.purchases != null ? { purchases: args.purchases } : {}),
   });
 }
 
@@ -270,29 +274,49 @@ describe("Revolut Pay button", () => {
     assert.match(status?.textContent ?? "", /Płatność potwierdzona/);
   });
 
-  it("keeps the cart when the buyer cancels", async () => {
-    const sdk = installRevolutSdk();
-    await installMocks({});
-    const results: string[] = [];
-    seedCart([{ id: "p1", quantity: 2 }]);
-    const container = await mount({
-      onPaymentResult: (outcome) => results.push(outcome.status),
+  // The window says only that it closed. Whether the payment ended is the server's word.
+  for (const [name, state, phase, news, text] of [
+    ["and the server knows that it ended", State.ENDED, undefined, "ended", /anulowana i nic nie pobraliśmy/],
+    ["and it can still be paid", State.OPEN, undefined, "checking", /Nie wiemy jeszcze/],
+    ["and the server gives no answer", undefined, "unchecked", undefined, /Nadal nie wiemy/],
+  ] as const) {
+    it(`keeps the cart when the buyer cancels, ${name}`, async () => {
+      const sdk = installRevolutSdk();
+      const purchases = new FakePurchases();
+      const mocks = await installMocks({ purchases });
+      const results: string[] = [];
+      seedCart([{ id: "p1", quantity: 2 }]);
+      const container = await mount({ onPaymentResult: (outcome) => results.push(outcome.status) });
+      if (state == null)
+        purchases.fetch = async (method) => (method === "GetPurchase" ? new Response(null, { status: 503 }) : undefined);
+      await React.act(async () => void (await sdk.mounts[0].options.createOrder()));
+      if (state != null) purchases.live()[0]!.state = state;
+      await React.act(async () => sdk.listeners.payment!({ type: "cancel", dropOffState: "payment_summary" }));
+      await settle();
+      assert.equal(mocks.callsTo("/express/revolut/start").length, 1);
+      assert.deepEqual([cartOf(), results], [[["p1", 2]], ["cancelled"]]);
+      const said = [
+        container.querySelector("[data-bitsnap-express-status]")?.getAttribute("data-bitsnap-express-status"),
+        container.querySelector("[data-bitsnap-checkout-purchase]")?.getAttribute("data-bitsnap-checkout-purchase"),
+      ];
+      assert.deepEqual(said, [phase, news]);
+      assert.match(container.textContent ?? "", text);
     });
-    await React.act(async () => {
-      await sdk.mounts[0].options.createOrder();
-    });
+  }
 
-    await React.act(async () => {
-      sdk.listeners.payment!({ type: "cancel", dropOffState: "payment_summary" });
-    });
-    assert.deepEqual(cartOf(), [["p1", 2]]);
-    assert.deepEqual(results, ["cancelled"]);
-    assert.equal(
-      container
-        .querySelector("[data-bitsnap-express-status]")
-        ?.getAttribute("data-bitsnap-express-status"),
-      "cancelled",
-    );
+  it("another payment has the purchase: no provider window opens, and the button says which payment waits", async () => {
+    const sdk = installRevolutSdk();
+    const purchases = new FakePurchases();
+    await installMocks({ purchases });
+    seedCart([{ id: "p1", quantity: 1 }]);
+    const container = await mount();
+    const [{ id }] = JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!) as { id: string }[];
+    purchases.take(id!, { id: "c_other", method: "apple_pay" });
+    await React.act(async () => void (await assert.rejects(sdk.mounts[0].options.createOrder())));
+    await settle();
+    assert.equal(purchases.all().length, 1);
+    assert.match(container.textContent ?? "", /Nie wiemy jeszcze/);
+    assert.equal(container.querySelector("[data-bitsnap-express-status]"), null, "said once");
   });
 
   it("does not remove the cart when the browser reports success but the server does not", async () => {

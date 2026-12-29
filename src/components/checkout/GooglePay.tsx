@@ -85,8 +85,8 @@ function GooglePayButtonComponent({
   const { getGooglePayShop } = useCartProvider();
   const instrument = useInstrumentContext();
   const { data: shop } = useQuery({ queryKey: ["google-pay-shop"], queryFn: getGooglePayShop });
-  const wallet = useWallet({ items, isAvailable: shop != null, isCart });
-  const { quote, place, purchase, isAlone, start, explain, text, locale } = wallet;
+  const wallet = useWallet({ method: "google_pay", items, isAvailable: shop != null, isCart });
+  const { quote, place, purchase, isAlone, start, leave: show, explain, text, locale } = wallet;
   /** The payment of the open sheet, and where the buyer finishes it once the sheet is gone. */
   const payment = React.useRef<WalletSession>(undefined);
   const finishAt = React.useRef<string>(undefined);
@@ -104,13 +104,14 @@ function GooglePayButtonComponent({
     const url = finishAt.current;
     finishAt.current = undefined;
     if (url != null) open(url, "_self");
+    else show();
   }
 
   /** What the sheet says about a payment that did not go through. */
   async function reasonInSheet(error: unknown, session: WalletSession): Promise<string> {
     const why = failureOf(error);
     if (why === "unknown") return text("walletChecking");
-    if (why === "busy") return text(PURCHASE_TEXTS[purchase.view().news ?? why]);
+    if (why === "busy") return text(PURCHASE_TEXTS[purchase.view().news ?? "checking"]);
     if (why !== "price") return text(PURCHASE_TEXTS[why]);
     try {
       // The sheet of goods that are not sent has no way to show another total.
@@ -142,7 +143,7 @@ function GooglePayButtonComponent({
         error: {
           reason: why === "delivery" ? "SHIPPING_ADDRESS_UNSERVICEABLE" : "OTHER_ERROR",
           intent: "SHIPPING_ADDRESS",
-          message: text(why === "unknown" ? "expressFailed" : PURCHASE_TEXTS[why]),
+          message: text(why === "unknown" || why === "busy" ? "expressFailed" : PURCHASE_TEXTS[why]),
         },
       };
     }

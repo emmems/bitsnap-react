@@ -36,8 +36,10 @@ export default function CartExpressArea({
   const artwork = walletArtworkFor(useCheckoutAppearance());
   // One height for the wallet row (Apple Pay's default is 30px, Google Pay's 40px).
   const walletStyle = { width: "100%", height: "48px" };
-  // Apple Pay and Google Pay wait by themselves: what they say about a payment has to stay readable.
-  const others = waitingPlace(usePurchase(purchaseOf()).isOpen ? "waiting" : "ready");
+  const purchase = purchaseOf();
+  usePurchase(purchase);
+  // Apple Pay and Google Pay wait by themselves. The button of a payment that is open stays: the buyer finishes it there.
+  const placeOf = (method: string) => waitingPlace(purchase.isHeldFor(method) ? "waiting" : "ready");
 
   return (
     <>
@@ -73,8 +75,10 @@ export default function CartExpressArea({
         className={cx("bsc-express-btn bsc-express-wide", paymentButtons.className)}
         style={paymentButtons.style}
       >
-        <span {...others}>
+        <span {...placeOf("inpost_pay")}>
           <InPostPayButtonInner projectID={projectID} locale={locale} />
+        </span>
+        <span {...placeOf("revolut_pay")}>
           {/* Artwork as the wallets, 48px. Its frame
               is 5px wider than its box (Revolut's `min-width: calc(100% + 5px)`):
               the padding keeps it inside the panel. */}

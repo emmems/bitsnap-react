@@ -2,12 +2,15 @@ import { reportCheckoutStarted } from "@/src/analytics/shop-tools";
 import {
   appendLocalCartLines,
   buildLocalCartUpload,
+  getCartLines,
+  getCheckoutSelection,
   readLocalCartLines,
   readLocalCartSignature,
   removeLocalCartLines,
   replaceLocalCartLines,
 } from "@/src/components/checkout/CartProvider";
 import { HOST } from "@/src/components/checkout/constants";
+import type { Purchase } from "@/src/components/checkout/purchase";
 import {
   fetchInpostPayStatus,
   fetchRevolutPayStatus,
@@ -120,11 +123,15 @@ export async function startProviderForCart(
     returnUrl?: string;
     cancelUrl?: string;
     embedOrigin?: string;
+    /** What the payment is for. Omitted by a caller that keeps no purchase. */
+    purchase?: Purchase;
   },
   provider: "inpostPay" | "revolutPay",
   session: ExpressCartSession = createExpressSession(options),
 ) {
   const host = options.host ?? HOST;
+  const { purchase } = options;
+  const method = provider === "inpostPay" ? "inpost_pay" : "revolut_pay";
   // The provider start uploads the cart again. Resolve the delivery quote now
   // for the content that is about to be sent, so a product added since the
   // last availability call cannot slip through with zero shipping.
@@ -143,6 +150,16 @@ export async function startProviderForCart(
       };
     }
   }
+  const request = purchase?.start(method);
+  if (purchase != null && request == null) {
+    return {
+      ok: false as const,
+      code: "payment-open" as const,
+      message: "Another payment of this purchase is open.",
+    };
+  }
+  const lines = getCartLines();
+  const { couponCode } = getCheckoutSelection();
   const result = await session.start(provider, {
     locale: options.locale,
     ...(options.environment != null
@@ -151,7 +168,8 @@ export async function startProviderForCart(
     ...(options.returnUrl != null ? { returnUrl: options.returnUrl } : {}),
     ...(options.cancelUrl != null ? { cancelUrl: options.cancelUrl } : {}),
     ...(options.embedOrigin != null ? { embedOrigin: options.embedOrigin } : {}),
-    start: (request) =>
+    ...(request != null ? { purchaseID: request.purchaseId } : {}),
+    start: (cart) =>
       startExpressProvider(
         {
           projectID: options.projectID,
@@ -160,9 +178,18 @@ export async function startProviderForCart(
           ...(options.signal != null ? { signal: options.signal } : {}),
         },
         provider,
-        request,
+        { ...cart, ...request },
       ),
   });
+  if (purchase != null && request != null) {
+    if (result.ok) {
+      purchase.ordered(request.purchaseId, { method, lines, code: couponCode ?? null });
+    }
+    // Revolut's payment is open now, and a refusal is about one that was.
+    if (result.ok || result.code === "payment-open" || result.code === "already-paid") {
+      void purchase.look(!result.ok);
+    }
+  }
   // The buyer pays in the provider's own window: no page of Bitsnap reports it.
   if (result.ok) {
     const { currency, lines } = result.value.snapshot;

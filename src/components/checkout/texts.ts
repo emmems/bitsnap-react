@@ -298,8 +298,13 @@ export type CheckoutTexts = {
   walletNewPrice: string;
   /** The shop took the chosen delivery off while the sheet was open, so nothing was charged. */
   walletMethodGone: string;
-  /** Another payment is open, in this tab or in another one, so no button starts a second one. */
-  walletBusy: string;
+  /** The purchase is paid, and another payment of it can still go through. */
+  walletPaidWithOpen: string;
+  /** Two payments of one purchase went through. */
+  walletPaidTwice: string;
+  /** What a payment is called where it is named: a card, or one with no better name. */
+  paymentCard: string;
+  paymentOnline: string;
   /** Apple's sheet, under the field with a code that does not work for this cart. */
   walletCodeInvalid: string;
   /** The same place, when the code could not be checked. */
@@ -478,9 +483,9 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletChecking: "We don't know yet if the payment went through. We're checking it, so don't pay again now.",
     walletUnchecked: "We still don't know if the payment went through. Check it again before you pay another way.",
     walletAsking: "Checking the payment…",
-    walletAtBank: "This payment isn't finished. You can complete it on the bank's page.",
+    walletAtBank: "This payment isn't finished. Complete it or pay another way.",
     walletOtherPage: "The card was declined, so we didn't charge you. You can pay on the payment provider's page.",
-    walletTwice: "We couldn't cancel the earlier payment. If you pay again, you may be charged twice.",
+    walletTwice: "We have no confirmation that it was cancelled. If you pay again and the earlier payment goes through too, you'll be charged twice.",
     walletEnded: "The earlier payment is cancelled and you weren't charged. You can pay again.",
     walletNoPoint: "This delivery needs a pickup point, so we didn't charge you. Choose one and pay again.",
     walletFinish: "Complete payment",
@@ -492,7 +497,10 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletDeliveryReplaced: "The delivery you chose earlier isn't available here.",
     walletNewPrice: "The price has changed, so we didn't charge you. The new total is {amount}. Close this window and pay again.",
     walletMethodGone: "This delivery option is no longer available, so we didn't charge you. Choose another one and pay again.",
-    walletBusy: "Another payment is in progress. Wait until it ends before you pay.",
+    walletPaidWithOpen: "This purchase is already ordered. The other payment can still go through, so don't complete it.",
+    walletPaidTwice: "This purchase was paid for more than once. Contact the shop to get the extra payment back.",
+    paymentCard: "Card",
+    paymentOnline: "Online payment",
     walletSubtotal: "Subtotal",
     expressConfirmed: "Payment confirmed. Thank you!",
     expressFailed: "The payment failed. Your cart is unchanged.",
@@ -657,9 +665,9 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletChecking: "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.",
     walletUnchecked: "Nadal nie wiemy, czy płatność przeszła. Sprawdź ją jeszcze raz, zanim zapłacisz inaczej.",
     walletAsking: "Sprawdzamy płatność…",
-    walletAtBank: "Ta płatność nie jest dokończona. Możesz ją dokończyć na stronie banku.",
+    walletAtBank: "Ta płatność nie jest dokończona. Dokończ ją albo zapłać inaczej.",
     walletOtherPage: "Karta została odrzucona, więc nic nie pobraliśmy. Możesz zapłacić na stronie operatora płatności.",
-    walletTwice: "Nie udało się anulować poprzedniej płatności. Jeśli zapłacisz jeszcze raz, możesz zapłacić dwa razy.",
+    walletTwice: "Nie mamy potwierdzenia anulowania. Jeśli zapłacisz jeszcze raz, a\u00a0wcześniejsza płatność też przejdzie, zapłacisz dwa razy.",
     walletEnded: "Poprzednia płatność jest anulowana i nic nie pobraliśmy. Możesz zapłacić jeszcze raz.",
     walletNoPoint: "Do tej dostawy trzeba wybrać punkt odbioru, więc nic nie pobraliśmy. Wybierz go i zapłać jeszcze raz.",
     walletFinish: "Dokończ płatność",
@@ -671,7 +679,10 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletDeliveryReplaced: "Wybrana wcześniej dostawa nie jest tu dostępna.",
     walletNewPrice: "Cena się zmieniła, więc nic nie pobraliśmy. Nowa kwota to {amount}. Zamknij to okno i zapłać jeszcze raz.",
     walletMethodGone: "Ta dostawa nie jest już dostępna, więc nic nie pobraliśmy. Wybierz inną i zapłać jeszcze raz.",
-    walletBusy: "Trwa już inna płatność. Poczekaj, aż się skończy, zanim zapłacisz.",
+    walletPaidWithOpen: "Te zakupy są już zamówione. Druga płatność może jeszcze przejść, więc jej nie kończ.",
+    walletPaidTwice: "Te zakupy są opłacone więcej niż raz. Napisz do sklepu w\u00a0sprawie zwrotu nadpłaty.",
+    paymentCard: "Karta",
+    paymentOnline: "Płatność online",
     walletSubtotal: "Produkty razem",
     expressConfirmed: "Płatność potwierdzona. Dziękujemy!",
     expressFailed: "Płatność się nie udała. Koszyk pozostał bez zmian.",

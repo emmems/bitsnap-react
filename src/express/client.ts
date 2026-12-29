@@ -278,6 +278,8 @@ export async function startExpressProvider(
     returnUrl?: string;
     cancelUrl?: string;
     embedOrigin?: string;
+    purchaseId?: string;
+    acceptedAttemptIds?: string[];
   },
 ): Promise<ExpressResult<ProviderStart>> {
   const path =
@@ -294,6 +296,9 @@ export async function startExpressProvider(
       ...(args.returnUrl != null ? { returnUrl: args.returnUrl } : {}),
       ...(args.cancelUrl != null ? { cancelUrl: args.cancelUrl } : {}),
       ...(args.embedOrigin != null ? { embedOrigin: args.embedOrigin } : {}),
+      ...(args.purchaseId != null
+        ? { purchaseId: args.purchaseId, acceptedAttemptIds: args.acceptedAttemptIds }
+        : {}),
     },
     args.cartToken,
     analyticsVisitorHeaders(options.projectID),

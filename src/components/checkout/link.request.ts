@@ -100,6 +100,9 @@ export type LinkRequest = {
    */
   paymentMethod?: "online" | "manual" | "cod" | undefined;
   couponCode?: string | undefined;
+  /** The purchase the order is for, and the payments of it whose warning the buyer has just read (`purchase.ts`). */
+  purchaseId?: string | undefined;
+  acceptedAttemptIds?: string[] | undefined;
   redirect?:
     | {
         successURL?: string | undefined;

@@ -19,6 +19,7 @@ import {
 } from "@/src/components/checkout/appearance.context";
 import { Bitsnap } from "@/src/components/checkout/methods";
 import {
+  purchaseOf,
   readLocalCartLines,
   setProjectID,
 } from "@/src/components/checkout/CartProvider";
@@ -44,6 +45,7 @@ import {
 import {
   expressCartLocal,
   expressCartSignature,
+  expressPurchase,
   resolveExpressCart,
   resolveExpressHost,
   useExpressAvailability,
@@ -51,7 +53,8 @@ import {
   type ExpressItem,
 } from "@/src/express/react";
 import { pollProviderStatus } from "@/src/express/revolut";
-import { ExpressStatus, type ExpressPhase } from "./ExpressStatus";
+import { usePurchase } from "@/src/components/checkout/PurchaseStatus";
+import { ExpressStatus, phaseOfFailure, type ExpressPhase } from "./ExpressStatus";
 
 /**
  * InPost Pay on a product page or in a cart.
@@ -150,6 +153,9 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
     [props.items, props.productId, props.quantity, cartVersion],
   );
   const signature = expressCartSignature(cart);
+  // A product goes into the SDK cart, so only explicit lines are a purchase of their own.
+  const purchase = cart.source === "items" ? expressPurchase(cart) : purchaseOf();
+  const { news } = usePurchase(purchase);
   const availability = useExpressAvailability({
     provider: "inpostPay",
     projectID,
@@ -235,17 +241,14 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
             }
           : {}),
         ...(props.fetch != null ? { fetch: props.fetch } : {}),
+        purchase,
       },
       "inpostPay",
       latest.current.session,
     )
       .then((result) => {
         if (!result.ok) {
-          setPhase(
-            result.code === "revision-conflict"
-              ? "cart-conflict"
-              : "cart-unavailable",
-          );
+          setPhase(phaseOfFailure(result.code));
           throw new Error(`inpost-start-${result.code}`);
         }
         instrument.track("payment_submitted", {
@@ -259,7 +262,7 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
       });
     pendingStart.current = start;
     return start;
-  }, [projectID, host, instrument, props.fetch]);
+  }, [projectID, host, instrument, props.fetch, purchase]);
 
   /** Adds the product to the SDK basket once; a failure is "undeliverable". */
   const ensureProduct = useCallback(async (productId: string) => {
@@ -306,10 +309,11 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
           throw new Error("UNDELIVERABLE_PRODUCT");
         }
         setPhase(
-          error instanceof Error &&
-            error.message === "inpost-start-revision-conflict"
-            ? "cart-conflict"
-            : "cart-unavailable",
+          phaseOfFailure(
+            error instanceof Error
+              ? error.message.replace("inpost-start-", "")
+              : "",
+          ),
         );
         throw error instanceof Error ? error : new Error("inpost-pay-failed");
       }
@@ -370,6 +374,7 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
       if (mounted.current) {
         setPhase("pending");
       }
+      void purchase.look();
       const status = await pollProviderStatus({
         check: () =>
           getInpostStatus(
@@ -462,6 +467,7 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
     instrument,
     projectID,
     props.fetch,
+    purchase,
   ]);
 
   const handleBasketEvent = useCallback(
@@ -575,7 +581,8 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
     merchantClientId == null ||
     merchantClientId.length === 0
   ) {
-    return <ExpressStatus phase={phase === "idle" ? "idle" : phase} />;
+    // No button, and a line only when there is something to say.
+    return news == null && phase === "idle" ? null : <ExpressStatus phase={phase} purchase={purchase} />;
   }
 
   const bindingPlace: InPostBindingPlace =
@@ -601,7 +608,7 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
               ...(props.variation != null ? { variation: props.variation } : {}),
             }),
           )}
-      <ExpressStatus phase={phase} />
+      <ExpressStatus phase={phase} purchase={purchase} />
     </div>
   );
 }

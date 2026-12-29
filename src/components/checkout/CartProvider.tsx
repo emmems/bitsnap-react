@@ -45,11 +45,11 @@ import {
   type SnapshotAnswer,
 } from "./cart-snapshot";
 import { useCheckoutTextsConfig } from "./texts.context";
-import { PENDING_ORDER_KEY, orderStatusFromResponse, subtractOrderLines, type PendingOrderLine } from "./pending-order";
+import { clearPendingOrder, readPendingOrder, resolvePendingOrder, subtractOrderLines, type PendingOrderLine } from "./pending-order";
 import type { PaymentMethod, PaymentMethodChoice } from "./payment-method";
-import { createPurchase, type OrderEnd, type Purchase, type PurchaseOrder } from "./purchase";
-import { newOrderID } from "./order-id";
-import { within } from "./within";
+import { createPurchase, type Purchase, type PurchaseOrder } from "./purchase";
+import { endAttempt, readPurchase } from "./purchase-server";
+import { newID } from "./order-id";
 import { createWalletAvailability } from "./wallet-availability";
 
 export const MARKETING_AGREEMENT_ID = "__m_a";
@@ -247,28 +247,27 @@ const CartProvider = ({
 
 const purchases = new Map<string, Purchase>();
 
+const PURCHASE_KEY = "bitsnap-purchase";
+
 /** The purchase of the cart, or the one of a button with its own products (`key`). */
-export function purchaseOf(key: string = PENDING_ORDER_KEY): Purchase {
+export function purchaseOf(key: string = PURCHASE_KEY): Purchase {
   let purchase = purchases.get(key);
   if (purchase == null) {
     purchase = createPurchase(key, {
       storage: () => localStorage,
-      locks: typeof navigator === "undefined" ? undefined : navigator.locks,
       projectID: getProjectID,
-      newOrderID,
-      async look({ orderId, projectId }) {
-        const answer = await within(PublicApiClient.get(HOST).getOrder({ id: orderId, projectId }));
-        const status = orderStatusFromResponse(answer);
-        if (status === "paid" || status === "placed") return "paid";
-        return status === "canceled" ? status : answer.details == null ? "missing" : "open";
+      newID,
+      takeOver() {
+        // Taken away from a tab with an older version, which would take its lines out of the cart as well.
+        const order = key === PURCHASE_KEY ? readPendingOrder() : undefined;
+        if (order != null) clearPendingOrder();
+        return order;
       },
-      async end({ orderId, projectId }) {
-        const { result } = await within(PublicApiClient.get(HOST).endOneClickPayment({ orderId, projectId }));
-        return ORDER_ENDS[result] ?? "open";
-      },
+      read: readPurchase,
+      end: endAttempt,
       // A button with its own products leaves the cart and its code alone.
-      paid: key === PENDING_ORDER_KEY ? removePaidOrder : () => {},
-      listen(changed, arrived, leaving) {
+      paid: key === PURCHASE_KEY ? removePaidOrder : () => {},
+      listen(changed, arrived) {
         const hear = (event: StorageEvent) => {
           if (event.key == null || event.key === key) changed();
         };
@@ -277,12 +276,10 @@ export function purchaseOf(key: string = PENDING_ORDER_KEY): Purchase {
         };
         window.addEventListener("storage", hear);
         window.addEventListener("pageshow", look);
-        window.addEventListener("pagehide", leaving);
         document.addEventListener("visibilitychange", look);
         return () => {
           window.removeEventListener("storage", hear);
           window.removeEventListener("pageshow", look);
-          window.removeEventListener("pagehide", leaving);
           document.removeEventListener("visibilitychange", look);
         };
       },
@@ -292,8 +289,6 @@ export function purchaseOf(key: string = PENDING_ORDER_KEY): Purchase {
   }
   return purchase;
 }
-/** `EndOneClickPaymentResponse.Result`; anything newer is not an end. */
-const ORDER_ENDS: Partial<Record<number, OrderEnd>> = { 1: "ended", 2: "paid" };
 
 /** What the buyer picked that changes the totals (for cache keys of wallet previews). */
 export function getCheckoutSelection() {
@@ -317,20 +312,25 @@ export const storedCoupon = {
 };
 
 /** Takes the lines of a paid order out of the cart, with the code of a link it was paid with; what was added since stays. */
-function removePaidOrder({ lines, code, ts }: PurchaseOrder) {
+export function removePaidOrder(purchaseID: string, order: PurchaseOrder | undefined) {
+  if (order == null || takenPurchases().includes(purchaseID)) return;
+  const { lines, code, at } = order;
   const checkout = getCheckout();
   const projectID = getProjectID();
   // An older version did not write down the code of its order.
   const paidWith = (code === undefined ? checkout.couponCode : code) ?? undefined;
-  if (projectID != null && paidWith != null) rememberPaidCoupon(projectID, paidWith, code === undefined ? Date.now() : ts);
+  if (projectID != null && paidWith != null) rememberPaidCoupon(projectID, paidWith, code === undefined ? Date.now() : at);
   // Not "removed": the buyer has bought, not changed their mind. A code that came after the order stays.
   const isPaidWithLink =
     projectID != null && checkout.couponCode === paidWith && forgetLinkCoupon(projectID, paidWith, { tell: false });
-  saveCheckout({
-    ...checkout,
-    couponCode: isPaidWithLink ? undefined : checkout.couponCode,
-    products: subtractOrderLines(checkout?.products ?? [], lines),
-  });
+  saveCheckout(
+    {
+      ...checkout,
+      couponCode: isPaidWithLink ? undefined : checkout.couponCode,
+      products: subtractOrderLines(checkout?.products ?? [], lines),
+    },
+    purchaseID,
+  );
   updateNumberOfProductsInCart();
   if (projectID != null) tellCartPaid(projectID, paidWith);
 }
@@ -699,7 +699,9 @@ export function replaceLocalCartLines(
  */
 export function removeLocalCartLines(
   lines: { id: string; quantity: number }[],
+  purchaseID?: string,
 ): void {
+  if (purchaseID != null && takenPurchases().includes(purchaseID)) return;
   const ordered = new Map<string, number>();
   for (const line of lines) {
     ordered.set(line.id, (ordered.get(line.id) ?? 0) + line.quantity);
@@ -715,7 +717,7 @@ export function removeLocalCartLines(
     }
     return [{ ...line, quantity: line.quantity - purchased }];
   });
-  saveCheckout({ ...checkout, products: kept });
+  saveCheckout({ ...checkout, products: kept }, purchaseID);
   updateNumberOfProductsInCart();
 }
 
@@ -916,9 +918,24 @@ function removeProductFromCheckout(ids: string[]) {
   updateNumberOfProductsInCart();
 }
 
-function saveCheckout(model: Checkout) {
+/**
+ * The purchases whose lines were taken out of the cart, the last ones. They are written with the lines, in one step, so two
+ * tabs that learn of a payment at the same time take them out once.
+ */
+function takenPurchases(): string[] {
+  try {
+    const { taken } = JSON.parse(localStorage.getItem(checkoutKey) ?? "{}") as { taken?: unknown };
+    return Array.isArray(taken) ? taken : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCheckout(model: Checkout, takenPurchase?: string) {
   const before = readLocalCartSignature();
-  localStorage.setItem(checkoutKey, JSON.stringify(model));
+  const taken = [...(takenPurchase != null ? [takenPurchase] : []), ...takenPurchases()].slice(0, 5);
+  localStorage.setItem(checkoutKey, JSON.stringify(taken.length > 0 ? { ...model, taken } : model));
+  if (takenPurchase == null && before !== "" && !model.products?.length) purchaseOf().emptied();
   // Other lines only: a wallet saves the address here while the buyer pays.
   if (readLocalCartSignature() !== before) forgetCheckoutStarted();
   notifyLocalCartChanged();
@@ -1208,12 +1225,21 @@ export const getCheckoutMethods: (
         payload.paymentMethod = args.paymentMethod;
       }
 
-      const paymentResponse = await requestPaymentURL(payload);
+      // The server says no to an order for something that is paid, or may still be.
+      const purchase = purchaseOf();
+      const request = purchase.start();
+      if (request == null) return Err("payment-open", "badInput");
+      // Only these lines go once it is paid.
+      const lines = getCartLines();
+      const paymentResponse = await requestPaymentURL({ ...payload, ...request });
 
       if (isErr(paymentResponse)) {
         console.warn("cannot create payment URL", paymentResponse.error);
+        if (paymentResponse.error === "payment-open" || paymentResponse.error === "already-paid") await purchase.look(true);
         return paymentResponse;
       }
+      const order = resolvePendingOrder(paymentResponse);
+      if (order != null) purchase.ordered(request.purchaseId, { id: order.orderId, lines, code: checkout.couponCode ?? null });
 
       return {
         url: paymentResponse.url,

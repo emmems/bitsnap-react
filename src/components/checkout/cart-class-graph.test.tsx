@@ -89,6 +89,7 @@ let useCheckoutStore: typeof import("./state.ts").useCheckoutStore;
 let CHECKOUT_SLOT_NAMES: typeof import("./appearance.ts").CHECKOUT_SLOT_NAMES;
 let snapshotModule: typeof import("./cart-snapshot.ts");
 let walletAvailability: typeof import("./CartProvider.tsx").walletAvailability;
+let purchaseOf: typeof import("./CartProvider.tsx").purchaseOf;
 let cartCheckoutModule: typeof import("./CartCheckout.tsx");
 let realExpressLoad: (typeof import("./CartCheckout.tsx"))["expressAreaChunk"]["load"];
 
@@ -100,7 +101,7 @@ before(async () => {
   ({ useCheckoutStore } = await import("./state.ts"));
   ({ CHECKOUT_SLOT_NAMES } = await import("./appearance.ts"));
   snapshotModule = await import("./cart-snapshot.ts");
-  ({ walletAvailability } = await import("./CartProvider.tsx"));
+  ({ purchaseOf, walletAvailability } = await import("./CartProvider.tsx"));
   cartCheckoutModule = await import("./CartCheckout.tsx");
   realExpressLoad = cartCheckoutModule.expressAreaChunk.load;
   // The real express chunk, with the status line of an express button in an
@@ -114,8 +115,8 @@ before(async () => {
       default: (props: Parameters<typeof RealArea>[0]) => (
         <>
           <RealArea {...props} />
-          <ExpressStatus phase="pending" />
-          <ExpressStatus phase="failed" />
+          <ExpressStatus phase="pending" purchase={purchaseOf()} />
+          <ExpressStatus phase="failed" purchase={purchaseOf()} />
         </>
       ),
     };
@@ -514,7 +515,7 @@ describe("cart class graph", () => {
     collect("busy");
     await unmountAll();
     page.win.dispatchEvent(new page.win.Event("pagehide"));
-    page.win.localStorage.removeItem("bitsnap-pending-order");
+    page.win.localStorage.removeItem("bitsnap-purchase");
 
     buyMode = "fail";
     await mount({ appearance: { elements: merchantElements() } });

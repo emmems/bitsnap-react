@@ -144,7 +144,9 @@ describe("payment method choice in the cart", () => {
 
     await clickCheckout();
     assert.equal(buyBodies.length, 1);
-    const buy = JSON.parse(buyBodies[0]);
+    // Which purchase it is matters only to the order.
+    const { purchaseId, acceptedAttemptIds, ...buy } = JSON.parse(buyBodies[0]);
+    assert.deepEqual([purchaseId, acceptedAttemptIds], [JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!)[0].id, []]);
     assert.equal("paymentMethod" in buy, false);
     assert.deepEqual(JSON.parse(paymentMethodsBodies[0]), buy);
     assert.equal(paymentMethodsBodies.length, 1, "not asked again on click or re-render");
@@ -261,9 +263,8 @@ describe("payment method choice in the cart", () => {
     await clickCheckout();
     assert.equal(JSON.parse(buyBodies[0]).paymentMethod, "cod");
     assert.equal(JSON.parse(page.win.localStorage.getItem("checkout")!).products.length, 1, "the cart stays");
-    const pending = JSON.parse(page.win.localStorage.getItem("bitsnap-pending-order")!);
-    assert.equal(pending.orderId, "ord_7");
-    assert.equal(pending.projectId, "hashedP");
+    const [purchase] = JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!);
+    assert.deepEqual(purchase.orders.map(({ id }: { id: string }) => id), ["ord_7"]);
   });
 
   it("keeps the choice without cod while a new country is asked for, and buys on one click", async () => {
@@ -353,7 +354,7 @@ describe("payment method choice in the cart", () => {
     await clickCheckout();
     assert.equal(JSON.parse(buyBodies[0]).paymentMethod, "manual");
     assert.deepEqual(JSON.parse(page.win.localStorage.getItem("checkout")!).products, []);
-    assert.equal(page.win.localStorage.getItem("bitsnap-pending-order"), null);
+    assert.deepEqual(JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!).flatMap(({ orders }: { orders: unknown[] }) => orders), []);
   });
 });
 

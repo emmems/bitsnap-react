@@ -412,8 +412,13 @@ Contributors, code in `src/components/search/` (entry `src/search/index.ts`):
   While a new country or cart is asked for, the last choice stays as
   `placeholderData` without `cod` (`withoutCod`); a click then fetches the new
   answer and buys only if it still offers the selected method.
-- Pending order (`pending-order.ts`): the cart is kept until a
-  `/payment/common/...` order is paid, or `placed` (a `cod` order the buyer
+- `src/gen/proto/public/v1/public_api_pb.ts` comes from `node scripts/gen-public-api.mjs <proto folder of Bitsnap>`, which
+  leaves out the methods that `src/` never calls: the descriptor is a part of every bundle.
+- What was paid (`purchase.ts`, with its state table, and `purchase-server.ts`): the cart has the id of its purchase, and
+  only the server says how a payment of it ended. No answer is "unknown", never "failed". `FakePurchases`
+  (`purchase-testing.ts`) is that server in tests. `pending-order.ts` only reads the order of a page address and the record
+  of 1.61 and older.
+- The cart is kept until a `/payment/common/...` order is paid, or `placed` (a `cod` order the buyer
   accepted on the order's details form; it is paid to the courier). A
   `/payment/manualPayment/<project>/<order>` page is a placed order paid
   outside Bitsnap, so the cart is cleared at once.

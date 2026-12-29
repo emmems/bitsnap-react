@@ -130,7 +130,7 @@ describe("cart: a shop that takes no payments yet", () => {
     assert.equal(buyCount, 1, "no second /buy");
     assert.equal(text, undefined, "no error shown");
     assert.deepEqual(cartLines().map((line) => line.productID), ["var1"], "the cart stays");
-    assert.equal(page.win.localStorage.getItem("bitsnap-pending-order"), null, "nothing remembered as an order");
+    assert.deepEqual(JSON.parse(page.win.localStorage.getItem("bitsnap-purchase") ?? "[]").flatMap((one: { orders: unknown[] }) => one.orders), [], "nothing remembered as an order");
   });
 
   it("stays on the page when the buyer closes the cart while the request runs", async () => {

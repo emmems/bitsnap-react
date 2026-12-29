@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import React from "react";
 import { getCheckoutSelection, getProjectID, purchaseOf } from "./CartProvider";
 import { getLocale } from "./locale";
-import type { PurchaseNews } from "./purchase";
-import { IsInCart, usePurchase } from "./PurchaseStatus";
+import type { PurchaseRefusal } from "./purchase";
+import { IsInCart, showPurchase, usePurchase } from "./PurchaseStatus";
 import { useCheckoutStore } from "./state";
 import { useCheckoutTextResolver, useCheckoutTextsConfig } from "./texts.context";
 import { failureOf, quoteWallet, startWalletSession, type WalletQuote } from "./wallet-session";
@@ -13,7 +13,7 @@ const ASK_AGAIN_MS = 60_000;
 const OLD_MS = 90_000;
 
 /** After these the cart shows a price that is not true any more. */
-const ASKS_PRICES: ReadonlySet<PurchaseNews> = new Set<PurchaseNews>(["price", "cart", "method", "free"]);
+const ASKS_PRICES: ReadonlySet<PurchaseRefusal> = new Set<PurchaseRefusal>(["price", "cart", "method", "free"]);
 
 /**
  * What both wallet buttons share: the server's total of the lines they pay for, whether the button may be pressed, and the
@@ -22,7 +22,8 @@ const ASKS_PRICES: ReadonlySet<PurchaseNews> = new Set<PurchaseNews>(["price", "
  *
  * `isCart`: the button pays for the cart. Any other one pays for its own products and leaves the cart alone.
  */
-export function useWallet({ items, isAvailable, isCart: isCartOfSite = false }: {
+export function useWallet({ method, items, isAvailable, isCart: isCartOfSite = false }: {
+  method: "apple_pay" | "google_pay";
   items: readonly { id: string; quantity: number }[];
   isAvailable: boolean;
   isCart?: boolean;
@@ -34,6 +35,7 @@ export function useWallet({ items, isAvailable, isCart: isCartOfSite = false }: 
   const isCart = isInCart || isCartOfSite;
   const purchase = purchaseOf(isCart ? undefined : `bitsnap-button-order:${items.map(({ id }) => id).sort().join()}`);
   const { isOpen } = usePurchase(purchase);
+  const pressed = React.useRef<Element>(null);
   const priceRound = useCheckoutStore((state) => state.priceRound);
   const { country, couponCode: code, selectedDeliveryMethod: deliveryMethod, postalCode: postCode, email } = getCheckoutSelection();
   const lines = items.map(({ id, quantity }) => ({ id, quantity }));
@@ -61,8 +63,11 @@ export function useWallet({ items, isAvailable, isCart: isCartOfSite = false }: 
     start(opensWith: WalletQuote, onEnd?: (end: "paid" | "failed") => void) {
       if (purchase.view().isOpen) return undefined;
       purchase.say(undefined);
-      return startWalletSession({ projectID, locale, items: lines, quote: opensWith, isCart, purchase, email, onEnd });
+      pressed.current = document.activeElement;
+      return startWalletSession({ projectID, locale, items: lines, quote: opensWith, isCart, purchase, method, email, onEnd });
     },
+    /** The sheet is gone: whoever listens to the page hears what became of the payment. */
+    leave: () => showPurchase(purchase, pressed.current),
     /** Says why a payment did not go through, and does what follows from it. One that is open says so itself. */
     explain(error: unknown) {
       const why = failureOf(error);

@@ -1,3 +1,4 @@
+import type { FakePurchases } from "@/src/components/checkout/purchase-testing";
 import { create, toBinary } from "@bufbuild/protobuf";
 import { GetPreOrderDetailsResponseSchema } from "@/src/gen/proto/public/v1/public_api_pb";
 import type { CartSnapshot } from "@/src/express/contracts";
@@ -83,6 +84,8 @@ export type ExpressMockOptions = {
   deliveryQuoteUnavailable?: boolean;
   products?: unknown[];
   availabilityStatus?: number;
+  /** What the server knows of the purchase; without it, it gives no answer. */
+  purchases?: FakePurchases;
 };
 
 export function installExpressMocks(options: ExpressMockOptions = {}) {
@@ -133,6 +136,15 @@ export function installExpressMocks(options: ExpressMockOptions = {}) {
           headers: { "Content-Type": "application/proto" },
         },
       );
+    }
+
+    const answer = await options.purchases?.fetch(url.split("/").at(-1)!, init);
+    if (answer != null) return answer;
+    for (const [route, id] of [["inpost", "inpost_pay"], ["revolut", "revolut_pay"]] as const) {
+      if (options.purchases == null || !url.includes(`/public-commerce/express/${route}/start`)) continue;
+      const { purchaseId, acceptedAttemptIds } = body as { purchaseId: string; acceptedAttemptIds: string[] };
+      const why = options.purchases.take(purchaseId, { id: `a_${calls.length}`, method: id, state: 1 }, acceptedAttemptIds);
+      if (why != null) return json({ success: false, code: why.replace("_", "-"), message: why }, 409);
     }
 
     if (url.includes("/public-commerce/express/availability")) {

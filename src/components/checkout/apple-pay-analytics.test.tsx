@@ -4,13 +4,14 @@ import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape }
 import { resetTracker } from "@/src/analytics/core";
 import { collector, findPII, setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
 import {
-  GetOrderResponseSchema,
   GetPreOrderDetailsResponseSchema,
   IsOneClickPaymentAvailableResponseSchema,
   OneClickAuthorizePaymentRequestSchema,
   OneClickAuthorizePaymentResponseSchema,
   type OneClickAuthorizePaymentRequest,
 } from "src/gen/proto/public/v1/public_api_pb";
+import { FakePurchases } from "./purchase-testing";
+import { State } from "./purchase";
 
 const page = setupReactPage();
 
@@ -59,8 +60,9 @@ let authorizeSucceeds = true;
 let preOrder: MessageInitShape<typeof GetPreOrderDetailsResponseSchema>;
 let hasPriceChanged = false;
 let charges: OneClickAuthorizePaymentRequest[] = [];
-/** What a server of today says about the order it names; an older one names none. */
-let orderStatus: string | undefined;
+/** What a server of today says about the payment; an older one names no order. */
+let state: number | undefined;
+let shop = new FakePurchases();
 const roots: Array<{ unmount: () => void }> = [];
 const originalLog = console.log;
 const originalError = console.error;
@@ -77,7 +79,8 @@ beforeEach(() => {
   authorizeSucceeds = true;
   preOrder = { totalAmount: 2500, currency: "PLN", country: "PL" };
   hasPriceChanged = false;
-  orderStatus = undefined;
+  state = undefined;
+  shop = new FakePurchases();
   charges = [];
   FakeApplePaySession.instances = [];
   page.win.localStorage.clear();
@@ -100,14 +103,17 @@ beforeEach(() => {
           headers: { "Content-Type": "application/json" },
         });
       }
+      if (state != null) shop.takeRequest(charges.at(-1)!);
       return proto(OneClickAuthorizePaymentResponseSchema, {
         isSuccess: authorizeSucceeds,
         redirectUrl: "",
         transactionId: "tx",
-        orderId: orderStatus != null ? charges.at(-1)!.orderId : undefined,
+        orderId: state != null ? charges.at(-1)!.orderId : undefined,
       });
     }
-    if (url.endsWith("/GetOrder")) return proto(GetOrderResponseSchema, { details: { status: orderStatus } });
+    for (const attempt of shop.live()) attempt.state = state ?? State.UNKNOWN;
+    const answer = await shop.fetch(url.split("/").at(-1)!, init);
+    if (answer != null) return answer;
     if (url.includes("/public-commerce/products")) {
       return new Response(JSON.stringify({ success: true, result: [product] }), {
         status: 200,
@@ -194,9 +200,9 @@ describe("ApplePayButton analytics", () => {
     assert.ok(!JSON.stringify(seen.events).includes("00-001"));
   });
 
-  for (const [status, expected] of [["paid", [{ outcome: "success" }]], ["canceled", [{ outcome: "fail" }]], ["created", []]] as const) {
+  for (const [status, expected] of [["PAID", [{ outcome: "success" }]], ["ENDED", [{ outcome: "fail" }]], ["OPEN", []]] as const) {
     it(`an accepted payment is a sale only when it is paid: ${status}`, async () => {
-      orderStatus = "created";
+      state = State.OPEN;
       const seen = collector();
       const session = await start({ onEvent: seen.onEvent });
       const setTimer = globalThis.setTimeout;
@@ -211,7 +217,7 @@ describe("ApplePayButton analytics", () => {
           });
         });
         assert.deepEqual([session.completed, seen.named("apple_pay_result").length], [[FakeApplePaySession.STATUS_SUCCESS], 0]);
-        orderStatus = status;
+        state = State[status];
         await settle();
         await settle();
         await settle();

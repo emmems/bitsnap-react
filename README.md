@@ -98,11 +98,14 @@ defaults, overridable through `texts`).
 - **Fixed: an accepted payment is not a paid order.** The cart and the code stay until the order is paid, also when the bank
   shows no page of its own. The button then says that the payment is being confirmed. When that takes long, the text asks the
   buyer not to pay again, and the cart is emptied later by itself. `apple_pay_result` says `success` only for a paid order.
-- **Fixed: one payment at a time.** While nobody knows how a payment with Apple Pay or Google Pay ended, the wallet buttons,
-  the other express buttons and the checkout button wait, in every tab of the browser, also after a reload and after the way
-  back from the bank. One message says where the payment stands and what the buyer can do: check it, complete it at the bank,
-  or pay another way. The last one first cancels the earlier payment; when that cannot be confirmed, the buyer reads that
-  both can be charged. A payment that was accepted is never offered again before it is known.
+- **Fixed: one payment at a time.** Bitsnap keeps every payment of a purchase: Apple Pay, Google Pay, InPost Pay, Revolut
+  Pay and those of the order page. While one of them can still go through, it takes no other, whatever tab or page asks. One
+  message names the payment, says where it stands and what the buyer can do: check it, complete it, or pay another way. The
+  last one first cancels the earlier payment; when that cannot be confirmed, the buyer reads that both can be charged. How a
+  payment ended is only what Bitsnap answers. Against a Bitsnap that does not know this yet, the text says that it is not
+  known, never that a payment failed. The browser keeps the id of the purchase and the last answer under
+  `bitsnap-purchase` in `localStorage`, for at most 30 days.
+- **Smaller bundles.** The package carries only the methods of the Bitsnap API that it calls.
 - **Fixed: the amount, its currency and the code belong to the open sheet.** When the code or the country of the cart is
   changed from outside meanwhile, nothing is charged before the buyer agrees again.
 - **Fixed: a refused card is not a success.** When only another page of the payment provider is left, the sheet says so and
@@ -117,9 +120,10 @@ defaults, overridable through `texts`).
   address, or it did not work. It stays when the button goes away. When no answer comes to the payment, the cart does not
   say that it failed: it asks about the order and then says what happened. New keys of `texts`: `walletCartChanged`,
   `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`,
-  `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletBusy`, `walletAsking`, `walletAtBank`, `walletOtherPage`,
+  `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletAsking`, `walletAtBank`, `walletOtherPage`,
   `walletTwice`, `walletEnded`, `walletNoPoint`, `walletFinish`, `walletAnotherWay`, `walletCheck`, `walletContact`,
-  `walletCodeUnchecked`, `walletDeliveryReplaced`. New words: `expressPendingLong`.
+  `walletCodeUnchecked`, `walletDeliveryReplaced`, `walletPaidWithOpen`, `walletPaidTwice`, `paymentCard`,
+  `paymentOnline`. New words: `expressPendingLong`.
 - **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
   buyer's language; both sheets add up to their total, also when the page still has an older price. Apple Pay shows the name
   of the shop next to the total, and real dates of a delivery only when the shop has set its days.
@@ -1326,7 +1330,8 @@ texts are the `coupon...` keys of `texts`.
   found out, `walletUnchecked` with a button to check again).
 - **What became of a payment** is one block, `[data-bitsnap-checkout-part="purchase"]`, under the express buttons of the cart
   or under a button of your own. `data-bitsnap-checkout-purchase` names the state (for example `confirming`, `bank`,
-  `unchecked`, `paid`); its buttons are in `[data-bitsnap-checkout-part="purchase-actions"]`.
+  `unchecked`, `paid`); its buttons are in `[data-bitsnap-checkout-part="purchase-actions"]`, and the payments it is about,
+  with their time, in `[data-bitsnap-checkout-part="purchase-payments"]`.
 - **The Bitsnap API must know coupon links first.** Against an older API the cart cannot show what the code gives: it says
   that the code is checked at the payment.
 

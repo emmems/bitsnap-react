@@ -3,11 +3,13 @@ import { afterEach, before, beforeEach, describe, it } from "node:test";
 import { create, fromBinary, toBinary, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
 import { setupReactPage, TEST_KEY } from "@/src/analytics/react-testing";
 import {
-  GetOrderResponseSchema,
   GetPreOrderDetailsRequestSchema,
   GetPreOrderDetailsResponseSchema,
   IsOneClickPaymentAvailableResponseSchema,
+  OneClickAuthorizePaymentRequestSchema,
 } from "src/gen/proto/public/v1/public_api_pb";
+import { FakePurchases, readRequest } from "./purchase-testing";
+import { State } from "./purchase";
 
 /*
  * Apple Pay in the real cart, not the button alone: what a press does to the lines of the cart, and whether the text about
@@ -42,6 +44,7 @@ let createRoot: typeof import("react-dom/client").createRoot;
 let BitsnapCheckout: typeof import("./BitsnapCart.tsx").default;
 let Bitsnap: typeof import("./methods.ts").Bitsnap;
 let useCheckoutStore: typeof import("./state.ts").useCheckoutStore;
+let purchaseOf: typeof import("./CartProvider.tsx").purchaseOf;
 
 before(async () => {
   React = await import("react");
@@ -49,11 +52,12 @@ before(async () => {
   BitsnapCheckout = (await import("./BitsnapCart.tsx")).default;
   ({ Bitsnap } = await import("./methods.ts"));
   ({ useCheckoutStore } = await import("./state.ts"));
+  ({ purchaseOf } = await import("./CartProvider.tsx"));
 });
 
 const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
 const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
-const BUSY = "Trwa już inna płatność. Poczekaj, aż się skończy, zanim zapłacisz.";
+const ENDED = "Poprzednia płatność jest anulowana i nic nie pobraliśmy. Możesz zapłacić jeszcze raz.";
 const UNCHECKED = "Nadal nie wiemy, czy płatność przeszła. Sprawdź ją jeszcze raz, zanim zapłacisz inaczej.";
 const PAID = "Płatność potwierdzona. Dziękujemy!";
 const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
@@ -73,7 +77,8 @@ let askedCountry: string | undefined;
 let isAnswerLost = false;
 /** How many orders the checkout was asked for. */
 let bought = 0;
-let orderStatus = "paid";
+let refused = 0;
+let shop = new FakePurchases();
 /** What the mug costs from now on. */
 let mugMinor = 2500;
 /** What stops working after the cart is open. */
@@ -83,10 +88,10 @@ const original = { log: console.log, error: console.error, warn: console.warn };
 
 beforeEach(() => {
   down = undefined;
-  orderStatus = "paid";
+  shop = new FakePurchases();
   mugMinor = 2500;
   isAnswerLost = false;
-  bought = 0;
+  bought = refused = 0;
   page.win.localStorage.clear();
   page.win.sessionStorage.clear();
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
@@ -99,8 +104,13 @@ beforeEach(() => {
         ? json({ code: "failed_precondition", message: "incorrect_delivery_method" }, 400)
         : proto(GetPreOrderDetailsResponseSchema, { totalAmount: 6000, currency: "PLN", country: "PL" });
     }
-    if (url.endsWith("/GetOrder")) return proto(GetOrderResponseSchema, { details: { status: orderStatus } });
-    if (url.endsWith("/AuthorizeOneClickPayment") && isAnswerLost) throw new Error("down");
+    const answer = await shop.fetch(url.split("/").at(-1)!, init);
+    if (answer != null) return answer;
+    if (url.endsWith("/AuthorizeOneClickPayment") && isAnswerLost) {
+      shop.takeRequest(await readRequest(OneClickAuthorizePaymentRequestSchema, init));
+      shop.live()[0]!.state = State.PAID;
+      throw new Error("down");
+    }
     if (url.endsWith("/AuthorizeOneClickPayment")) return json({ code: "failed_precondition", message: "price_changed" }, 400);
     if (url.includes("/public-commerce/products")) {
       if (down === "products") throw new Error("down");
@@ -121,7 +131,13 @@ beforeEach(() => {
         ...(couponCode != null ? { price } : {}),
       });
     }
-    if (url.includes("/public-commerce/buy")) bought++;
+    if (url.includes("/public-commerce/buy")) {
+      if (shop.live().length > 0) {
+        refused++;
+        return json({ success: false, code: "payment-open" }, 409);
+      }
+      bought++;
+    }
     if (url.includes("/public-commerce/countries")) return json([{ name: "Polska", code: "PL" }, { name: "Niemcy", code: "DE" }]);
     if (url.includes("/public-commerce/payment-methods")) return json({ success: true, choice: null });
     return new Response(null, { status: 202 });
@@ -234,36 +250,34 @@ describe("Apple Pay in the cart", () => {
 
   it("a payment of another tab is open: every way to pay waits, and the cart says why once", async () => {
     await openCart("lato");
-    orderStatus = "created";
-    const store = (key: string, value: object | undefined) =>
-      value == null ? page.win.localStorage.removeItem(key) : page.win.localStorage.setItem(key, JSON.stringify(value));
-    const tell = async () => {
-      await React.act(async () => void page.win.dispatchEvent(new page.win.StorageEvent("storage", { key: "bitsnap-pending-order" })));
+    const look = async () => {
+      await React.act(async () => void (await purchaseOf().look()));
       await settle();
     };
     const checkout = () => page.win.document.querySelector<HTMLButtonElement>('[data-bitsnap-checkout-slot="checkoutButton"]')!;
     const express = () => page.win.document.querySelector('[data-bitsnap-checkout-slot="paymentButtons"]')!;
     const canPay = () => [button()!.closest("[inert]") == null, !checkout().disabled, express().querySelector("[inert]") == null];
     assert.deepEqual([said(), canPay()], ["", [true, true, true]]);
-    const theirs = { orderId: "c_other", projectId: TEST_KEY, cartProjectId: TEST_KEY, lines: [], ts: Date.now(), by: "another tab" };
-    store("bitsnap-pending-order", { ...theirs, step: "sending", since: Date.now() });
-    // The page has not heard of it yet: the press itself looks.
+    const [{ id }] = JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!) as { id: string }[];
+    shop.take(id!, { id: "c_other", method: "google_pay" });
+    // The page has not heard of it yet: the server says so to the press, which counts once the prices were seen for a second.
+    await settle(1200);
+    await React.act(async () => checkout().click());
+    await until(() => said() !== "");
+    assert.deepEqual([refused, bought, said(), canPay()], [1, 0, CHECKING, [false, false, false]]);
     await React.act(async () => checkout().click());
     await settle();
-    assert.equal(bought, 0);
-    await tell();
-    assert.deepEqual([said(), canPay()], [BUSY, [false, false, false]]);
-    await React.act(async () => checkout().click());
-    await settle();
-    assert.equal(bought, 0);
-    // That tab is gone: this one tells what the buyer can do, and nothing else starts a payment meanwhile.
-    store("bitsnap-pending-order", { ...theirs, step: "sending", since: Date.now() - 50_000 });
-    await tell();
+    assert.deepEqual([refused, bought], [1, 0]);
+    // Nobody hears of it for long: this tab tells what the buyer can do, and nothing else starts a payment meanwhile.
+    shop.attempt("c_other")!.at -= 50_000;
+    await look();
     assert.deepEqual([said(), canPay()], [UNCHECKED, [false, false, false]]);
-    assert.deepEqual([...page.win.document.querySelectorAll('[data-bitsnap-checkout-part="purchase-actions"] > *')].map((one) => one.textContent), ["Sprawdź płatność", "Zapłać inaczej"]);
-    store("bitsnap-pending-order", undefined);
-    await tell();
-    assert.equal(said(), "");
+    assert.deepEqual([...page.win.document.querySelectorAll('[data-bitsnap-checkout-part="purchase"] button')].map((one) => one.textContent), ["Sprawdź płatność", "Zapłać inaczej"]);
+    assert.match(page.win.document.querySelector('[data-bitsnap-checkout-part="purchase-payments"]')!.textContent!, /^Google Pay, \d/);
+    // Ended by its own tab: the buyer pays on.
+    shop.end(id!, "c_other");
+    await look();
+    assert.deepEqual([said(), canPay()], [ENDED, [true, true, true]]);
   });
 
   it("the price changed and the new total is not known: the button goes and the text stays", async () => {
