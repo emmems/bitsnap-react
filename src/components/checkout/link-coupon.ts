@@ -7,6 +7,10 @@
 
 /** The code of this visit (one browser tab), per project. */
 const visitKey = (projectID: string) => `bitsnap_link_coupon:${projectID}`;
+/** Since when this tab has it. */
+const sinceKey = (projectID: string) => `${visitKey(projectID)}:since`;
+/** The code a cart was paid with, and when its order was made: for every tab of the browser. */
+const paidKey = (projectID: string) => `bitsnap_paid_coupon:${projectID}`;
 /** The code a link put in the cart, and when. */
 const MARK_KEY = "bitsnap_link_coupon_cart";
 /** An old link does not follow the buyer for months. Not shorter: another tab may still show the discount. */
@@ -57,9 +61,60 @@ export function linkCouponOf(search: string): string | undefined {
 export const isLinkCoupon = (projectID: string, code: string | undefined): boolean =>
   code != null && readMark(projectID)?.code === code;
 
-function remember(projectID: string, code: string): void {
+function remember(projectID: string, code: string, since = Date.now()): void {
   localStorage.setItem(MARK_KEY, JSON.stringify({ projectID, code, at: Date.now() } satisfies Mark));
   sessionStorage.setItem(visitKey(projectID), code);
+  sessionStorage.setItem(sinceKey(projectID), String(since));
+}
+
+/** The buyer pressed the link again. A reload and the way back open the page of the visit before. */
+const isNewVisit = () =>
+  (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "navigate";
+
+/** Lets go of the code of this tab when an order made since was paid with it, whichever tab paid. `false`: nothing to let go of. */
+function endPaidVisit(projectID: string, { keepsAddress }: { keepsAddress: boolean }): boolean {
+  const code = sessionStorage.getItem(visitKey(projectID));
+  const paid = JSON.parse(localStorage.getItem(paidKey(projectID)) ?? "null") as { code: string; at: number } | null;
+  if (
+    code == null ||
+    paid?.code.toLowerCase() !== code.toLowerCase() ||
+    Number(sessionStorage.getItem(sinceKey(projectID))) > paid.at
+  )
+    return false;
+  dropVisit(projectID);
+  if (!keepsAddress) dropFromAddress(code);
+  return true;
+}
+
+/** An open page finds out at once that another tab paid with the code. */
+export function followPaidCoupon(projectID: string): () => void {
+  const look = ({ key }: StorageEvent) => {
+    try {
+      if (key === paidKey(projectID)) endPaidVisit(projectID, { keepsAddress: false });
+    } catch {
+      // Nothing readable: the next page load looks again.
+    }
+  };
+  window.addEventListener("storage", look);
+  return () => window.removeEventListener("storage", look);
+}
+
+function dropVisit(projectID: string): void {
+  sessionStorage.removeItem(visitKey(projectID));
+  sessionStorage.removeItem(sinceKey(projectID));
+}
+
+function dropFromAddress(code: string): void {
+  try {
+    const url = new URL(window.location.href);
+    // Only our code: the parameter can be the site's own.
+    if (linkCouponOf(url.search) === code) {
+      url.searchParams.delete("coupon");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  } catch {
+    // An address that cannot change (a sandboxed frame) keeps the code; the cart does not have it.
+  }
 }
 
 /**
@@ -92,10 +147,13 @@ export function adoptLinkCoupon(projectID: string, cart: StoredCode, { readsAddr
     const stored = cart.read();
     const mark = readMark(projectID);
     const isOwn = stored != null && (stored !== mark?.code || mark.own === true);
+    endPaidVisit(projectID, { keepsAddress: !readsAddress || isNewVisit() });
     const code = readsAddress ? linkCouponOf(window.location.search) : undefined;
     if (code != null && !isOwn) {
       if (stored !== code) cart.write(code);
-      remember(projectID, code);
+      // A reload goes on with the visit it had.
+      const since = sessionStorage.getItem(visitKey(projectID)) === code ? Number(sessionStorage.getItem(sinceKey(projectID))) : Date.now();
+      remember(projectID, code, isNewVisit() ? performance.timeOrigin : since);
       return;
     }
     if (mark == null || Date.now() - mark.at < LINK_COUPON_MAX_AGE_MS) return;
@@ -116,20 +174,11 @@ export function forgetLinkCoupon(projectID: string, code: string | undefined, { 
   if (!tell && readMark(projectID)?.own === true) return false;
   try {
     localStorage.removeItem(MARK_KEY);
-    sessionStorage.removeItem(visitKey(projectID));
+    dropVisit(projectID);
   } catch {
     // Nothing stored.
   }
-  try {
-    const url = new URL(window.location.href);
-    // Only our code: the parameter can be the site's own.
-    if (linkCouponOf(url.search) === code) {
-      url.searchParams.delete("coupon");
-      window.history.replaceState(window.history.state, "", url);
-    }
-  } catch {
-    // An address that cannot change (a sandboxed frame) keeps the code; the cart does not have it.
-  }
+  dropFromAddress(code);
   if (tell) window.dispatchEvent(new CustomEvent(LINK_COUPON_REMOVED_EVENT, { detail: { projectID } }));
   return true;
 }
@@ -157,19 +206,20 @@ export function keepOrderCoupon(): () => void {
 /** Before the buyer leaves for the payment. */
 export function rememberOrderCoupon(code: string | undefined): void {
   try {
-    localStorage.setItem(ORDER_COUPON_KEY, JSON.stringify({ code }));
+    localStorage.setItem(ORDER_COUPON_KEY, JSON.stringify({ code, at: Date.now() }));
   } catch {
     // Blocked storage: there is no stored cart to come back to either.
   }
 }
 
-/** The code of the order that is paid now, once; `inCart` when the order was made by an older version. */
-export function takeOrderCoupon(inCart: string | undefined): string | undefined {
+/** The code of the order that is paid now, once; `inCart` when the order was made by an older version. Every tab hears of it. */
+export function takeOrderCoupon(projectID: string | undefined, inCart: string | undefined): string | undefined {
   try {
-    const stored = JSON.parse(localStorage.getItem(ORDER_COUPON_KEY) ?? "null") as { code?: unknown } | null;
+    const { code, at } = JSON.parse(localStorage.getItem(ORDER_COUPON_KEY) ?? "null") ?? { code: inCart, at: Date.now() };
     localStorage.removeItem(ORDER_COUPON_KEY);
-    if (stored == null) return inCart;
-    return typeof stored.code === "string" ? stored.code : undefined;
+    if (typeof code !== "string") return undefined;
+    if (projectID != null) localStorage.setItem(paidKey(projectID), JSON.stringify({ code, at }));
+    return code;
   } catch {
     return inCart;
   }

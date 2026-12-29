@@ -297,7 +297,7 @@ export const storedCoupon = {
 export function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
   const checkout = getCheckout();
   const projectID = getProjectID();
-  const paidWith = takeOrderCoupon(checkout.couponCode);
+  const paidWith = takeOrderCoupon(projectID, checkout.couponCode);
   // Not "removed": the buyer has bought, not changed their mind. A code that came after the order stays.
   const isPaidWithLink =
     projectID != null && checkout.couponCode === paidWith && forgetLinkCoupon(projectID, paidWith, { tell: false });

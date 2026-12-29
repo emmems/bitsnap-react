@@ -593,6 +593,75 @@ describe("a coupon link and the cart", () => {
     assert.deepEqual(told, []);
   });
 
+  describe("a code another tab paid with", () => {
+    const PAID = `bitsnap_paid_coupon:${TEST_KEY}`;
+    const code = () => page.win.sessionStorage.getItem(`bitsnap_link_coupon:${TEST_KEY}`);
+    const paidElsewhere = (at: number) => {
+      const newValue = JSON.stringify({ code: "LATO", at });
+      page.win.localStorage.setItem(PAID, newValue);
+      // The other tab took it out of the cart, which all tabs share.
+      page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
+      page.win.localStorage.removeItem("bitsnap_link_coupon_cart");
+      return newValue;
+    };
+    let arrival = { type: "navigate", at: 0 };
+    const { getEntriesByType } = performance;
+    beforeEach(() => {
+      performance.getEntriesByType = (() => [{ type: arrival.type }]) as never;
+      Object.defineProperty(performance, "timeOrigin", { configurable: true, get: () => arrival.at });
+      arrival = { type: "navigate", at: Date.now() };
+      visit("/?coupon=lato&ref=ola");
+    });
+    afterEach(() => {
+      performance.getEntriesByType = getEntriesByType;
+      delete (performance as { timeOrigin?: number }).timeOrigin;
+    });
+
+    it("leaves an open page at once, with its address", async () => {
+      await mount();
+      assert.equal(code(), "lato");
+      const newValue = paidElsewhere(Date.now() + 1);
+      page.win.dispatchEvent(new page.win.StorageEvent("storage", { key: PAID, newValue }));
+      assert.equal(code(), null);
+      assert.equal(page.win.location.search, "?ref=ola");
+    });
+
+    it("does not come back with a reload or the way back, and does with the link pressed again", async () => {
+      for (const type of ["reload", "back_forward", "navigate"]) {
+        visit("/?coupon=lato&ref=ola");
+        arrival = { type: "navigate", at: Date.now() };
+        await mount();
+        await closePage();
+        paidElsewhere(Date.now() + 1);
+        arrival = { type, at: Date.now() + 5 };
+        await mount();
+        assert.equal(stored().couponCode, type === "navigate" ? "lato" : undefined, type);
+        assert.equal(page.win.location.search, type === "navigate" ? "?coupon=lato&ref=ola" : "?ref=ola");
+        await closePage();
+        page.win.localStorage.removeItem(PAID);
+        page.win.sessionStorage.clear();
+      }
+    });
+
+    it("is the code the order was made with, not the one of a visit that came while the bank confirmed it", async () => {
+      await mount();
+      savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: [], ts: Date.now() });
+      link.rememberOrderCoupon("lato");
+      await closePage();
+      const { at } = JSON.parse(page.win.localStorage.getItem("bitsnap_order_coupon")!) as { at: number };
+      provider.removeOrderLinesFromCart([]);
+      assert.deepEqual(JSON.parse(page.win.localStorage.getItem(PAID)!), { code: "lato", at });
+      page.win.sessionStorage.clear();
+      visit("/?coupon=lato");
+      arrival = { type: "navigate", at: at + 1 };
+      await mount();
+      arrival = { type: "reload", at: at + 2 };
+      await closePage();
+      await mount();
+      assert.equal(stored().couponCode, "lato");
+    });
+  });
+
   it("tells the page what was paid once the cart is written, and keeps a code that came after the order", async () => {
     const paid = toBinary(GetOrderResponseSchema, create(GetOrderResponseSchema, { id: "o1", details: { status: "paid" } }));
     for (const [inCart, left] of [["lato", undefined], ["zima", "zima"]] as const) {
