@@ -557,6 +557,28 @@ describe("the footer of a cart with a coupon code", () => {
     assert.equal(unknown.shown, before);
   });
 
+  it("says that the order is dearer once the missing amount is there, by how much when that is known", () => {
+    const minimum: CartCoupon = {
+      status: "waiting", reason: "minimum", minimumMinor: 12_200, missingMinor: 1700, deliveryCounts: true, currency: "PLN",
+    };
+    const say = (dearerThen?: CartPrice["dearerThen"]) => saidOf([way("Kurier", 0)], { missingMinor: 200, dearerThen }, minimum).shown;
+    const missing = "Kod LATO działa przy zamówieniu od 122,00 zł. Do rabatu brakuje 2,00 zł, licząc z dostawą.";
+    assert.equal(say(), missing);
+    assert.equal(say({ extraMinor: 430 }), `${missing} Bez kodu zapłacisz wtedy o 4,30 zł mniej.`);
+    assert.equal(say({}), `${missing} Bez kodu możesz wtedy zapłacić mniej.`);
+  });
+
+  it("does not name a delivery that looks like another one, and names two of the same once", () => {
+    assert.equal(
+      saidOf([way("Kurier", 1500, 500), way("Kurier", 1500, -1000)]).shown,
+      "Gdy wybierzesz niektóre sposoby dostawy, bez kodu zapłacisz o 5,00 zł mniej.",
+    );
+    assert.equal(
+      saidOf([way("Kurier", 1500, 500), way("Kurier", 1500, 500), way("GLS", 1200, -500)]).shown,
+      "Gdy wybierzesz „Kurier, 15,00 zł”, bez kodu zapłacisz o 5,00 zł mniej.",
+    );
+  });
+
   it("a code that no delivery of this cart helps is not promised for a paid one", () => {
     const waits: CartCoupon = { status: "waiting", reason: "delivery" };
     assert.equal(saidOf([way("Kurier", 0)], {}, waits).shown, "Po zniżce zostałoby za mało do zapłaty. Nie możemy teraz użyć kodu LATO.");

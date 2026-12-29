@@ -244,6 +244,10 @@ describe("Apple Pay in the cart", () => {
     assert.deepEqual([said(), canPay()], ["", [true, true, true]]);
     store("bitsnap-pending-order", { orderId: "c_other", projectId: TEST_KEY, cartProjectId: TEST_KEY, lines: [], ts: Date.now() });
     store("bitsnap_open_payment", { id: "c_other", until: Date.now() + 60_000, isAccepted: false });
+    // The page has not heard of it yet: the press itself looks.
+    await React.act(async () => checkout().click());
+    await settle();
+    assert.equal(bought, 0);
     await tell();
     assert.deepEqual([said(), canPay()], [BUSY, [false, false, false]]);
     await React.act(async () => checkout().click());

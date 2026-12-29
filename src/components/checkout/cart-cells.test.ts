@@ -125,6 +125,12 @@ function footer(cell: Omit<Cell, "page" | "walletMinor">, isShipped = true) {
   };
 }
 
+it("reads what the server says about the missing amount", () => {
+  const cell = Object.values(carts as unknown as Record<string, { price?: { dearerThen?: object } }>).find(({ price }) => price?.dearerThen != null)!;
+  const read = (dearerThen: unknown) => parseCartDeliveryAnswer({ ...cell, price: { ...cell.price, dearerThen } })?.price?.dearerThen;
+  assert.deepEqual([read({ extraMinor: 430 }), read({}), read({ extraMinor: "430" }), read(undefined)], [{ extraMinor: 430 }, {}, {}, undefined]);
+});
+
 describe("the footer, the express buttons and the order page name one amount", () => {
   const all = Object.entries(cells as unknown as Record<string, Cell>);
   const print = (name: string, drawer: string, said: ReturnType<typeof footer>, wallet: string, page: string) => {

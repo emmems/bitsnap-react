@@ -658,7 +658,20 @@ describe("a coupon link and the cart", () => {
       arrival = { type: "reload", at: at + 2 };
       await closePage();
       await mount();
-      assert.equal(stored().couponCode, "lato");
+      assert.deepEqual([stored().couponCode, code(), page.win.location.search], ["lato", "lato", "?coupon=lato"]);
+    });
+
+    it("a visit through the link after the order was made stays, also when the bank confirms the order later", async () => {
+      await mount();
+      await closePage();
+      const ordered = Date.now() + 5;
+      arrival = { type: "navigate", at: ordered + 5 };
+      await mount();
+      await closePage();
+      paidElsewhere(ordered);
+      arrival = { type: "reload", at: ordered + 9 };
+      await mount();
+      assert.deepEqual([code(), page.win.location.search], ["lato", "?coupon=lato&ref=ola"]);
     });
   });
 

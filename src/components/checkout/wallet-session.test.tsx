@@ -179,6 +179,23 @@ const read = async <T extends DescMessage>(schema: T, init?: RequestInit) =>
 const roots: { unmount: () => void }[] = [];
 const original = { log: console.log, error: console.error, warn: console.warn };
 const setTimer = globalThis.setTimeout;
+/** For how long the look-up asked to wait, each time. With `exactClock` the time is the sum of the waits that ended. */
+let waits: number[] = [];
+let isClockExact = false;
+let clock = 0;
+async function exactClock(run: () => Promise<void>) {
+  const now = Date.now;
+  clock = now();
+  waits = [];
+  isClockExact = true;
+  Date.now = () => clock;
+  try {
+    await run();
+  } finally {
+    Date.now = now;
+    isClockExact = false;
+  }
+}
 
 beforeEach(() => {
   isSent = false;
@@ -199,7 +216,16 @@ beforeEach(() => {
   cart.setProjectID(TEST_KEY);
   console.log = console.error = console.warn = () => {};
   // The seconds of the time limits pass in milliseconds.
-  globalThis.setTimeout = ((run: () => void, ms = 0) => setTimer(run, ms >= 1000 ? ms / 200 : ms)) as typeof setTimeout;
+  globalThis.setTimeout = ((run: () => void, ms = 0) => {
+    if (ms < 1000) return setTimer(run, ms);
+    // The mark of the open payment has a longer timer of its own.
+    if (!isClockExact || ms > 20_000) return setTimer(run, ms / 200);
+    waits.push(ms);
+    return setTimer(() => {
+      clock += ms;
+      run();
+    }, ms / 200);
+  }) as typeof setTimeout;
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     const method = String(input).split("?")[0]!.split("/").at(-1)!;
     const how = broken[method];
@@ -446,29 +472,29 @@ for (const wallet of WALLETS) {
       assert.deepEqual([said(), pending()?.orderId], [UNCHECKED, charges[0]!.orderId]);
     });
 
-    it("the whole look-up has one deadline, whatever each answer takes", async () => {
-      store();
-      const { press, pay, said } = await show(wallet);
-      await press();
-      broken.GetOrder = "silent";
-      const now = Date.now;
-      const start = now();
-      // The clock goes as fast as the timers of this test. Without the deadline it is 97 seconds: four pauses and four waits.
-      Date.now = () => start + (now() - start) * 200;
-      try {
-        await pay();
-        const paidAt = Date.now();
-        let endedAt: number | undefined;
-        for (let turn = 0; turn < 150 && endedAt == null; turn++) {
-          await settle(1);
-          if (said() === ACCEPTED) endedAt = Date.now();
-        }
-        assert.ok(endedAt != null && endedAt - paidAt < 75_000, `ended after ${endedAt == null ? "never" : endedAt - paidAt} ms`);
-      } finally {
-        Date.now = now;
-      }
-      assert.ok(lookUps >= 2, `${lookUps} questions`);
-    });
+    // Without the deadline it is 97 seconds: four pauses and four questions that are never answered.
+    for (const [answers, expected] of [
+      [[], [2000, 15_000, 5000, 15_000, 8000]],
+      [["created", "created", "created"], [2000, 15_000, 5000, 15_000, 10_000, 15_000, 20_000, 8000]],
+    ] as const) {
+      it(`the whole look-up has one deadline, and the last wait is what is left of it: ${answers.length} answers`, async () => {
+        store();
+        const { press, pay, said } = await show(wallet);
+        await press();
+        statuses = [...answers];
+        if (answers.length === 0) broken.GetOrder = "silent";
+        await exactClock(async () => {
+          await pay();
+          for (let turn = 0; turn < 400 && said() !== ACCEPTED; turn++) {
+            if (lookUps === answers.length) broken.GetOrder = "silent";
+            await settle(1);
+          }
+        });
+        assert.equal(said(), ACCEPTED);
+        const first = waits.indexOf(2000);
+        assert.deepEqual(waits.slice(first, first + expected.length), expected);
+      });
+    }
 
     it("a payment in another tab that nobody knows the end of: this one waits, also when its sheet is open", async () => {
       store();
@@ -827,6 +853,17 @@ describe("Google Pay", () => {
     assert.deepEqual(google_.request.callbackIntents, ["SHIPPING_ADDRESS", "SHIPPING_OPTION", "PAYMENT_AUTHORIZATION"]);
     await pay();
     assert.deepEqual([charges.length, google_.results], [1, [{ transactionState: "SUCCESS" }]]);
+  });
+
+  it("an authorisation after the sheet was closed charges nothing", async () => {
+    store();
+    const { press, pay, leave } = await show("Google Pay");
+    await press();
+    const { pay: late, results } = google_;
+    await leave();
+    google_ = { ...google_, pay: late };
+    await pay();
+    assert.deepEqual([charges.length, results], [0, [{ transactionState: "ERROR" }]]);
   });
 
   it("goods that are not sent: only the authorisation callback", async () => {
