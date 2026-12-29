@@ -142,7 +142,8 @@ async function open(name: keyof typeof buttons) {
     await React.act(async () => button()!.click());
     await settle();
   };
-  return { render, button, press };
+  // Yes or no: a failed assertion about an element would print the whole page.
+  return { render, isShown: () => button() != null, press };
 }
 
 for (const name of ["Apple Pay", "Google Pay"] as const) {
@@ -158,14 +159,14 @@ for (const name of ["Apple Pay", "Google Pay"] as const) {
       let tell: (total: number) => void = () => {};
       answer = () => new Promise((resolve) => (tell = resolve));
       store("lato");
-      const { button, render, press } = await open(name);
-      assert.equal(button(), undefined);
+      const { isShown, render, press } = await open(name);
+      assert.equal(isShown(), false);
       tell(2250);
       await settle();
-      assert.ok(button());
+      assert.equal(isShown(), true);
       store("lato", 2);
       await render(2);
-      assert.equal(button(), undefined, "the total of one piece is not the total of two");
+      assert.equal(isShown(), false, "the total of one piece is not the total of two");
       tell(4500);
       await settle();
       await press();
@@ -175,29 +176,29 @@ for (const name of ["Apple Pay", "Google Pay"] as const) {
     it("is not there when the total cannot be had, and comes back with the next cart", async () => {
       answer = () => "failed";
       store("lato");
-      const { button, render } = await open(name);
-      assert.equal(button(), undefined);
+      const { isShown, render } = await open(name);
+      assert.equal(isShown(), false);
       answer = () => 4500;
       store("lato", 2);
       await render(2);
-      assert.ok(button());
+      assert.equal(isShown(), true);
     });
 
     it("does not open with the total of the code that has just come off, or before the one that has just come", async () => {
       store("lato");
-      const { button, render, press } = await open(name);
+      const { isShown, render, press } = await open(name);
       let tell: (total: number) => void = () => {};
       answer = () => new Promise((resolve) => (tell = resolve));
       store("zima");
       await render();
-      assert.equal(button(), undefined);
+      assert.equal(isShown(), false);
       tell(2000);
       await settle();
       store(undefined);
       await render();
       // Apple Pay without a code starts with the products, as before codes; Google Pay waits for its new total.
       if (name === "Google Pay") {
-        assert.equal(button(), undefined);
+        assert.equal(isShown(), false);
         tell(2500);
         await settle();
       }
@@ -223,7 +224,7 @@ describe("without a code", () => {
   it("no wallet for goods the shop cannot deliver: the payment would be refused", async () => {
     answer = () => "no delivery";
     store(undefined);
-    for (const name of ["Apple Pay", "Google Pay"] as const) assert.equal((await open(name)).button(), undefined, name);
+    for (const name of ["Apple Pay", "Google Pay"] as const) assert.equal((await open(name)).isShown(), false, name);
   });
 
   it("Google Pay does not go on with the last total when the one for the new address cannot be had", async () => {
