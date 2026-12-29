@@ -35,8 +35,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -46,7 +59,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -120,8 +132,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -131,7 +156,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -214,8 +238,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 975
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -225,7 +262,6 @@
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -317,7 +353,17 @@
       "freeOver": {
         "amount": 10000,
         "missing": 0
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
     },
     "price": {
       "totalMinor": 8400,
@@ -390,8 +436,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 300
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -401,7 +460,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -476,8 +534,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 300
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -487,7 +558,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -571,8 +641,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 825
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -582,7 +665,6 @@
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -675,7 +757,17 @@
       "freeOver": {
         "amount": 10000,
         "missing": 0
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
     },
     "price": {
       "totalMinor": 8400,
@@ -745,7 +837,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -825,7 +930,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -914,7 +1032,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -525
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -1011,7 +1142,17 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500
+        }
+      ]
     },
     "price": {
       "totalMinor": 9900,
@@ -1081,7 +1222,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1200
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -1162,7 +1316,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1200
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -1252,7 +1419,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -675
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -1350,7 +1530,17 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500
+        }
+      ]
     },
     "price": {
       "totalMinor": 9900,
@@ -1420,8 +1610,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -1431,7 +1634,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1498,8 +1700,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -1509,7 +1724,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1587,8 +1801,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 975
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -1598,7 +1825,6 @@
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1684,7 +1910,17 @@
       "freeOver": {
         "amount": 10000,
         "missing": 0
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
     },
     "price": {
       "totalMinor": 8400,
@@ -1748,8 +1984,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 300
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -1759,7 +2008,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1827,8 +2075,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 300
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -1838,7 +2099,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1917,8 +2177,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 825
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -1928,7 +2201,6 @@
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2015,7 +2287,17 @@
       "freeOver": {
         "amount": 10000,
         "missing": 0
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
     },
     "price": {
       "totalMinor": 8400,
@@ -2076,7 +2358,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -2149,7 +2444,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -2233,7 +2541,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -525
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -2324,7 +2645,17 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500
+        }
+      ]
     },
     "price": {
       "totalMinor": 9900,
@@ -2391,7 +2722,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1200
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -2465,7 +2809,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1200
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -2550,7 +2907,20 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -675
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -2642,7 +3012,17 @@
       "currency": "PLN",
       "from": false,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 1500,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500
+        }
+      ]
     },
     "price": {
       "totalMinor": 9900,
@@ -2768,6 +3148,7 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
+      "missingMinor": 500,
       "discounts": {
         "applied": [],
         "struck": [],
@@ -2816,7 +3197,17 @@
       "freeOver": {
         "amount": 10000,
         "missing": 0
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
     },
     "price": {
       "totalMinor": 10500,
@@ -2826,6 +3217,7 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
+      "missingMinor": 9500,
       "discounts": {
         "applied": [],
         "struck": [],

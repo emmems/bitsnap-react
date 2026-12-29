@@ -28,12 +28,30 @@
     },
     "context": {},
     "delivery": null,
+    "unavailable": "nobody",
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 9999,
       "deliveryMinor": 0,
       "countedForDeliveryMinor": 9999,
       "dearerMinor": 0,
-      "refusal": "incorrect_delivery_method",
       "isPayable": false
     },
     "totals": [
@@ -46,6 +64,9 @@
     "removed": {
       "context": {},
       "delivery": null,
+      "unavailable": "nobody",
+      "toFree": null,
+      "toCode": null,
       "walletMinor": null
     }
   },
@@ -76,12 +97,30 @@
     },
     "context": {},
     "delivery": null,
+    "unavailable": "nobody",
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10500,
       "deliveryMinor": 0,
       "countedForDeliveryMinor": 10500,
       "dearerMinor": 0,
-      "refusal": "incorrect_delivery_method",
       "isPayable": false
     },
     "totals": [
@@ -94,6 +133,9 @@
     "removed": {
       "context": {},
       "delivery": null,
+      "unavailable": "nobody",
+      "toFree": null,
+      "toCode": null,
       "walletMinor": null
     }
   },
@@ -126,12 +168,30 @@
     },
     "context": {},
     "delivery": null,
+    "unavailable": "nobody",
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 9450,
       "deliveryMinor": 0,
       "countedForDeliveryMinor": 9450,
       "dearerMinor": 0,
-      "refusal": "incorrect_delivery_method",
       "isPayable": false
     },
     "totals": [
@@ -144,6 +204,9 @@
     "removed": {
       "context": {},
       "delivery": null,
+      "unavailable": "nobody",
+      "toFree": null,
+      "toCode": null,
       "walletMinor": null
     }
   },
@@ -174,12 +237,30 @@
     },
     "context": {},
     "delivery": null,
+    "unavailable": "nobody",
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10500,
       "deliveryMinor": 0,
       "countedForDeliveryMinor": 10500,
       "dearerMinor": 0,
-      "refusal": "incorrect_delivery_method",
       "isPayable": false
     },
     "totals": [
@@ -192,6 +273,9 @@
     "removed": {
       "context": {},
       "delivery": null,
+      "unavailable": "nobody",
+      "toFree": null,
+      "toCode": null,
       "walletMinor": null
     }
   },
@@ -233,7 +317,20 @@
       "freeOver": {
         "amount": 10000,
         "missing": 1
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 389
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 11499,
@@ -243,7 +340,6 @@
         "totalMinor": 11110,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -256,6 +352,24 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11499,
       "deliveryMinor": 1500,
@@ -282,8 +396,20 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -346,8 +472,21 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 975
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -357,7 +496,6 @@
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -377,6 +515,24 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
@@ -420,8 +576,20 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -484,13 +652,33 @@
       "country": "PL",
       "amount": 1500,
       "currency": "PLN",
-      "from": false,
+      "from": true,
       "free": false,
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "DPD",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -675
+          }
+        },
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 825
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -501,7 +689,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -521,6 +708,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10800,
       "deliveryMinor": 1500,
@@ -566,8 +783,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "DPD",
+            "amount": 1500
+          },
+          {
+            "name": "GLS",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 12000
     }
   },
@@ -601,13 +834,33 @@
       "country": "PL",
       "amount": 1500,
       "currency": "PLN",
-      "from": false,
+      "from": true,
       "free": false,
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "DPD",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        },
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -618,7 +871,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -631,6 +883,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
@@ -659,8 +941,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "DPD",
+            "amount": 1500
+          },
+          {
+            "name": "GLS",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 12000
     }
   },
@@ -696,13 +994,33 @@
       "country": "PL",
       "amount": 1500,
       "currency": "PLN",
-      "from": false,
+      "from": true,
       "free": false,
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
         "missing": 1
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 389
+          }
+        },
+        {
+          "name": "DPD",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1111
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 11499,
@@ -713,7 +1031,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -726,6 +1043,36 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11499,
       "deliveryMinor": 1500,
@@ -754,8 +1101,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "GLS",
+            "amount": 0
+          },
+          {
+            "name": "DPD",
+            "amount": 1500
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -789,13 +1152,33 @@
       "country": "PL",
       "amount": 1500,
       "currency": "PLN",
-      "from": false,
+      "from": true,
       "free": false,
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        },
+        {
+          "name": "DPD",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -806,7 +1189,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -819,6 +1201,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
@@ -847,8 +1259,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "GLS",
+            "amount": 0
+          },
+          {
+            "name": "DPD",
+            "amount": 1500
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -884,13 +1312,33 @@
       "country": "PL",
       "amount": 1500,
       "currency": "PLN",
-      "from": false,
+      "from": true,
       "free": false,
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1200
+          }
+        },
+        {
+          "name": "DPD",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 300
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -901,7 +1349,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -914,6 +1361,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10800,
       "deliveryMinor": 1500,
@@ -942,8 +1419,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "GLS",
+            "amount": 1500
+          },
+          {
+            "name": "DPD",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 12000
     }
   },
@@ -977,13 +1470,33 @@
       "country": "PL",
       "amount": 1500,
       "currency": "PLN",
-      "from": false,
+      "from": true,
       "free": false,
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        },
+        {
+          "name": "DPD",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -994,7 +1507,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1007,6 +1519,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
@@ -1035,8 +1577,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "GLS",
+            "amount": 1500
+          },
+          {
+            "name": "DPD",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 12000
     }
   },
@@ -1078,7 +1636,27 @@
       "freeOver": {
         "amount": 10000,
         "missing": 1
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "DPD",
+          "amount": 2000,
+          "code": {
+            "extraMinor": 889
+          }
+        },
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1111
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 11499,
@@ -1090,7 +1668,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1103,6 +1680,36 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 2000,
+        "hasCode": true
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11999,
       "deliveryMinor": 2000,
@@ -1131,8 +1738,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "DPD",
+            "amount": 0
+          },
+          {
+            "name": "GLS",
+            "amount": 1500
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -1195,8 +1818,28 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "DPD",
+          "amount": 2000,
+          "code": {
+            "extraMinor": 1475
+          }
+        },
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -525
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -1208,7 +1851,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1228,6 +1870,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 2000,
+        "hasCode": true
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11450,
       "deliveryMinor": 2000,
@@ -1273,8 +1945,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "DPD",
+            "amount": 0
+          },
+          {
+            "name": "GLS",
+            "amount": 1500
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -1339,7 +2027,20 @@
       "currency": "PLN",
       "from": true,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 825
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10800,
@@ -1349,7 +2050,6 @@
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1369,6 +2069,24 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10800,
       "deliveryMinor": 1500,
@@ -1412,8 +2130,16 @@
         "inTotal": {
           "amount": 0,
           "from": false
-        }
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -1449,7 +2175,20 @@
       "currency": "PLN",
       "from": true,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -1459,7 +2198,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1472,6 +2210,24 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
@@ -1498,8 +2254,16 @@
         "inTotal": {
           "amount": 0,
           "from": false
-        }
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -1537,7 +2301,20 @@
       "currency": "PLN",
       "from": true,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 389
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 11499,
@@ -1547,7 +2324,6 @@
         "totalMinor": 11110,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1560,6 +2336,24 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11499,
       "deliveryMinor": 1500,
@@ -1586,8 +2380,16 @@
         "inTotal": {
           "amount": 0,
           "from": false
-        }
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -1623,7 +2425,20 @@
       "currency": "PLN",
       "from": true,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -1633,7 +2448,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1646,6 +2460,24 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
@@ -1672,8 +2504,16 @@
         "inTotal": {
           "amount": 0,
           "from": false
-        }
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -1711,7 +2551,20 @@
       "currency": "PLN",
       "from": false,
       "free": true,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0,
+          "code": {
+            "extraMinor": -1050
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 9450,
@@ -1733,6 +2586,24 @@
         "customerWon": false
       }
     },
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 9450,
       "deliveryMinor": 0,
@@ -1755,8 +2626,20 @@
         "currency": "PLN",
         "from": false,
         "free": true,
-        "pickupOnly": false
+        "pickupOnly": false,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -1792,7 +2675,17 @@
       "currency": "PLN",
       "from": false,
       "free": true,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
     },
     "price": {
       "totalMinor": 10500,
@@ -1802,12 +2695,31 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
+      "missingMinor": 500,
       "discounts": {
         "applied": [],
         "struck": [],
         "customerWon": false
       }
     },
+    "toFree": null,
+    "toCode": 500,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10500,
       "deliveryMinor": 0,
@@ -1830,8 +2742,20 @@
         "currency": "PLN",
         "from": false,
         "free": true,
-        "pickupOnly": false
+        "pickupOnly": false,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -1869,7 +2793,21 @@
       "currency": "PLN",
       "from": false,
       "free": true,
-      "pickupOnly": true
+      "pickupOnly": true,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Odbiór",
+          "amount": 0,
+          "isPickup": true,
+          "code": {
+            "extraMinor": -1111
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 9999,
@@ -1891,6 +2829,24 @@
         "customerWon": false
       }
     },
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 9999,
       "deliveryMinor": 0,
@@ -1913,8 +2869,21 @@
         "currency": "PLN",
         "from": false,
         "free": true,
-        "pickupOnly": true
+        "pickupOnly": true,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Odbiór",
+            "amount": 0,
+            "isPickup": true
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -1974,7 +2943,18 @@
       "currency": "PLN",
       "from": false,
       "free": true,
-      "pickupOnly": true
+      "pickupOnly": true,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Odbiór",
+          "amount": 0,
+          "isPickup": true
+        }
+      ]
     },
     "price": {
       "totalMinor": 9975,
@@ -1984,6 +2964,7 @@
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
+      "missingMinor": 500,
       "discounts": {
         "applied": [
           {
@@ -1997,6 +2978,24 @@
         "customerWon": true
       }
     },
+    "toFree": null,
+    "toCode": 500,
+    "ways": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 9975,
       "deliveryMinor": 0,
@@ -2036,8 +3035,21 @@
         "currency": "PLN",
         "from": false,
         "free": true,
-        "pickupOnly": true
+        "pickupOnly": true,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Odbiór",
+            "amount": 0,
+            "isPickup": true
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -2105,8 +3117,29 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Odbiór",
+          "amount": 0,
+          "isPickup": true,
+          "code": {
+            "extraMinor": -525
+          }
+        },
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 825
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 9450,
@@ -2117,7 +3150,6 @@
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2137,6 +3169,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": true
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 9450,
       "deliveryMinor": 0,
@@ -2182,8 +3244,25 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Odbiór",
+            "amount": 0,
+            "isPickup": true
+          },
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -2215,15 +3294,33 @@
     "context": {},
     "delivery": {
       "country": "PL",
-      "amount": 0,
+      "amount": 1500,
       "currency": "PLN",
       "from": false,
-      "free": true,
+      "free": false,
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 0
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Odbiór",
+          "amount": 0,
+          "isPickup": true
+        },
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10500,
@@ -2234,13 +3331,42 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [],
         "struck": [],
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": 500,
+    "ways": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10500,
       "deliveryMinor": 0,
@@ -2269,8 +3395,25 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Odbiór",
+            "amount": 0,
+            "isPickup": true
+          },
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -2312,7 +3455,28 @@
       "freeOver": {
         "amount": 10000,
         "missing": 1
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 389
+          }
+        },
+        {
+          "name": "Odbiór",
+          "amount": 0,
+          "isPickup": true,
+          "code": {
+            "extraMinor": -1111
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 11499,
@@ -2322,7 +3486,6 @@
         "totalMinor": 11110,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2335,6 +3498,36 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11499,
       "deliveryMinor": 1500,
@@ -2363,8 +3556,25 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          },
+          {
+            "name": "Odbiór",
+            "amount": 0,
+            "isPickup": true
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -2403,8 +3613,26 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 450
+          }
+        },
+        {
+          "name": "Odbiór",
+          "amount": 0,
+          "isPickup": true
+        }
+      ]
     },
     "price": {
       "totalMinor": 10950,
@@ -2414,7 +3642,6 @@
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2427,6 +3654,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": 500,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
@@ -2455,8 +3712,25 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          },
+          {
+            "name": "Odbiór",
+            "amount": 0,
+            "isPickup": true
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -2497,8 +3771,28 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "InPost",
+          "amount": 1200,
+          "code": {
+            "extraMinor": 30
+          }
+        },
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1200
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10530,
@@ -2510,7 +3804,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2523,6 +3816,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "InPost",
+        "isPickup": false,
+        "deliveryMinor": 1200,
+        "hasCode": true
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "InPost",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10530,
       "deliveryMinor": 1200,
@@ -2551,8 +3874,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "InPost",
+            "amount": 0
+          },
+          {
+            "name": "Kurier",
+            "amount": 1500
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -2591,8 +3930,28 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 550
-      }
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "InPost",
+          "amount": 1200,
+          "code": {
+            "extraMinor": 150
+          }
+        },
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 10650,
@@ -2604,7 +3963,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2617,6 +3975,36 @@
         "customerWon": false
       }
     },
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "InPost",
+        "isPickup": false,
+        "deliveryMinor": 1200,
+        "hasCode": true
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "InPost",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10650,
       "deliveryMinor": 1200,
@@ -2645,8 +4033,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "InPost",
+            "amount": 0
+          },
+          {
+            "name": "Kurier",
+            "amount": 1500
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -2679,6 +4083,24 @@
     },
     "context": {},
     "delivery": null,
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1600,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11599,
       "deliveryMinor": 1600,
@@ -2696,6 +4118,8 @@
     "removed": {
       "context": {},
       "delivery": null,
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -2750,6 +4174,24 @@
       }
     },
     "delivery": null,
+    "toFree": 611,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1600,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11050,
       "deliveryMinor": 1600,
@@ -2784,6 +4226,8 @@
         "productsAfterDiscountsMinor": "9975"
       },
       "delivery": null,
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10500
     }
   },
@@ -2836,6 +4280,24 @@
         "customerWon": false
       }
     },
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 9999,
       "deliveryMinor": 0,
@@ -2853,6 +4315,8 @@
     "removed": {
       "context": {},
       "delivery": null,
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -2894,7 +4358,20 @@
       "freeOver": {
         "amount": 10000,
         "missing": 1
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 389
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 11499,
@@ -2904,7 +4381,6 @@
         "totalMinor": 11110,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2917,6 +4393,24 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11499,
       "deliveryMinor": 1500,
@@ -2943,8 +4437,20 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -2982,7 +4488,20 @@
       "currency": "PLN",
       "from": true,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 3000,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 3000,
+          "code": {
+            "extraMinor": -1111
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 12999,
@@ -3004,6 +4523,24 @@
         "customerWon": false
       }
     },
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 3000,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 3000,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 12999,
       "deliveryMinor": 3000,
@@ -3030,8 +4567,16 @@
         "inTotal": {
           "amount": 3000,
           "from": false
-        }
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 3000
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 14110
     }
   },
@@ -3086,7 +4631,20 @@
       "currency": "PLN",
       "from": true,
       "free": false,
-      "pickupOnly": false
+      "pickupOnly": false,
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 3000,
+          "code": {
+            "extraMinor": 1889
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 12999,
@@ -3096,7 +4654,6 @@
         "totalMinor": 11110,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -3109,6 +4666,24 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 3000,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 12999,
       "deliveryMinor": 3000,
@@ -3137,8 +4712,16 @@
         "inTotal": {
           "amount": 0,
           "from": false
-        }
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -3150,12 +4733,30 @@
     "isShipped": true,
     "context": {},
     "delivery": null,
+    "unavailable": "nobody",
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10000,
       "deliveryMinor": 0,
       "countedForDeliveryMinor": 10000,
       "dearerMinor": 0,
-      "refusal": "incorrect_delivery_method",
       "isPayable": false
     },
     "totals": [
@@ -3174,6 +4775,24 @@
     "isShipped": true,
     "context": {},
     "delivery": null,
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1600,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1600,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11599,
       "deliveryMinor": 1600,
@@ -3226,8 +4845,29 @@
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
-        "missing": 1001
-      }
+        "missing": 1112
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "Odbiór",
+          "amount": 0,
+          "isPickup": true,
+          "code": {
+            "extraMinor": -1000
+          }
+        },
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1000
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 8999,
@@ -3251,6 +4891,36 @@
         "customerWon": false
       }
     },
+    "toFree": 1112,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": true
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 8999,
       "deliveryMinor": 0,
@@ -3283,8 +4953,21 @@
         "inTotal": {
           "amount": 0,
           "from": true
-        }
+        },
+        "ways": [
+          {
+            "name": "Odbiór",
+            "amount": 0,
+            "isPickup": true
+          },
+          {
+            "name": "Kurier",
+            "amount": 1500
+          }
+        ]
       },
+      "toFree": 1,
+      "toCode": null,
       "walletMinor": 9999
     }
   },
@@ -3316,10 +4999,19 @@
       "from": false,
       "free": false,
       "pickupOnly": false,
-      "freeOver": {
-        "amount": 10000,
-        "missing": 10000
-      }
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -8500
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 1500,
@@ -3341,6 +5033,24 @@
         "customerWon": false
       }
     },
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 1500,
       "deliveryMinor": 1500,
@@ -3367,8 +5077,20 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10000
     }
   },
@@ -3400,10 +5122,24 @@
       "from": false,
       "free": false,
       "pickupOnly": false,
-      "freeOver": {
-        "amount": 10000,
-        "missing": 10000
-      }
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -8500
+          }
+        },
+        {
+          "name": "Odbiór",
+          "amount": 0,
+          "isPickup": true
+        }
+      ]
     },
     "price": {
       "totalMinor": 1500,
@@ -3426,6 +5162,36 @@
         "customerWon": false
       }
     },
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "Odbiór",
+        "isPickup": true,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 1500,
       "deliveryMinor": 1500,
@@ -3454,8 +5220,25 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          },
+          {
+            "name": "Odbiór",
+            "amount": 0,
+            "isPickup": true
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 10000
     }
   },
@@ -3481,12 +5264,30 @@
     },
     "context": {},
     "delivery": null,
+    "unavailable": "nobody",
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": null,
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 10000,
       "deliveryMinor": 0,
       "countedForDeliveryMinor": 0,
       "dearerMinor": 0,
-      "refusal": "incorrect_delivery_method",
       "isPayable": false
     },
     "totals": [
@@ -3499,6 +5300,9 @@
     "removed": {
       "context": {},
       "delivery": null,
+      "unavailable": "nobody",
+      "toFree": null,
+      "toCode": null,
       "walletMinor": null
     }
   },
@@ -3567,7 +5371,17 @@
       "freeOver": {
         "amount": 10000,
         "missing": 0
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
     },
     "price": {
       "totalMinor": 9600,
@@ -3596,6 +5410,24 @@
         "customerWon": true
       }
     },
+    "toFree": null,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 9600,
       "deliveryMinor": 0,
@@ -3639,8 +5471,20 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11999
     }
   },
@@ -3688,7 +5532,20 @@
       "freeOver": {
         "amount": 10000,
         "missing": 1
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 389
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 11499,
@@ -3698,7 +5555,6 @@
         "totalMinor": 11110,
         "deliveryMinor": 0
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -3711,6 +5567,24 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11499,
       "deliveryMinor": 1500,
@@ -3742,8 +5616,20 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 11110
     }
   },
@@ -3785,13 +5671,33 @@
       "country": "PL",
       "amount": 1500,
       "currency": "PLN",
-      "from": false,
+      "from": true,
       "free": false,
       "pickupOnly": false,
       "freeOver": {
         "amount": 10000,
         "missing": 1
-      }
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "DPD",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1111
+          }
+        },
+        {
+          "name": "GLS",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 389
+          }
+        }
+      ]
     },
     "price": {
       "totalMinor": 11499,
@@ -3802,7 +5708,6 @@
         "deliveryMinor": 0,
         "from": true
       },
-      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -3815,6 +5720,36 @@
         "customerWon": false
       }
     },
+    "toFree": 1,
+    "toCode": null,
+    "ways": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
     "page": {
       "totalMinor": 11499,
       "deliveryMinor": 1500,
@@ -3848,8 +5783,24 @@
         "freeOver": {
           "amount": 10000,
           "missing": 0
-        }
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "DPD",
+            "amount": 1500
+          },
+          {
+            "name": "GLS",
+            "amount": 0
+          }
+        ]
       },
+      "toFree": null,
+      "toCode": null,
       "walletMinor": 12610
     }
   }

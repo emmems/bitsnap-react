@@ -42,6 +42,19 @@ export type CartDelivery = {
   freeOver?: { amount: number; missing: number };
   /** What it adds to the total without a code, when that is not `amount` and `from`: the checkout starts with a pickup. */
   inTotal?: { amount: number; from: boolean };
+  /** Every way to deliver that the checkout offers for this cart, in its order. An older server does not say. */
+  ways?: CartDeliveryWay[];
+  /** The buyer can collect the order as well, for another price than the delivery. */
+  pickupMinor?: number;
+};
+
+export type CartDeliveryWay = {
+  /** As the seller calls it. */
+  name: string;
+  amount: number;
+  isPickup: boolean;
+  /** The code works with it, and the buyer pays so much more than without the code (below 0: less). */
+  code?: { extraMinor: number };
 };
 
 /** What the buyer pays with the code of the cart, the delivery included, and without it. Minor units. */
@@ -54,15 +67,20 @@ export type CartPrice = {
   /** The part of the code that lowers the delivery. */
   deliveryDiscountMinor: number;
   withoutCode: { totalMinor: number; deliveryMinor: number; isFrom: boolean };
-  /** With one of the ways to deliver the buyer pays more with the code than without it. */
-  canCostMore: boolean;
+  /** The code waits for its minimum: goods for so much more are enough, whichever way they are delivered. */
+  missingMinor?: number;
   /** Which discounts apply once the delivery is in the price. */
   outcome: CartDiscountOutcome;
   /** One of them is for this buyer alone, and the checkout has to learn who they are. */
   confirmsEmail: boolean;
 };
 
-export type CartDeliveryAnswer = { delivery: CartDelivery | null; price?: CartPrice };
+export type CartDeliveryAnswer = {
+  delivery: CartDelivery | null;
+  /** `nobody`: the shop delivers these goods to the country in no way. `failed`: it could not be checked. */
+  unavailable?: "nobody" | "failed";
+  price?: CartPrice;
+};
 
 const DELIVERY_TIMEOUT_MS = 5000;
 
@@ -75,7 +93,7 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
   if (typeof delivery !== "object" || delivery == null) {
     return null;
   }
-  const { amount, currency, from, free, pickupOnly, minDays, maxDays, freeOver, inTotal } =
+  const { amount, currency, from, free, pickupOnly, minDays, maxDays, freeOver, inTotal, ways } =
     delivery as Record<string, unknown>;
   if (
     !isAmount(amount) ||
@@ -101,11 +119,40 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
       ? { freeOver: { amount: threshold.amount, missing: threshold.missing } }
       : {}),
     ...(isAmount(added?.amount) ? { inTotal: { amount: added.amount, from: added.from === true } } : {}),
+    ...(Array.isArray(ways) && ways.length > 0 && ways.every(isWay)
+      ? { ways: ways.map((way) => ({ ...way, isPickup: way.isPickup === true })) }
+      : {}),
+  };
+}
+
+const isWay = (way: Partial<CartDeliveryWay> | null): way is CartDeliveryWay =>
+  typeof way?.name === "string" && isAmount(way.amount) && (way.code == null || Number.isFinite(way.code.extraMinor));
+
+/**
+ * The delivery of exactly this cart: what each way costs, with the code where it works. The rest of the answer is also
+ * about other parcels and other carts.
+ */
+export function ofThisCart(delivery: CartDelivery): CartDelivery {
+  const { ways } = delivery;
+  if (ways == null) return delivery;
+  const sent = ways.filter((way) => !way.isPickup);
+  const lowest = (some: readonly CartDeliveryWay[]) => Math.min(...some.map((way) => way.amount));
+  const about = sent.length > 0 ? sent : ways;
+  const amount = lowest(about);
+  const from = about.some((way) => way.amount !== amount);
+  const pickups = ways.filter((way) => way.isPickup);
+  const pickupMinor = sent.length > 0 && pickups.length > 0 ? lowest(pickups) : undefined;
+  return {
+    ...delivery,
+    amount,
+    from,
+    free: amount === 0 && !from,
+    ...(pickupMinor != null && (from || pickupMinor !== amount) ? { pickupMinor } : {}),
   };
 }
 
 function parsePrice(body: unknown): CartPrice | undefined {
-  const { totalMinor, deliveryMinor, deliveryDiscountMinor, withoutCode, discounts, from, canCostMore, confirmsEmail } = ((
+  const { totalMinor, deliveryMinor, deliveryDiscountMinor, withoutCode, discounts, from, missingMinor, confirmsEmail } = ((
     body as { price?: unknown } | null
   )?.price ?? {}) as Record<string, unknown>;
   const without = (withoutCode ?? {}) as Record<string, unknown>;
@@ -122,7 +169,7 @@ function parsePrice(body: unknown): CartPrice | undefined {
         isFrom: from === true,
         deliveryDiscountMinor,
         withoutCode: { totalMinor: without.totalMinor, deliveryMinor: without.deliveryMinor, isFrom: without.from === true },
-        canCostMore: canCostMore === true,
+        ...(isAmount(missingMinor) ? { missingMinor } : {}),
         outcome,
         confirmsEmail: confirmsEmail === true,
       }
@@ -131,7 +178,12 @@ function parsePrice(body: unknown): CartPrice | undefined {
 
 export function parseCartDeliveryAnswer(body: unknown): CartDeliveryAnswer {
   const price = parsePrice(body);
-  return { delivery: parseCartDelivery(body), ...(price != null ? { price } : {}) };
+  const { unavailable } = (body ?? {}) as { unavailable?: unknown };
+  return {
+    delivery: parseCartDelivery(body),
+    ...(unavailable === "nobody" || unavailable === "failed" ? { unavailable } : {}),
+    ...(price != null ? { price } : {}),
+  };
 }
 
 /** Asks the backend. Never throws: any failure is `null`. */
@@ -164,7 +216,7 @@ export function cartDeliveryNote(
     text: (key: CheckoutTextKey) => string;
     money: (minor: number) => string;
   },
-): { cost: string; missing?: string } | null {
+): { cost: string; pickup?: string; missing?: string } | null {
   if (delivery == null || delivery.currency !== args.currency) {
     return null;
   }
@@ -188,7 +240,9 @@ export function cartDeliveryNote(
     const range = days.min < days.max ? `${days.min}–${days.max}` : `${days.max}`;
     cost += `, ${fill(key, "days", range)}`;
   }
-  return !free && missing > 0
-    ? { cost, missing: fill("deliveryFreeMissing", "amount", args.money(missing)) }
-    : { cost };
+  return {
+    ...(delivery.pickupMinor != null ? { pickup: fill("deliveryOrPickup", "price", args.money(delivery.pickupMinor)) } : {}),
+    cost,
+    ...(!free && missing > 0 ? { missing: fill("deliveryFreeMissing", "amount", args.money(missing)) } : {}),
+  };
 }

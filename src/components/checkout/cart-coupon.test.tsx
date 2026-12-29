@@ -64,6 +64,8 @@ let delivery: { amount: number; [field: string]: unknown } | null = null;
 let taken: { kind: string; minor: number; code?: string; name?: string }[] | undefined;
 let struck: typeof taken = [];
 let withoutCode: { totalMinor: number; deliveryMinor: number } | undefined;
+/** What the server says is missing until the code works with every way to deliver. */
+let toCode: number | undefined;
 let deliveryAnswer: (() => Response | Promise<Response>) | undefined;
 const lato = (minor = 500) => ({ kind: "coupon", minor, code: "lato" });
 /** The prices of the delivery that were asked for: the code sent with each. */
@@ -91,6 +93,7 @@ beforeEach(() => {
   taken = undefined;
   struck = [];
   withoutCode = undefined;
+  toCode = undefined;
   deliveryAnswer = undefined;
   deliveryAsked = [];
   ownDiscounts = () => new Response("{}", { status: 404 });
@@ -117,6 +120,7 @@ beforeEach(() => {
         deliveryMinor: amount,
         from: delivery?.from,
         deliveryDiscountMinor: 0,
+        missingMinor: toCode,
         withoutCode: withoutCode ?? { totalMinor: 5000 + amount, deliveryMinor: amount },
         discounts: { applied: taken, struck, customerWon: taken.some(({ kind }) => kind === "customer") },
       };
@@ -322,14 +326,17 @@ describe("a coupon link and the cart", () => {
   });
 
   it("counts a known delivery price to what the cart lacks", async () => {
-    const cases: [number, boolean, RegExp][] = [
-      [5000, false, /Do rabatu brakuje 37,01 zł, licząc z dostawą\.$/],
-      [1000, false, /Z dostawą to już wystarczy\. Sprawdzimy kod przy płatności\.$/],
-      [5000, true, /Do rabatu brakuje 50,00 zł\. To kwota przed dostawą\. Jej koszt też się liczy\.$/],
+    // The server tells what is enough whichever way the buyer picks, or nothing when it does not know.
+    const cases: [number, number | undefined, RegExp][] = [
+      [5000, 3701, /Do rabatu brakuje 37,01 zł, licząc z dostawą\.$/],
+      [5000, 5000, /Do rabatu brakuje 50,00 zł\. To kwota przed dostawą\. Jej koszt też się liczy\.$/],
+      [5000, undefined, /działa przy zamówieniu od 100,00 zł\.$/],
     ];
-    for (const [missingMinor, from, expected] of cases) {
+    taken = [];
+    for (const [missingMinor, enough, expected] of cases) {
+      toCode = enough;
       page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
-      delivery = { amount: 1299, currency: "PLN", from, free: false, pickupOnly: false };
+      delivery = { amount: 1299, currency: "PLN", from: false, free: false, pickupOnly: false };
       answer = () =>
         json({ isValid: true, cart: { status: "waiting", reason: "minimum", minimumMinor: 5000 + missingMinor, missingMinor, deliveryCounts: true, currency: "PLN" } });
       visit("/?coupon=lato");
@@ -773,7 +780,7 @@ describe("a coupon link and the cart", () => {
 
     it("says that the whole is dearer with the code, like a guest is told", async () => {
       const paid = { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false, freeOver: { amount: 5000, missing: 475 } };
-      delivery = paid;
+      delivery = { ...paid, ways: [{ name: "Kurier", amount: 1500, code: { extraMinor: 1025 } }] };
       ownDiscounts = () => member({ status: "applied" }, [club, code], 4275);
       taken = [{ ...club, minor: 250 }, lato(475)];
       withoutCode = { totalMinor: 4750, deliveryMinor: 0 };

@@ -1,3 +1,4 @@
+import { linkSpelling } from "./link-coupon";
 import { getPanelSession } from "@/src/panel/session-storage";
 import { parseBuyerCoupon, type BuyerCoupon } from "./cart-coupon";
 import type { CheckoutTextKey } from "./texts";
@@ -515,6 +516,6 @@ export function discountLabel(
     return line.name != null ? text("discountClubNamed").replace("{name}", () => line.name!) : text("discountClub");
   }
   return line.code != null
-    ? text("discountCouponNamed").replace("{code}", () => line.code!.toUpperCase())
+    ? text("discountCouponNamed").replace("{code}", () => linkSpelling(line.code!))
     : text("discountCoupon");
 }

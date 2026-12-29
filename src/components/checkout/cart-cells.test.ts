@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { parseCartCoupon } from "./cart-coupon";
-import { parseCartDeliveryAnswer } from "./cart-delivery";
+import { cartDeliveryNote, parseCartDeliveryAnswer } from "./cart-delivery";
 import { parseCartDiscountContext } from "./cart-discounts";
 import { addDelivery, cartMoneySentence, expressButtons, priceProducts, type CartAnswer, type CartOnScreen } from "./cart-money";
 import carts from "./fixtures/coupon-carts.json";
@@ -40,14 +40,34 @@ type GridCart = Omit<Cell, "walletMinor" | "page"> & {
   page: Cell["page"] & { isPayable: boolean };
   totals: number[];
   without: number[];
+  ways: Way[];
+  waysWithout: Way[];
   walletMinor: number | null;
   /** What the server says when the buyer has taken the code off. */
-  removed?: Pick<Cell, "context" | "delivery"> & { walletMinor: number | null };
+  removed?: Pick<Cell, "context" | "delivery"> & Pick<GridCart, "toFree"> & { walletMinor: number | null };
+  /** How much more the products have to cost until some courier is free, and until the code works whichever way is chosen. */
+  toFree: number | null;
+  toCode: number | null;
 };
+
+/** What the order page shows with this way to deliver chosen. */
+type Way = { name: string | null; isPickup: boolean; deliveryMinor: number; hasCode: boolean };
 
 const NOW = 1_800_000_000_000;
 const money = (minor: number) => formatCurrency(minor, "PLN", "pl-PL").replace(/\u00a0/g, " ");
 const text = (key: CheckoutTextKey) => getCheckoutText(key, "pl-PL");
+
+const AMOUNT = String.raw`(\d[\d ]*,\d\d) zł`;
+/** The amount after these words, in minor units. */
+const amountAfter = (said: string, words: string) => {
+  const found = new RegExp(`${words} ?${AMOUNT}`).exec(said)?.[1];
+  return found == null ? undefined : Math.round(Number(found.replace(/ /g, "").replace(",", ".")) * 100);
+};
+
+const dearerIn = (said: string) => {
+  const extraMinor = amountAfter(said, "Bez kodu zapłacisz o");
+  return extraMinor == null ? undefined : { extraMinor, withoutMinor: amountAfter(said, "mniej:(?: od)?")! };
+};
 
 function footer(cell: Omit<Cell, "page" | "walletMinor">, isShipped = true) {
   const answer = <T>(value: T | null | undefined): CartAnswer<T> => ({ askedFor: "cart", value: value ?? null, isAsking: false, at: NOW });
@@ -79,14 +99,22 @@ function footer(cell: Omit<Cell, "page" | "walletMinor">, isShipped = true) {
     lines: [{ productID: "prodv2_x_default", name: "Kubek" }],
   });
   const clean = (value: string) => value.replace(/\u00a0/g, " ");
+  const note = cartDeliveryNote(priced.delivery, { locale: "pl-PL", currency: "PLN", text, money });
   return {
+    note:
+      priced.unavailable === "nobody"
+        ? text("deliveryNobody")
+        : note == null
+          ? text("shippingTaxesNext")
+          : clean([note.pickup, note.cost, note.missing].filter(Boolean).join(". ")),
     status: priced.coupon?.status ?? cell.code,
     products: priced.productsMinor,
     whole: priced.whole?.minor,
     isFrom: priced.whole?.isFrom,
     isDeliveryFree: priced.delivery?.free === true,
     isPriceKnown: priced.isPriceKnown,
-    dearer: priced.dearer,
+    /** "Bez kodu zapłacisz o 4,50 zł mniej: 105,00 zł." */
+    dearer: dearerIn(clean(shown)),
     shown: clean(shown),
     spoken: clean(spoken),
     wallets: expressButtons(cart, priced, discounts),
@@ -214,14 +242,6 @@ describe("the footer, the express buttons and the order page name one amount", (
         check("the checkout with the code", withCodeMinor, isWithCodeFrom ? Math.min(...totals) : page.totalMinor);
       }
     }
-    if (page.isPayable && (said.whole != null || !cart.isShipped)) {
-      // A total without the code in it (the page starts with a pickup, too cheap for its minimum) is not made dearer by it.
-      const isDearer = ["applied", "listed"].includes(said.status) && totals.some((total, i) => total > without[i]);
-      check("says that the code makes it dearer", said.dearer != null, isDearer);
-      if (said.dearer?.extraMinor != null) check("how much dearer", said.dearer.extraMinor, page.dearerMinor);
-      if (said.dearer != null)
-        check("the total without the code", said.dearer.withoutMinor, said.dearer.isFrom ? Math.min(...without) : without[0]);
-    }
     return wrong;
   }
 
@@ -245,6 +265,129 @@ describe("the footer, the express buttons and the order page name one amount", (
     return wrong;
   }
 
+  const pricesOf = (ways: Way[]) => ways.map(({ deliveryMinor }) => deliveryMinor);
+  const isOne = (prices: number[]) => new Set(prices).size === 1;
+
+  /** What the note says of the delivery, against what the order page asks for with every way to deliver. */
+  function untrueNote(
+    { note, whole, shown }: ReturnType<typeof footer>,
+    { ways, totals, toFree, isPayable, isWithCode }: { ways: Way[]; totals: number[]; toFree: number | null; isPayable: boolean; isWithCode: boolean },
+  ): string[] {
+    const wrong: string[] = [];
+    if (!isPayable) return /nie dostarcza/.test(note) ? [] : [`nobody delivers it, and the note says: ${note}`];
+    const couriers = pricesOf(ways.filter((way) => !way.isPickup));
+    const pickups = pricesOf(ways.filter((way) => way.isPickup));
+    const isOnlyPickup = note.includes("Tylko odbiór osobisty");
+    if (note.includes("nie dostarcza")) return ["the note says that nobody delivers it"];
+    const named: number[] = [];
+    const from = amountAfter(note, "(?:Dostawa|Tylko odbiór osobisty,) od");
+    const exact = amountAfter(note, "(?:Dostawa|Tylko odbiór osobisty,)");
+    const isFree = /Darmowa dostawa|bez opłat/.test(note);
+    const about = isOnlyPickup ? pickups : couriers;
+    const isAboutAll = about.length > 0 && isOnlyPickup === (couriers.length === 0);
+    const kind = (what: string) => wrong.push(`${what}: "${note}", and the page asks ${pricesOf(ways).join(", ")}`);
+    if (from ?? exact ?? isFree) if (!isAboutAll) kind("the note is about another way");
+    if (isFree) {
+      named.push(0);
+      // A cart without a code has no total next to it, and says "free" as soon as one of the ways is.
+      if (isWithCode ? about.some((price) => price > 0) : !about.includes(0)) kind("not every delivery is free");
+    }
+    if (from != null) {
+      named.push(from);
+      // Without a code "from" also means that another parcel would cost more, and no total stands next to it.
+      if (from !== Math.min(...about) || (whole != null && isOne(about))) kind("'od' is not the lowest of several");
+    }
+    if (exact != null) {
+      named.push(exact);
+      if (about.some((price) => price !== exact)) kind("not every delivery costs that");
+    }
+    const pickup = amountAfter(note, "Odbiór osobisty");
+    if (pickup != null) {
+      named.push(pickup);
+      if (pickup !== Math.min(...pickups)) kind("the pickup costs something else");
+    }
+    for (const [, price] of shown.matchAll(/„[^”]+, ([\d\s]+,\d\d) zł”/g)) named.push(Number(price!.replace(/\D/g, "")));
+    if (whole != null && named.length > 0 && !ways.some((way, i) => totals[i] === whole && named.includes(way.deliveryMinor)))
+      kind(`nothing explains the total ${whole}`);
+    const missing = amountAfter(note, "Do darmowej dostawy brakuje");
+    if (missing != null && missing !== toFree) wrong.push(`${missing} more is said to make the delivery free, not ${toFree}`);
+    return wrong;
+  }
+
+  /** What the sentence of the code says, against what the code does with every way to deliver. */
+  function untrueSentence(said: ReturnType<typeof footer>, cart: GridCart): string[] {
+    const wrong: string[] = [];
+    const { ways, totals, without, toCode, itemsMinor } = cart;
+    const words = `${said.shown} ${said.spoken}`;
+    const namesOf = (some: Way[]) => some.map(({ name }) => `„${name}”`).sort().join();
+    const working = ways.filter(({ hasCode }) => hasCode);
+    const idle = ways.filter(({ hasCode }) => !hasCode);
+    const isMixed = working.length > 0 && idle.length > 0;
+    const extras = totals.map((total, i) => total - without[i]!);
+    const dearer = ways.filter((_, i) => extras[i]! > 0);
+    const kind = (what: string) =>
+      wrong.push(`${what}: "${said.shown || said.spoken}", and the page: ${ways.map((way, i) => `${way.name} ${totals[i]}${way.hasCode ? " with the code" : ""}, ${without[i]} without`).join("; ")}`);
+    const listed = (after: RegExp) => after.exec(words)?.[1]?.match(/„[^”]+”/g)?.map((name) => name.replace(/, [\d\s]+,\d\d zł”/, "”")).sort().join();
+
+    const onlyWith = listed(/działa tylko, gdy wybierzesz ([^.]+)\./);
+    const notWith = listed(/nie działa, gdy wybierzesz ([^.]+)\./);
+    if (onlyWith != null && onlyWith !== namesOf(working)) kind("the code works with others");
+    if (notWith != null && notWith !== namesOf(idle)) kind("the code does nothing with others");
+    if (isMixed && onlyWith == null && notWith == null && !/gdy wybierzesz płatną dostawę/.test(words))
+      kind("the code works with some only, and nothing says so");
+    if (/gdy wybierzesz płatną dostawę/.test(words)) {
+      if (working.length === 0 || ways.some((way) => way.hasCode !== way.deliveryMinor > 0)) kind("the code does not work with every paid delivery");
+    }
+    const missing = amountAfter(words, "Do rabatu brakuje");
+    if (missing != null) {
+      const isBefore = words.includes("To kwota przed dostawą");
+      if (working.length > 0) kind("something is missing to a discount the buyer can have");
+      else if (toCode == null || (isBefore ? missing < toCode : missing !== toCode)) kind(`${missing} is not what is missing, ${toCode} is`);
+      if (isBefore && !ways.some((way) => way.deliveryMinor > 0)) kind("no delivery costs anything");
+    }
+    if (/Z dostawą to już wystarczy/.test(words) && idle.length > 0) kind("it is not enough");
+    if (/zwykłej cenie|Nie możemy teraz użyć|nie łączy się/.test(words) && working.length > 0) kind("the code works");
+
+    const by = amountAfter(words, "(?:o|zapłacisz wtedy o)");
+    const isPlain = /Bez kodu zapłacisz o/.test(words);
+    const isThen = /Bez kodu zapłacisz wtedy|Bez kodu możesz wtedy zapłacić/.test(words);
+    const isPerhaps = /Bez kodu możesz zapłacić mniej/.test(words);
+    const dearerWith = listed(/Gdy wybierzesz (.+?), bez kodu/);
+    if (dearer.length > 0 && !isPlain && !isThen && !isPerhaps && dearerWith == null) kind("the code makes it dearer, and nothing says so");
+    if (dearer.length === 0 && (isPlain || isThen || isPerhaps || dearerWith != null)) kind("the code makes nothing dearer");
+    const isEvery = (some: Way[]) => ways.every((way, i) => !some.includes(way) || extras[i] === by);
+    if (isPlain && !isEvery(ways)) kind("not with every delivery so much less");
+    if (isThen && by != null && !isEvery(working)) kind("not with every such delivery so much less");
+    if (dearerWith != null && (dearerWith !== namesOf(dearer) || (by != null && !isEvery(dearer)))) kind("others are dearer, or by another amount");
+    const other = amountAfter(words, "możesz zapłacić mniej:(?: od)?");
+    if (other != null && !(other < (said.whole ?? said.products!))) kind("the total without the code is not lower");
+    const saved = amountAfter(words, "(?:oszczędzasz|obniża cenę o)");
+    if (saved != null) {
+      if (dearer.length === ways.length && working.length > 0) kind("nothing is saved");
+      if (!ways.some((way, i) => itemsMinor + way.deliveryMinor - saved === totals[i])) kind(`${saved} is not what comes off`);
+    }
+    return wrong;
+  }
+
+  /** Every word about the delivery, the minimum and the saving. */
+  function untrue(cart: GridCart): string[] {
+    const { ways, totals, without, toFree, page, isShipped, removed } = cart;
+    const { isPayable } = page;
+    const said = footer(cart, isShipped);
+    const isKnown = said.isPriceKnown && said.status !== "unchecked";
+    const wrong: string[] = [];
+    if (isShipped && (isKnown || !isPayable)) wrong.push(...untrueNote(said, { ways, totals, toFree, isPayable, isWithCode: cart.code !== "none" }));
+    if (cart.code !== "none" && isPayable && isKnown) wrong.push(...untrueSentence(said, cart));
+    if (removed != null && isShipped) {
+      const after = footer({ ...cart, ...removed, code: "removed", check: undefined, price: undefined });
+      if (after.whole != null || !isPayable)
+        wrong.push(
+          ...untrueNote(after, { ways: cart.waysWithout, totals: without, toFree: removed.toFree, isPayable, isWithCode: true }).map((what) => `code taken off, ${what}`),
+        );
+    }
+    return wrong;
+  }
+
   const folder = process.env.COUPON_CARTS;
   it("in the carts of the grid", () => {
     const all = folder
@@ -262,5 +405,12 @@ describe("the footer, the express buttons and the order page name one amount", (
     }
     assert.ok(all.length > 30);
     assert.deepEqual(wrong.slice(0, 40), []);
+    const words = all.flatMap(([name, cart]) => untrue(cart).map((kind) => `${name} => ${kind}`));
+    if (folder) {
+      const kinds = Map.groupBy(words, (line) => line.split(" => ")[1]!.split(": ")[0]!.replace(/\d+/g, "N"));
+      console.log(`${words.length} untrue words in ${new Set(words.map((line) => line.split(" => ")[0])).size} carts`);
+      for (const [kind, lines] of [...kinds].sort((a, b) => b[1].length - a[1].length)) console.log(`${lines.length} × ${kind}, first: ${lines[0]}`);
+    }
+    assert.deepEqual(words.slice(0, 40), []);
   });
 });

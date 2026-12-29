@@ -300,6 +300,61 @@ describe("the plain note stays", () => {
   });
 });
 
+describe("no delivery to tell", () => {
+  const nobody = () => json({ success: true, delivery: null, unavailable: "nobody" });
+  const failed = () => json({ success: true, delivery: null, unavailable: "failed" });
+  const NOBODY_HERE = ["Sklep nie dostarcza tych produktów do tego kraju. Wybierz inny kraj."];
+  const UNCHECKED = "Nie udało się sprawdzić ceny dostawy. Zobaczysz ją w kasie.";
+  const withCode = () => page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], couponCode: "LATO" }));
+
+  it("says that nobody delivers these goods, with a code and without one, also over the shop's own note", async () => {
+    deliveryAnswer = nobody;
+    await openCart({ texts: { extrasCalculatedNext: "Dostawa jutro" } });
+    assert.deepEqual(note(), NOBODY_HERE);
+    await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    doc().body.innerHTML = "";
+    withCode();
+    await openCart();
+    assert.deepEqual(note(), NOBODY_HERE);
+    assert.equal(noteElement().getAttribute("aria-live"), "polite");
+  });
+
+  it("with a code says that the delivery could not be checked, and checks it again on demand", async () => {
+    deliveryAnswer = failed;
+    withCode();
+    await openCart();
+    assert.match(note()[0]!, new RegExp(`^${UNCHECKED}`));
+    const button = noteElement().querySelector("button")!;
+    button.focus();
+    const asked = deliveryBodies.length;
+    deliveryAnswer = answerOf();
+    await React.act(async () => button.click());
+    await settle();
+    await settle();
+    assert.equal(deliveryBodies.length, asked + 1);
+    assert.equal(note()[0], "Dostawa 12,99 zł, 2–3 dni robocze");
+    assert.equal(doc().activeElement === noteElement(), true, "the focus stays in the cart");
+  });
+
+  it("without a code a failed check changes nothing: the next step tells the delivery", async () => {
+    deliveryAnswer = failed;
+    await openCart();
+    assert.deepEqual(note(), PLAIN_PL);
+  });
+});
+
+describe("the ways to deliver a cart with a code", () => {
+  it("names the pickup next to the courier, so that the lowest total can be found", async () => {
+    page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], couponCode: "LATO" }));
+    deliveryAnswer = answerOf({
+      amount: 1500, minDays: undefined, maxDays: undefined,
+      ways: [{ name: "Odbiór", amount: 0, isPickup: true }, { name: "Kurier", amount: 1500 }],
+    });
+    await openCart();
+    assert.equal(note()[0], "Odbiór osobisty 0,00 zł · Dostawa 15,00 zł");
+  });
+});
+
 describe("the buyer's own discount", () => {
   it("changes nothing in the delivery: the payment counts only the code to the free one", async () => {
     signInWithDiscount(4500);

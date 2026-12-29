@@ -144,7 +144,15 @@ export type CheckoutTexts = {
   /** What the cart lacks to the minimum when the price of the delivery is known, `{amount}`. */
   couponMissingWithDelivery: string;
   /** The cart reaches the minimum with the price of the delivery. */
-  couponEnoughWithDelivery: string;
+  couponOnlyWith: string;
+  couponNotWith: string;
+  couponDearerThen: string;
+  couponDearerWith: string;
+  couponDearerWithSome: string;
+  deliveryOrPickup: string;
+  deliveryNobody: string;
+  deliveryNobodyHere: string;
+  deliveryUnchecked: string;
   /** Above the express buttons: they do not use this code (chosen e-mails, club members), `{code}`. */
   couponNotInWallets: string;
   /**
@@ -347,7 +355,15 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponMissing: "Add {amount} more to get the discount.",
     couponDeliveryCounts: "That is before delivery, and its cost counts too.",
     couponMissingWithDelivery: "Add {amount} more to get the discount, delivery included.",
-    couponEnoughWithDelivery: "With delivery that's enough. We'll check the code at checkout.",
+    couponOnlyWith: "The code {code} works only if you choose {names}.",
+    couponNotWith: "The code {code} doesn't work if you choose {names}.",
+    couponDearerThen: "Without the code you then pay {amount} less.",
+    couponDearerWith: "If you choose {names}, you pay {amount} less without the code.",
+    couponDearerWithSome: "If you choose {names}, you pay less without the code.",
+    deliveryOrPickup: "Personal pickup {price}",
+    deliveryNobody: "The shop doesn't deliver these products now. Contact the seller.",
+    deliveryNobodyHere: "The shop doesn't deliver these products to this country. Choose another country.",
+    deliveryUnchecked: "We couldn't check the delivery price. You'll see it at checkout.",
     couponNotInWallets: "The code {code} doesn't work with these buttons. To use it, go to checkout.",
     couponWalletPrices: "{wallets} without the code: {price}. With the code at checkout: {withCode}.",
     products: "Products:",
@@ -494,7 +510,15 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponMissing: "Do rabatu brakuje {amount}.",
     couponDeliveryCounts: "To kwota przed dostawą. Jej koszt też się liczy.",
     couponMissingWithDelivery: "Do rabatu brakuje {amount}, licząc z dostawą.",
-    couponEnoughWithDelivery: "Z dostawą to już wystarczy. Sprawdzimy kod przy płatności.",
+    couponOnlyWith: "Kod {code} działa tylko, gdy wybierzesz {names}.",
+    couponNotWith: "Kod {code} nie działa, gdy wybierzesz {names}.",
+    couponDearerThen: "Bez kodu zapłacisz wtedy o {amount} mniej.",
+    couponDearerWith: "Gdy wybierzesz {names}, bez kodu zapłacisz o {amount} mniej.",
+    couponDearerWithSome: "Gdy wybierzesz {names}, bez kodu zapłacisz mniej.",
+    deliveryOrPickup: "Odbiór osobisty {price}",
+    deliveryNobody: "Sklep nie dostarcza teraz tych produktów. Napisz do sprzedawcy.",
+    deliveryNobodyHere: "Sklep nie dostarcza tych produktów do tego kraju. Wybierz inny kraj.",
+    deliveryUnchecked: "Nie udało się sprawdzić ceny dostawy. Zobaczysz ją w kasie.",
     couponNotInWallets: "Kod {code} nie działa z tymi przyciskami. Żeby z niego skorzystać, przejdź do kasy.",
     couponWalletPrices: "{wallets} bez kodu: {price}. Z kodem w kasie: {withCode}.",
     products: "Produkty:",

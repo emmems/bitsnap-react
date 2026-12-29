@@ -1,3 +1,4 @@
+import { linkSpelling } from "./link-coupon";
 import React from "react";
 import { useCheckoutSlot } from "./appearance.context";
 import { cartDeliveryNote } from "./cart-delivery";
@@ -271,11 +272,14 @@ export function CartFooter({
       error: shownError,
       confirmsEmail,
       money,
+      countries,
+      retryCoupon,
     },
     shown,
   } = useCheckoutBlock();
-  const { discounts, delivery, isWithCode, isDiscounted, productsMinor, whole } = money;
+  const { discounts, delivery, unavailable, isWithCode, isDiscounted, productsMinor, whole } = money;
 
+  const noteRef = React.useRef<HTMLDivElement>(null);
   const footer = useCheckoutSlot("footer");
   const skeleton = useCheckoutSlot("skeleton");
   const summary = useCheckoutSlot("summary");
@@ -305,8 +309,16 @@ export function CartFooter({
 
   const showsDiscounts = discounts?.outcome != null || isDiscounted;
   // A shop with its own note (or its own language) keeps it as it wrote it.
+  const hasOwnNote = ownTexts?.extrasCalculatedNext != null || ownTexts?.shippingTaxesNext != null;
+  // Goods nobody delivers cannot be bought, so that is said also there. A price that could not be checked is missing only
+  // where a total would have it: with a code.
+  const problem: CheckoutTextKey | undefined = isCountryMissing
+    ? undefined
+    : unavailable === "nobody"
+      ? countries != null && countries.length > 1 ? "deliveryNobodyHere" : "deliveryNobody"
+      : unavailable === "failed" && isWithCode && !hasOwnNote ? "deliveryUnchecked" : undefined;
   const deliveryNote =
-    ownTexts?.extrasCalculatedNext != null || ownTexts?.shippingTaxesNext != null
+    hasOwnNote
       ? null
       : cartDeliveryNote(delivery, {
           locale,
@@ -358,16 +370,36 @@ export function CartFooter({
           </div>
         )}
         <div
+          ref={noteRef}
+          tabIndex={-1}
           data-bitsnap-checkout-slot="summaryNote"
-          aria-live={isWithCode ? undefined : "polite"}
+          aria-live={isWithCode && problem == null ? undefined : "polite"}
           className={cx("bsc-note", summaryNote.className)}
           style={summaryNote.style}
         >
-          {deliveryNote == null ? (
+          {problem != null ? (
+            <div data-bitsnap-checkout-part="delivery-problem" data-bitsnap-checkout-delivery={unavailable}>
+              {text(problem)}
+              {unavailable === "failed" && (
+                <button
+                  type="button"
+                  className="bsc-coupon-action"
+                  onClick={() => {
+                    // The button goes while it is checked.
+                    noteRef.current?.focus();
+                    retryCoupon();
+                  }}
+                >
+                  {text("couponRetry")}
+                </button>
+              )}
+            </div>
+          ) : deliveryNote == null ? (
             text(showsDiscounts ? "shippingTaxesNext" : "extrasCalculatedNext")
           ) : (
             <>
               <div data-bitsnap-checkout-part="delivery">
+                {deliveryNote.pickup != null && `${deliveryNote.pickup} · `}
                 {deliveryNote.cost}
               </div>
               {deliveryNote.missing != null && (
@@ -498,7 +530,7 @@ function CartCouponLine() {
 
   const code = coupon?.code ?? removed;
   if (code == null) return null;
-  const say = (key: CheckoutTextKey) => text(key).replace("{code}", () => code.toUpperCase());
+  const say = (key: CheckoutTextKey) => text(key).replace("{code}", () => linkSpelling(code));
   const format = (minor: number, of: string) => formatCurrency(minor, of, locale);
   const { shown, spoken, parts } = cartMoneySentence(money, {
     currency,

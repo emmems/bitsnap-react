@@ -41,6 +41,12 @@ function readMark(projectID: string): Mark | undefined {
   }
 }
 
+/** The code as the buyer reads it: in capitals, unless they would not lead back to it ("ß" becomes "SS"). */
+export function linkSpelling(code: string): string {
+  const capitals = code.toUpperCase();
+  return capitals.toLowerCase() === code.toLowerCase() ? capitals : code;
+}
+
 /** The usable code of an address, `undefined` when it has none. */
 export function linkCouponOf(search: string): string | undefined {
   const code = new URLSearchParams(search).get("coupon")?.trim();
@@ -136,6 +142,16 @@ export function restoreLinkCoupon(projectID: string, code: string): void {
     // Blocked storage: the cart keeps it for this page.
   }
   window.dispatchEvent(new CustomEvent(LINK_COUPON_RESTORED_EVENT, { detail: { projectID, code } }));
+}
+
+/** What is known about the order before, as a function that puts it back when the new one comes to nothing. */
+export function keepOrderCoupon(): () => void {
+  try {
+    const kept = localStorage.getItem(ORDER_COUPON_KEY);
+    return () => (kept == null ? localStorage.removeItem(ORDER_COUPON_KEY) : localStorage.setItem(ORDER_COUPON_KEY, kept));
+  } catch {
+    return () => {};
+  }
 }
 
 /** Before the buyer leaves for the payment. */

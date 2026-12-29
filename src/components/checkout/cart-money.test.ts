@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { BuyerCoupon, CartCoupon } from "./cart-coupon";
-import type { CartDelivery, CartDeliveryAnswer, CartPrice } from "./cart-delivery";
+import type { CartDelivery, CartDeliveryAnswer, CartDeliveryWay, CartPrice } from "./cart-delivery";
 import type { CartDiscountContext, CartDiscountLine } from "./cart-discounts";
 import {
   addDelivery,
@@ -59,10 +59,16 @@ const priceOf = (applied: CartDiscountLine[], struck: CartDiscountLine[] = [], r
   isFrom: false,
   deliveryDiscountMinor: 0,
   withoutCode: { totalMinor: 6500, deliveryMinor: 1500, isFrom: false },
-  canCostMore: false,
   outcome: { applied, struck, customerWon: applied.some((line) => line.kind === "customer") },
   confirmsEmail: false,
   ...rest,
+});
+/** A way to deliver; `extraMinor`: the code works with it, and the buyer pays so much more than without it. */
+const way = (name: string, amount: number, extraMinor?: number): CartDeliveryWay => ({
+  name,
+  amount,
+  isPickup: name === "Odbiór",
+  ...(extraMinor != null ? { code: { extraMinor } } : {}),
 });
 const courier: CartDelivery = { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false };
 
@@ -452,61 +458,147 @@ describe("the footer of a cart with a coupon code", () => {
     assert.equal(say({ fromPriceMinor: 2000 }), "Po zniżce zostałoby za mało do zapłaty. Kod LATO zadziała przy cenie od 20,00 zł.");
   });
 
+  /** The sentence for these ways to deliver, for a guest unless a context says who asks. */
+  const saidOf = (ways: CartDeliveryWay[], price: Partial<CartPrice> = {}, coupon: CartCoupon = works, discounts?: CartDiscountContext) =>
+    footer({ isSignedIn: discounts != null }, {
+      coupon: fresh(coupon),
+      discounts: discounts && fresh(discounts),
+      delivery: fresh<CartDeliveryAnswer>({
+        delivery: { ...courier, ways },
+        price: priceOf(discounts != null ? [club, code] : coupon === works ? [code] : [], [], price),
+      }),
+    });
+
   it("says both totals when the cart is cheaper without the code, and nothing about a saving", () => {
-    const say = (price: CartPrice, isSignedIn = false) =>
-      footer({ isSignedIn }, {
-        coupon: fresh<CartCoupon>(works),
-        discounts: isSignedIn ? fresh(about(works, context([club, code]))) : undefined,
-        delivery: fresh<CartDeliveryAnswer>({ delivery: courier, price }),
-      });
     // 45 + 15 with the code, 50 with a free delivery without it.
     const withoutCode = { totalMinor: 5000, deliveryMinor: 0, isFrom: false };
-    const guest = say(priceOf([code], [], { withoutCode }));
+    const guest = saidOf([way("Kurier", 1500, 1000)], { withoutCode });
     assert.equal(guest.shown, "Bez kodu zapłacisz o 10,00 zł mniej: 50,00 zł.");
     assert.equal(guest.spoken, "Razem z dostawą: 60,00 zł");
     assert.equal(guest.express, "open");
-    const member = say(priceOf([club, code], [], { withoutCode: { totalMinor: 4750, deliveryMinor: 0, isFrom: false } }), true);
+    const member = saidOf(
+      [way("Kurier", 1500, 1000)],
+      { withoutCode: { totalMinor: 4750, deliveryMinor: 0, isFrom: false } },
+      works,
+      about(works, context([club, code])),
+    );
     assert.equal(member.shown, "Bez kodu zapłacisz o 10,00 zł mniej: 47,50 zł.");
     assert.equal(member.spoken, "Razem z dostawą: 57,50 zł");
-    // The ways to deliver differ, with the code or without it: by how much it is dearer depends on the one that is chosen.
+    // By the same amount with both, whose totals differ.
     const anyOf = { ...withoutCode, isFrom: true };
-    const may = "Bez kodu możesz zapłacić mniej: od 50,00 zł.";
-    for (const rest of [{ withoutCode: anyOf }, { isFrom: true, withoutCode: anyOf }])
-      assert.equal(say(priceOf([code], [], { ...rest, canCostMore: true })).shown, may);
     assert.equal(
-      say(priceOf([code], [], { isFrom: true, withoutCode, canCostMore: true })).shown,
-      "Bez kodu możesz zapłacić mniej: 50,00 zł.",
+      saidOf([way("Kurier", 1500, 1000), way("InPost", 1700, 1000)], { withoutCode: anyOf, isFrom: true }).shown,
+      "Bez kodu zapłacisz o 10,00 zł mniej: od 50,00 zł.",
     );
-    // The lowest total is lower without the code, but no way to deliver costs more with it.
-    assert.equal(say(priceOf([code], [], { withoutCode: anyOf })).shown, "");
-    assert.equal(say(priceOf([code])).shown, "");
-    assert.equal(say(priceOf([code], [], { withoutCode: { totalMinor: 6000, deliveryMinor: 1500, isFrom: false } })).shown, "");
+    assert.equal(
+      saidOf([way("Kurier", 1500, 1000), way("InPost", 1700, 1200)], { withoutCode: anyOf, isFrom: true }).shown,
+      "Bez kodu możesz zapłacić mniej: od 50,00 zł.",
+    );
+    // No way costs more with it, or the server says nothing of the ways.
+    assert.equal(saidOf([way("Kurier", 1500, -500), way("InPost", 1700, 0)], { withoutCode: anyOf }).shown, "");
+    assert.equal(saidOf([], { withoutCode }).shown, "");
   });
 
-  it('says "from" and "free delivery" about this cart, not about what the shop has for another one', () => {
-    const said = (delivery: CartDelivery, isFrom: boolean) => {
-      const price = priceOf([code], [], { deliveryMinor: delivery.amount, totalMinor: 4500 + delivery.amount, isFrom });
-      const money = moneyOf({}, { coupon: fresh<CartCoupon>(works), delivery: fresh<CartDeliveryAnswer>({ delivery, price }) });
-      return [money.delivery?.from, money.delivery?.free, money.whole?.isFrom];
+  it("names the ways to deliver the code works with, and the ones it makes dearer", () => {
+    const pickup = way("Odbiór", 0);
+    const minimum: CartCoupon = {
+      status: "waiting", reason: "minimum", minimumMinor: 6000, missingMinor: 1000, deliveryCounts: true, currency: "PLN",
     };
-    const free = { ...courier, amount: 0, free: true };
-    // Every way to deliver costs this cart the same: a heavier tier with another price changes nothing.
-    assert.deepEqual(said({ ...courier, from: true }, false), [false, false, false]);
-    assert.deepEqual(said({ ...free, from: true }, false), [false, true, false]);
-    // One courier is free and another is not: the total is "from", so the delivery is not promised free.
-    assert.deepEqual(said({ ...free, from: true }, true), [true, false, true]);
-    assert.deepEqual(said(free, false), [false, true, false]);
+    const refused: CartCoupon = { status: "refused", reason: "tooLow", fromQuantity: 2 };
+    // It works with the courier alone, also when the checkout starts with the pickup, whatever stops the code there.
+    for (const coupon of [minimum, { status: "waiting", reason: "delivery" }, refused] as CartCoupon[]) {
+      const said = saidOf([pickup, way("Kurier", 1500, 450)], { totalMinor: 5000, deliveryMinor: 0, isFrom: true }, coupon);
+      assert.equal(said.shown, "Kod LATO działa tylko, gdy wybierzesz „Kurier”. Bez kodu zapłacisz wtedy o 4,50 zł mniej.");
+      assert.equal(said.spoken, "Razem z dostawą od: 50,00 zł");
+    }
+    assert.equal(saidOf([way("Kurier", 1500, -500), pickup]).shown, "Kod LATO działa tylko, gdy wybierzesz „Kurier”.");
+    // Two work and one does not: the one is named. "Then" would be about it, so the dearer ones have their names.
+    const two = [way("DPD", 1500, 450), way("GLS", 1500, 450), pickup];
+    assert.equal(saidOf(two).shown, "Kod LATO nie działa, gdy wybierzesz „Odbiór”. Gdy wybierzesz „DPD” i „GLS”, bez kodu zapłacisz o 4,50 zł mniej.");
+    assert.equal(
+      saidOf([way("DPD", 1500, 450), way("GLS", 1500, 300), way("InPost", 1200, -500)]).shown,
+      "Gdy wybierzesz „DPD, 15,00 zł” i „GLS, 15,00 zł”, bez kodu zapłacisz mniej.",
+    );
+    // The note says "from 12 zł", so theirs is next to them; two of one name have it as well, and a long list a count.
+    assert.equal(saidOf([way("Kurier", 1500), way("Kurier", 2500, -500)]).shown, "Kod LATO działa tylko, gdy wybierzesz „Kurier, 25,00 zł”.");
+    const many = ["DPD", "GLS", "InPost", "UPS"].map((name) => way(name, 1500));
+    assert.equal(
+      saidOf([...many, ...many.map((one) => way(`${one.name} 24`, 2500, -500))]).shown,
+      "Kod LATO działa tylko, gdy wybierzesz „DPD 24, 25,00 zł”, „GLS 24, 25,00 zł” i jeszcze 2.",
+    );
+  });
 
-    // The code taken off: `inTotal` has the word about this cart, and the summary the one about every way to deliver.
-    const after = (delivery: CartDelivery) => {
-      const money = moneyOf({ code: undefined, removed: "lato" }, { delivery: fresh<CartDeliveryAnswer>({ delivery }) });
-      return [money.delivery?.from, money.delivery?.free, money.whole];
+  it("a code is in capitals, unless they would not lead back to it", () => {
+    const said = (typed: string) => footer({ code: typed }, { coupon: fresh<CartCoupon>({ status: "refused" }) }).shown;
+    assert.match(said("Żółw-10"), /kodu ŻÓŁW-10/);
+    assert.match(said("straße"), /kodu straße/);
+  });
+
+  it("says what is missing to the minimum, whichever way is chosen", () => {
+    const minimum: CartCoupon = {
+      status: "waiting", reason: "minimum", minimumMinor: 7000, missingMinor: 2000, deliveryCounts: true, currency: "PLN",
     };
-    assert.deepEqual(after(courier), [false, false, { minor: 6500, isFrom: false }]);
-    assert.deepEqual(after({ ...courier, from: true, inTotal: { amount: 1500, from: false } }), [false, false, { minor: 6500, isFrom: false }]);
-    assert.deepEqual(after({ ...courier, inTotal: { amount: 0, from: true } }), [false, false, { minor: 5000, isFrom: true }]);
-    // Every courier is free and a pickup is paid.
-    assert.deepEqual(after({ ...free, inTotal: { amount: 0, from: true } }), [false, true, { minor: 5000, isFrom: true }]);
+    const say = (ways: CartDeliveryWay[], missingMinor?: number) => saidOf(ways, { missingMinor }, minimum).shown;
+    const from = "Kod LATO działa przy zamówieniu od 70,00 zł.";
+    assert.equal(say([way("Kurier", 1500)], 500), `${from} Do rabatu brakuje 5,00 zł, licząc z dostawą.`);
+    const before = `${from} Do rabatu brakuje 20,00 zł. To kwota przed dostawą. Jej koszt też się liczy.`;
+    assert.equal(say([way("Odbiór", 0), way("Kurier", 1500)], 2000), before);
+    assert.equal(say([way("Kurier", 0)], 2000), `${from} Do rabatu brakuje 20,00 zł.`);
+    // More goods do not help: another discount is better, or a pickup leaves nothing to pay.
+    assert.equal(say([way("Kurier", 1500)]), from);
+    // Another discount comes off, and nobody was asked whether the code would beat it: only its minimum is certain.
+    const ofGoods = { ...minimum, deliveryCounts: false };
+    const signedIn = (...applied: CartDiscountLine[]) =>
+      footer({ isSignedIn: true }, { discounts: fresh(about(ofGoods, context(applied))) }).shown;
+    assert.equal(signedIn(), `${from} Do rabatu brakuje 20,00 zł.`);
+    assert.equal(signedIn(own), `${from} Rabat dla Ciebie −16%: oszczędzasz 8,00 zł.`);
+    // Nobody knows the delivery.
+    const unknown = footer({}, { coupon: fresh(minimum), delivery: fresh<CartDeliveryAnswer>({ delivery: null }) });
+    assert.equal(unknown.shown, before);
+  });
+
+  it("a code that no delivery of this cart helps is not promised for a paid one", () => {
+    const waits: CartCoupon = { status: "waiting", reason: "delivery" };
+    assert.equal(saidOf([way("Kurier", 0)], {}, waits).shown, "Po zniżce zostałoby za mało do zapłaty. Nie możemy teraz użyć kodu LATO.");
+  });
+
+  it('says "from", "free" and the price of a pickup about this cart, not about what the shop has for another one', () => {
+    const said = (ways: CartDeliveryWay[], rest: Partial<CartDelivery> = {}) => {
+      const { delivery } = moneyOf({}, {
+        coupon: fresh<CartCoupon>(works),
+        delivery: fresh<CartDeliveryAnswer>({ delivery: { ...courier, ...rest, ways }, price: priceOf([code]) }),
+      });
+      return [delivery?.amount, delivery?.from, delivery?.free, delivery?.pickupMinor];
+    };
+    // Every way to deliver costs this cart the same: a heavier tier with another price changes nothing.
+    assert.deepEqual(said([way("Kurier", 1500, 0)], { from: true }), [1500, false, false, undefined]);
+    assert.deepEqual(said([way("Kurier", 0, 0)], { from: true }), [0, false, true, undefined]);
+    // One courier is free and another is not: the delivery is not promised free.
+    assert.deepEqual(said([way("Kurier", 0, 0), way("InPost", 1500, 0)], { free: true }), [0, true, false, undefined]);
+    // A pickup is not a delivery. Its price is told where it is another one.
+    assert.deepEqual(said([way("Odbiór", 0), way("Kurier", 1500, 0)]), [1500, false, false, 0]);
+    assert.deepEqual(said([way("Odbiór", 0), way("Kurier", 0, 0)]), [0, false, true, undefined]);
+    assert.deepEqual(said([way("Odbiór", 500, 0)], { pickupOnly: true }), [500, false, false, undefined]);
+
+    // The code taken off: `inTotal` has what the total starts with.
+    const after = (delivery: CartDelivery) =>
+      moneyOf({ code: undefined, removed: "lato" }, { delivery: fresh<CartDeliveryAnswer>({ delivery }) }).whole;
+    assert.deepEqual(after(courier), { minor: 6500, isFrom: false });
+    assert.deepEqual(after({ ...courier, inTotal: { amount: 0, from: true } }), { minor: 5000, isFrom: true });
+  });
+
+  it("tells goods nobody delivers from a delivery that could not be checked", () => {
+    const why = (value: CartDeliveryAnswer | null, cart: Partial<CartOnScreen> = {}) =>
+      moneyOf(cart, { coupon: fresh<CartCoupon>(works), delivery: fresh(value) }).unavailable;
+    for (const cart of [{}, { code: undefined }, { code: undefined, removed: "lato" }]) {
+      assert.equal(why({ delivery: null, unavailable: "nobody" }, cart), "nobody");
+      assert.equal(why({ delivery: null, unavailable: "failed" }, cart), "failed");
+      assert.equal(why(null, cart), "failed");
+      // The price is up to the checkout, or an older server does not say why.
+      assert.equal(why({ delivery: null }, cart), undefined);
+    }
+    // Nothing is sent, so nobody was asked.
+    assert.equal(moneyOf({}, { coupon: fresh<CartCoupon>(works) }).unavailable, undefined);
   });
 
   it("without the word of the server there is no total with a code, and no express button", () => {
