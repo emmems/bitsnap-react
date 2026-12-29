@@ -201,6 +201,14 @@ async function openCart() {
   await React.act(async () => Bitsnap.showCart());
   await wait(60);
 }
+/** What the script of Google Pay puts in the cart: a button that shows, or one that is not ready. */
+const addGooglePay = (state = "") =>
+  React.act(async () => {
+    const button = page.win.document.createElement("div");
+    button.className = `google-pay-button-container ${state}`;
+    button.append("G Pay");
+    $("[data-bitsnap-checkout-wallets]")!.append(button);
+  });
 
 describe("a coupon link and the cart", () => {
   it("keeps the code and shows the discount of exactly this cart", async () => {
@@ -405,6 +413,7 @@ describe("a coupon link and the cart", () => {
       answer = () => json({ isValid: true, cart });
       visit("/?coupon=lato");
       await openCart();
+      await addGooglePay();
       assert.equal(note(), expected);
       const buttons = $("[data-bitsnap-checkout-wallets]")!;
       assert.equal(buttons.getAttribute("aria-describedby") != null, expected != null);
@@ -710,15 +719,10 @@ describe("a coupon link and the cart", () => {
       await openSentCart();
       assert.deepEqual([status(), total(), withDelivery()], ["listed", "45,25 zł", "Razem z dostawą: 60,25 zł"]);
       const prices = " bez kodu: 65,00 zł. Z kodem w kasie: 60,25 zł.";
-      assert.equal(note(), `Te przyciski${prices}`);
-      // The buttons come one by one, each when its provider is ready.
-      await React.act(async () => {
-        const google = page.win.document.createElement("div");
-        google.className = "google-pay-button-container not-ready";
-        google.append("G Pay");
-        $("[data-bitsnap-checkout-wallets]")!.append(google);
-      });
-      assert.equal(note(), `Te przyciski${prices}`);
+      // The buttons come one by one, each when its provider is ready: until then there is nothing to say about them.
+      assert.equal(note(), null);
+      await addGooglePay("not-ready");
+      assert.equal(note(), null);
       await React.act(async () => $(".google-pay-button-container")!.classList.remove("not-ready"));
       assert.equal(note(), `Google Pay${prices}`);
 

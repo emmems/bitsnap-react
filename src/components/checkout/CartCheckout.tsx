@@ -112,7 +112,7 @@ export function CartOptions() {
   const walletsNote = React.useRef<MoneySentence>(undefined);
   if (coupon?.status !== "checking") {
     walletsNote.current =
-      wallets.ignoresCoupon && coupon != null
+      wallets.ignoresCoupon && coupon != null && names.length > 0
         ? walletsSentence(money, {
             code: coupon.code,
             names,
@@ -160,7 +160,7 @@ export function CartOptions() {
         // "or" divider only under a real express button (`:has()`, N1, N2).
         <div className="bsc-express">
           {ignoredCode != null && (
-            <p id={walletsNoteId} data-bitsnap-checkout-notice="wallets-without-coupon" className="bsc-wallets-coupon bsc-money-note">
+            <p id={walletsNoteId} data-bitsnap-checkout-notice="wallets-without-coupon" className="bsc-money-note">
               <Amounts sentence={ignoredCode} />
             </p>
           )}

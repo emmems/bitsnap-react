@@ -421,10 +421,7 @@ export function walletsSentence(
 ): MoneySentence {
   if (wallets == null) return [text("couponNotInWallets").replace("{code}", () => code.toUpperCase())];
   const price = (minor: number, isFrom: boolean) => priceText(text, format(minor), isFrom);
-  const list =
-    names.length === 0
-      ? text("walletsUnnamed")
-      : new Intl.ListFormat(pickLocaleLanguage(locale), { type: "conjunction" }).format(names);
+  const list = new Intl.ListFormat(pickLocaleLanguage(locale), { type: "conjunction" }).format(names);
   return fillAmounts(text("couponWalletPrices").replace("{wallets}", () => list), {
     price: price(wallets.minor, wallets.isFrom),
     withCode: price(wallets.withCodeMinor, wallets.isWithCodeFrom),
@@ -513,7 +510,10 @@ export function cartMoneySentence(
     };
   }
   if (coupon.status !== "waiting") return { shown: "", spoken: "" };
-  if (coupon.reason !== "minimum") return { shown: join(say(WAITING_TEXTS[coupon.reason]), saved), spoken: toPay };
+  if (coupon.reason !== "minimum") {
+    const { reason } = coupon;
+    return { shown: join(reason === "delivery" && text("couponTooLittle"), say(WAITING_TEXTS[reason]), saved), spoken: toPay };
+  }
 
   // The delivery counts to the minimum as well: with its price when that is known, else in words.
   const deliveryMinor =

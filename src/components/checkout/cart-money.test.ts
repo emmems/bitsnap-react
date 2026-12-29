@@ -630,8 +630,8 @@ describe("the footer of a cart with a coupon code", () => {
       "Apple Pay, Google Pay i Revolut Pay bez kodu: [50,00 zł]. Z kodem w kasie: [60,00 zł].",
     );
     assert.equal(
-      say({ delivery: courier, price: priceOf([code], [], { withoutCode: { totalMinor: 6500, deliveryMinor: 1500, isFrom: true } }) }, []),
-      "Te przyciski bez kodu: [od 65,00 zł]. Z kodem w kasie: [60,00 zł].",
+      say({ delivery: courier, price: priceOf([code], [], { withoutCode: { totalMinor: 6500, deliveryMinor: 1500, isFrom: true } }) }, ["Google Pay"]),
+      "Google Pay bez kodu: [od 65,00 zł]. Z kodem w kasie: [60,00 zł].",
     );
     assert.equal(
       say(undefined, ["Apple Pay", "Google Pay"], "en"),

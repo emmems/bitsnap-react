@@ -846,10 +846,6 @@
     color: var(--bsc-error);
 }
 
-[data-bitsnap-checkout] .bsc-wallets-coupon {
-    display: none;
-}
-
 [data-bitsnap-checkout] .bsc-wallets-note {
     display: flex;
     align-items: center;
@@ -876,11 +872,6 @@
 
 [data-bitsnap-checkout] :where(.bsc-express:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty))) .bsc-or {
     display: flex;
-}
-
-/* So does the note that they do not use the code of the cart. */
-[data-bitsnap-checkout] :where(.bsc-express:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty))) .bsc-wallets-coupon {
-    display: block;
 }
 
 [data-bitsnap-checkout] .bsc-or-line {
@@ -1139,7 +1130,7 @@
 /* A code can be long and without a space: it breaks instead of pushing its amount out. */
 [data-bitsnap-checkout] .bsc-discount :where(span:first-child),
 [data-bitsnap-checkout] .bsc-coupon-note,
-[data-bitsnap-checkout] .bsc-wallets-coupon {
+[data-bitsnap-checkout] .bsc-money-note {
     min-width: 0;
     overflow-wrap: anywhere;
 }

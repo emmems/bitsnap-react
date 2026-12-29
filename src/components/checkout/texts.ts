@@ -148,14 +148,13 @@ export type CheckoutTexts = {
   /** Above the express buttons: they do not use this code (chosen e-mails, club members), `{code}`. */
   couponNotInWallets: string;
   /**
-   * The same when both prices are known: `{wallets}` (the names of the buttons, or `walletsUnnamed`) charge `{price}`,
+   * The same when both prices are known: `{wallets}` (the names of the buttons) charge `{price}`,
    * the checkout `{withCode}`.
    */
   couponWalletPrices: string;
-  walletsUnnamed: string;
   /** Label of the total of a cart with a coupon code that takes nothing off. */
   products: string;
-  /** Too little is left to pay with the code, often nothing, so it works only with a paid delivery, `{code}`. */
+  /** After `couponTooLittle`: the code works with a paid delivery, `{code}`. */
   couponDelivery: string;
   /** The coupon code is for chosen products and the cart has others, `{code}`. */
   couponProducts: string;
@@ -187,7 +186,7 @@ export type CheckoutTexts = {
   couponOwnPrice: string;
   /** The signed-in buyer is in none of the clubs of the coupon code, `{code}`. */
   couponNotMember: string;
-  /** Before the next two: why the coupon code does not work yet. */
+  /** Before the next two and `couponDelivery`: why the coupon code does not work yet. */
   couponTooLittle: string;
   /** The coupon code works from this many pieces, `{code}` and `{amount}`. */
   couponFromQuantity: string;
@@ -351,9 +350,8 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponEnoughWithDelivery: "With delivery that's enough. We'll check the code at checkout.",
     couponNotInWallets: "The code {code} doesn't work with these buttons. To use it, go to checkout.",
     couponWalletPrices: "{wallets} without the code: {price}. With the code at checkout: {withCode}.",
-    walletsUnnamed: "These buttons",
     products: "Products:",
-    couponDelivery: "After the discount, too little would be left to pay. We'll take the code {code} off once you choose a paid delivery.",
+    couponDelivery: "We'll take the code {code} off once you choose a paid delivery.",
     couponProducts: "The code {code} works for selected products only, and your cart has others too.",
     couponApplied: "The code {code} takes {amount} off.",
     couponRetry: "Check again",
@@ -499,9 +497,8 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponEnoughWithDelivery: "Z dostawą to już wystarczy. Sprawdzimy kod przy płatności.",
     couponNotInWallets: "Kod {code} nie działa z tymi przyciskami. Żeby z niego skorzystać, przejdź do kasy.",
     couponWalletPrices: "{wallets} bez kodu: {price}. Z kodem w kasie: {withCode}.",
-    walletsUnnamed: "Te przyciski",
     products: "Produkty:",
-    couponDelivery: "Po zniżce zostałoby za mało do zapłaty. Kod {code} odejmiemy, gdy wybierzesz płatną dostawę.",
+    couponDelivery: "Kod {code} odejmiemy, gdy wybierzesz płatną dostawę.",
     couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne.",
     couponApplied: "Kod {code} obniża cenę o {amount}.",
     couponRetry: "Sprawdź ponownie",
