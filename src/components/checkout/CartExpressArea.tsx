@@ -4,9 +4,9 @@ import { RevolutPayButtonInner } from "../express/RevolutPayButton";
 import { useCheckoutAppearance, useCheckoutSlot } from "./appearance.context";
 import ApplePayButton from "./ApplePay";
 import type { WalletItem } from "./cart-view";
-import { getProjectID } from "./CartProvider";
+import { getProjectID, purchaseOf } from "./CartProvider";
 import GooglePayButton from "./GooglePay";
-import { isPaymentOpen, useOpenPayment } from "./open-payment";
+import { usePurchase } from "./PurchaseStatus";
 import { waitingPlace } from "./use-wallet";
 import { walletArtworkFor } from "./wallet-artwork";
 
@@ -37,7 +37,7 @@ export default function CartExpressArea({
   // One height for the wallet row (Apple Pay's default is 30px, Google Pay's 40px).
   const walletStyle = { width: "100%", height: "48px" };
   // Apple Pay and Google Pay wait by themselves: what they say about a payment has to stay readable.
-  const others = waitingPlace(isPaymentOpen(useOpenPayment()) ? "waiting" : "ready");
+  const others = waitingPlace(usePurchase(purchaseOf()).isOpen ? "waiting" : "ready");
 
   return (
     <>

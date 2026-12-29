@@ -23,9 +23,6 @@ export const LINK_COUPON_RESTORED_EVENT = "bitsnap:link-coupon-restored";
 
 /** An order was paid and the cart no longer has what it was made of, with the code it was paid with. */
 export const CART_PAID_EVENT = "bitsnap:cart-paid";
-/** The code of the order the buyer left to pay; the cart can get another one meanwhile. */
-const ORDER_COUPON_KEY = "bitsnap_order_coupon";
-
 /** `own`: the buyer or the site typed the same code later, so another link does not replace it. */
 type Mark = { projectID: string; code: string; at: number; own?: true };
 
@@ -193,35 +190,12 @@ export function restoreLinkCoupon(projectID: string, code: string): void {
   window.dispatchEvent(new CustomEvent(LINK_COUPON_RESTORED_EVENT, { detail: { projectID, code } }));
 }
 
-/** What is known about the order before, as a function that puts it back when the new one comes to nothing. */
-export function keepOrderCoupon(): () => void {
+/** An order made with this code is paid. Every tab hears of it. */
+export function rememberPaidCoupon(projectID: string, code: string, at: number): void {
   try {
-    const kept = localStorage.getItem(ORDER_COUPON_KEY);
-    return () => (kept == null ? localStorage.removeItem(ORDER_COUPON_KEY) : localStorage.setItem(ORDER_COUPON_KEY, kept));
+    localStorage.setItem(paidKey(projectID), JSON.stringify({ code, at }));
   } catch {
-    return () => {};
-  }
-}
-
-/** Before the buyer leaves for the payment. */
-export function rememberOrderCoupon(code: string | undefined): void {
-  try {
-    localStorage.setItem(ORDER_COUPON_KEY, JSON.stringify({ code, at: Date.now() }));
-  } catch {
-    // Blocked storage: there is no stored cart to come back to either.
-  }
-}
-
-/** The code of the order that is paid now, once; `inCart` when the order was made by an older version. Every tab hears of it. */
-export function takeOrderCoupon(projectID: string | undefined, inCart: string | undefined): string | undefined {
-  try {
-    const { code, at } = JSON.parse(localStorage.getItem(ORDER_COUPON_KEY) ?? "null") ?? { code: inCart, at: Date.now() };
-    localStorage.removeItem(ORDER_COUPON_KEY);
-    if (typeof code !== "string") return undefined;
-    if (projectID != null) localStorage.setItem(paidKey(projectID), JSON.stringify({ code, at }));
-    return code;
-  } catch {
-    return inCart;
+    // Blocked storage: no other tab reads the cart either.
   }
 }
 

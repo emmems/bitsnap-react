@@ -42,6 +42,8 @@ export type OneClickAnswer = {
     merchantName: string;
     merchantId: string;
   };
+  applePayMerchantName?: string;
+  contactEmail?: string;
 };
 
 export type WalletAvailabilityDeps = {
@@ -59,6 +61,8 @@ export type WalletAvailabilityDeps = {
 export type WalletAvailability = {
   /** Apple Pay is on for the shop (the caller checks `ApplePaySession`). Rejects when the server could not be asked. */
   applePay(projectID: string): Promise<boolean>;
+  /** Who is paid, and where the buyer can write to. Rejects when the server could not be asked. */
+  shop(projectID: string): Promise<{ merchantName: string | undefined; contactEmail: string | undefined }>;
   /** Google Pay's settings, `isAvailable: false` when it is off. Rejects when the server could not be asked. */
   googlePay(projectID: string): Promise<StoredGooglePayConfig>;
   /** Forgets every answer kept in memory (tests, and a new project). */
@@ -136,6 +140,11 @@ export function createWalletAvailability(
     async applePay(projectID) {
       const { answer } = await answerFor(deps.host(), projectID);
       return answer.applePay === true;
+    },
+
+    async shop(projectID) {
+      const { answer } = await answerFor(deps.host(), projectID);
+      return { merchantName: answer.applePayMerchantName || undefined, contactEmail: answer.contactEmail || undefined };
     },
 
     async googlePay(projectID) {

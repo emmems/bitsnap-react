@@ -1,14 +1,27 @@
 import { create } from "@bufbuild/protobuf";
 import { AddressSchema, BillingAddressSchema } from "src/gen/proto/common/v1/address_pb";
-import { OneClickAuthorizePaymentRequest_Gateway } from "src/gen/proto/public/v1/public_api_pb";
+import { OneClickAuthorizePaymentRequest_Gateway, type DeliveryMethod } from "src/gen/proto/public/v1/public_api_pb";
 import type { GooglePayConfig } from "./CartProvider";
 import { formatCurrency } from "./lib/round.number";
 import type { CheckoutTextKey } from "./texts";
-import { sheetLines, sheetPrice, type WalletPayment, type WalletQuote } from "./wallet-session";
+import { addressLines, methodNote, sheetLines, sheetPrice, type WalletPayment, type WalletQuote } from "./wallet-session";
 
 type Text = (key: CheckoutTextKey) => string;
 
 const LINE_TYPES = { goods: "LINE_ITEM", delivery: "SHIPPING_OPTION", discount: "DISCOUNT" } as const;
+
+const MOST_OPTIONS = 5;
+/** `dm_<id>` is a delivery, `dm_<id>_<code>` one of its pickup points. */
+const kindOf = (id: string) => id.split("_").slice(0, 2).join("_");
+
+/**
+ * The options that fit in the sheet: the chosen one (the server puts it first), then one of every kind, so the points of one
+ * courier never push the other couriers out, then the nearest points.
+ */
+export function fewMethods(methods: readonly DeliveryMethod[]): DeliveryMethod[] {
+  const firsts = methods.filter(({ id }, at) => methods.findIndex((one) => kindOf(one.id) === kindOf(id)) === at);
+  return [...new Set([...firsts, ...methods])].slice(0, MOST_OPTIONS);
+}
 
 /** What the sheet shows: the first time, and as the answer to every change in it. */
 export function googlePaySheet(quote: WalletQuote, { text, locale }: { text: Text; locale: string }) {
@@ -37,10 +50,10 @@ export function googlePaySheet(quote: WalletQuote, { text, locale }: { text: Tex
   const shippingOptionParameters: google.payments.api.ShippingOptionParameters | undefined =
     methods.length > 0
       ? {
-          shippingOptions: methods.slice(0, 5).map(({ id, name, amount, description }) => ({
-            id,
-            label: `${name} - ${formatCurrency(amount, currency, locale)}`,
-            description: description ?? "",
+          shippingOptions: fewMethods(methods).map((method) => ({
+            id: method.id,
+            label: `${method.name} - ${formatCurrency(method.amount, currency, locale)}`,
+            description: methodNote(quote, method, text),
           })),
           defaultSelectedOptionId: delivery?.id,
         }
@@ -83,7 +96,7 @@ export function googlePayRequest(
 
 const addressOf = (address: google.payments.api.Address | undefined) => ({
   name: address?.name ?? "",
-  line1: address?.address1 ?? "",
+  ...addressLines([address?.address1, address?.address2, address?.address3]),
   city: address?.locality ?? "",
   country: address?.countryCode ?? "",
   zipCode: address?.postalCode ?? "",

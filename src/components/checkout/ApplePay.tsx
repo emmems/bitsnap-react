@@ -13,13 +13,14 @@ import {
 } from "@/src/analytics/shop-tools";
 import { PublicApiClient } from "src/public.api.client";
 import { applePayment, applePayRequest, applePaySheet } from "./apple.pay.mapper";
-import CartProvider, { useCartProvider } from "./CartProvider";
+import CartProvider, { useCartProvider, walletAvailability } from "./CartProvider";
 import { HOST } from "./constants";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { currentProjectID } from "./project-id";
 import { useWallet, waitingPlace } from "./use-wallet";
-import { failureOf, within, type WalletEnd, type WalletQuote } from "./wallet-session";
-import { WalletStatus } from "./WalletStatus";
+import { PurchaseStatus } from "./PurchaseStatus";
+import { failureOf, type WalletQuote } from "./wallet-session";
+import { within } from "./within";
 
 // A CommonJS package with a `default` export: bundlers unwrap it, Node's own
 // ESM loader (server rendering of the unbundled library) does not. Read when
@@ -75,6 +76,11 @@ export type Props = {
   }[];
   onClick?: () => Promise<void>;
   /**
+   * The items are the ones of the cart, for a cart you build yourself: once they are paid they leave it. Without it the
+   * button pays for its own items, and the cart stays as it is. The buttons of `<BitsnapCheckout>` need no setting.
+   */
+  isCart?: boolean;
+  /**
    * Usage statistics for your Bitsnap dashboard (Apple Pay clicks and
    * results). On by default; `false` turns it off. Inside `<BitsnapCheckout>`
    * the checkout's setting applies unless this is given.
@@ -91,6 +97,7 @@ function ApplePayButtonComponent({
   colorType,
   items,
   onClick,
+  isCart,
 }: Props) {
   const { checkIfApplePayIsAvailable } = useCartProvider();
   const instrument = useInstrumentContext();
@@ -98,13 +105,20 @@ function ApplePayButtonComponent({
     queryKey: ["is-apple-pay-available"],
     queryFn: checkIfApplePayIsAvailable,
   });
-  const { quote, place, failure, setFailure, start, follow, explain, text } = useWallet("apple", items, isAvailable);
+  const { data: merchantName } = useQuery({
+    queryKey: ["apple-pay-merchant"],
+    queryFn: async () => (await walletAvailability.shop(currentProjectID() ?? "")).merchantName ?? null,
+    enabled: isAvailable,
+  });
+  const { quote, place, purchase, isAlone, start, explain, text } = useWallet({ items, isAvailable, isCart });
   if (!isAvailable) {
     return null;
   }
+  const status = isAlone ? <PurchaseStatus purchase={purchase} /> : null;
   if (place === "off") {
-    return failure == null ? null : <WalletStatus failure={failure} />;
+    return status;
   }
+  const words = { text, merchantName: merchantName ?? undefined };
 
   async function pay(opensWith: WalletQuote) {
     let isReported = false;
@@ -115,6 +129,9 @@ function ApplePayButtonComponent({
       isReported = true;
       instrument.track("apple_pay_result", { outcome });
     };
+    // Only what is known: a payment that is not confirmed yet is neither.
+    const payment = start(opensWith, (end) => report(end === "paid" ? "success" : "fail"));
+    if (payment == null) return;
     instrument.track("apple_pay_clicked", {});
     instrument.track("payment_method_selected", {
       gateway: "apple_pay",
@@ -126,26 +143,20 @@ function ApplePayButtonComponent({
       items: items.map(({ id, name, price, quantity }) => ({ id, name, price, quantity, currency })),
     });
     reportCheckoutStarted({ currency, items: walletEventItems(items) });
-    setFailure(undefined);
 
-    const payment = start(opensWith);
     const sheetOf = (quote: WalletQuote) => {
-      const { total, lineItems, shippingMethods } = applePaySheet(quote, text);
+      const { total, lineItems, shippingMethods } = applePaySheet(quote, words);
       return { newTotal: total, newLineItems: lineItems, newShippingMethods: shippingMethods };
     };
     let sheet: ApplePaySession | undefined;
     let isOver = false;
-    /** Only what is known: a payment that is not confirmed yet is neither. */
-    const reportEnd = (end: WalletEnd) => {
-      if (end === "paid") report("success");
-      if (end === "failed") report("fail");
-    };
     /** The sheet goes, and the text under the button says why. */
     const stop = (error: unknown) => {
       if (isOver) return;
       isOver = true;
       console.error("Apple Pay cannot go on:", error);
-      void explain(error, payment).then(reportEnd);
+      explain(error);
+      if (failureOf(error) !== "unknown") report("fail");
       try {
         sheet?.abort();
       } catch {
@@ -165,7 +176,7 @@ function ApplePayButtonComponent({
 
     try {
       // Safari wants the session inside the press, so it is made with the total from before.
-      const session = (sheet = new ApplePaySession(14, applePayRequest(opensWith, text)));
+      const session = (sheet = new ApplePaySession(14, applePayRequest(opensWith, words)));
       await onClick?.();
       await payment.confirm();
 
@@ -189,12 +200,12 @@ function ApplePayButtonComponent({
             ...(countryCode ? { country: countryCode } : {}),
             ...(postalCode ? { postCode: postalCode } : {}),
           });
-          setFailure(undefined);
+          purchase.say(undefined);
           session.completeShippingContactSelection(sheetOf(quote));
         } catch (error) {
           if (failureOf(error) !== "delivery" || isOver) throw error;
           // The buyer can pick another address in the sheet, and reads the same under the button when they leave it.
-          setFailure("delivery");
+          explain(error);
           session.completeShippingContactSelection({
             ...sheetOf(payment.quote()),
             newShippingMethods: [],
@@ -203,10 +214,13 @@ function ApplePayButtonComponent({
         }
       });
       session.oncouponcodechanged = answering(async ({ couponCode }) => {
-        const works = await payment.tryCode(couponCode ?? "");
+        const answer = await payment.tryCode(couponCode ?? "");
         session.completeCouponCodeChange({
           ...sheetOf(payment.quote()),
-          errors: works ? undefined : [new ApplePayError("couponCodeInvalid", undefined, text("walletCodeInvalid"))],
+          errors:
+            answer === "works"
+              ? undefined
+              : [new ApplePayError("couponCodeInvalid", undefined, text(answer === "refused" ? "walletCodeInvalid" : "walletCodeUnchecked"))],
         });
       });
       session.onpaymentauthorized = async (event) => {
@@ -215,17 +229,19 @@ function ApplePayButtonComponent({
           method: "apple_pay",
         });
         try {
-          const { redirectURL } = await payment.pay(applePayment(event.payment));
+          const { url, isAccepted } = await payment.pay(applePayment(event.payment));
+          if (!isAccepted) {
+            // The card was refused. The text under the button says so, and the buyer opens the other page themselves.
+            isOver = true;
+            return session.abort();
+          }
           // "STATUS_SUCCESS to indicate when the payment authorization succeeds" (Apple). It is not paid yet.
           session.completePayment({ status: ApplePaySession.STATUS_SUCCESS });
-          if (redirectURL == null) return void follow(payment, "confirming").then(reportEnd);
-          setFailure(undefined);
-          setTimeout(() => open(redirectURL, "_self"), REDIRECT_AFTER_MS);
+          if (url != null) setTimeout(() => open(url, "_self"), REDIRECT_AFTER_MS);
         } catch (error) {
           // Another card can be tried in the sheet. After any other reason its amount is old, or nobody knows what happened.
           if (failureOf(error) !== "failed") return stop(error);
           report("fail");
-          void explain(error);
           session.completePayment({ status: ApplePaySession.STATUS_FAILURE });
         }
       };
@@ -248,7 +264,7 @@ function ApplePayButtonComponent({
           }}
         />
       </span>
-      <WalletStatus failure={failure} />
+      {status}
     </>
   );
 }

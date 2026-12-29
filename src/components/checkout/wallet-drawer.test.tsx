@@ -54,7 +54,7 @@ before(async () => {
 const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
 const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
 const BUSY = "Trwa już inna płatność. Poczekaj, aż się skończy, zanim zapłacisz.";
-const UNCHECKED = "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.";
+const UNCHECKED = "Nadal nie wiemy, czy płatność przeszła. Sprawdź ją jeszcze raz, zanim zapłacisz inaczej.";
 const PAID = "Płatność potwierdzona. Dziękujemy!";
 const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
 const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
@@ -73,6 +73,7 @@ let askedCountry: string | undefined;
 let isAnswerLost = false;
 /** How many orders the checkout was asked for. */
 let bought = 0;
+let orderStatus = "paid";
 /** What the mug costs from now on. */
 let mugMinor = 2500;
 /** What stops working after the cart is open. */
@@ -82,6 +83,7 @@ const original = { log: console.log, error: console.error, warn: console.warn };
 
 beforeEach(() => {
   down = undefined;
+  orderStatus = "paid";
   mugMinor = 2500;
   isAnswerLost = false;
   bought = 0;
@@ -97,7 +99,7 @@ beforeEach(() => {
         ? json({ code: "failed_precondition", message: "incorrect_delivery_method" }, 400)
         : proto(GetPreOrderDetailsResponseSchema, { totalAmount: 6000, currency: "PLN", country: "PL" });
     }
-    if (url.endsWith("/GetOrder")) return proto(GetOrderResponseSchema, { details: { status: "paid" } });
+    if (url.endsWith("/GetOrder")) return proto(GetOrderResponseSchema, { details: { status: orderStatus } });
     if (url.endsWith("/AuthorizeOneClickPayment") && isAnswerLost) throw new Error("down");
     if (url.endsWith("/AuthorizeOneClickPayment")) return json({ code: "failed_precondition", message: "price_changed" }, 400);
     if (url.includes("/public-commerce/products")) {
@@ -232,18 +234,19 @@ describe("Apple Pay in the cart", () => {
 
   it("a payment of another tab is open: every way to pay waits, and the cart says why once", async () => {
     await openCart("lato");
+    orderStatus = "created";
     const store = (key: string, value: object | undefined) =>
       value == null ? page.win.localStorage.removeItem(key) : page.win.localStorage.setItem(key, JSON.stringify(value));
     const tell = async () => {
-      await React.act(async () => void page.win.dispatchEvent(new page.win.Event("storage")));
+      await React.act(async () => void page.win.dispatchEvent(new page.win.StorageEvent("storage", { key: "bitsnap-pending-order" })));
       await settle();
     };
     const checkout = () => page.win.document.querySelector<HTMLButtonElement>('[data-bitsnap-checkout-slot="checkoutButton"]')!;
     const express = () => page.win.document.querySelector('[data-bitsnap-checkout-slot="paymentButtons"]')!;
     const canPay = () => [button()!.closest("[inert]") == null, !checkout().disabled, express().querySelector("[inert]") == null];
     assert.deepEqual([said(), canPay()], ["", [true, true, true]]);
-    store("bitsnap-pending-order", { orderId: "c_other", projectId: TEST_KEY, cartProjectId: TEST_KEY, lines: [], ts: Date.now() });
-    store("bitsnap_open_payment", { id: "c_other", until: Date.now() + 60_000, isAccepted: false });
+    const theirs = { orderId: "c_other", projectId: TEST_KEY, cartProjectId: TEST_KEY, lines: [], ts: Date.now(), by: "another tab" };
+    store("bitsnap-pending-order", { ...theirs, step: "sending", since: Date.now() });
     // The page has not heard of it yet: the press itself looks.
     await React.act(async () => checkout().click());
     await settle();
@@ -253,10 +256,11 @@ describe("Apple Pay in the cart", () => {
     await React.act(async () => checkout().click());
     await settle();
     assert.equal(bought, 0);
-    // Too long: the buyer decides, and reads what may happen.
-    store("bitsnap_open_payment", { id: "c_other", until: Date.now() - 1, isAccepted: false });
+    // That tab is gone: this one tells what the buyer can do, and nothing else starts a payment meanwhile.
+    store("bitsnap-pending-order", { ...theirs, step: "sending", since: Date.now() - 50_000 });
     await tell();
-    assert.deepEqual([said(), canPay()], [UNCHECKED, [true, true, true]]);
+    assert.deepEqual([said(), canPay()], [UNCHECKED, [false, false, false]]);
+    assert.deepEqual([...page.win.document.querySelectorAll('[data-bitsnap-checkout-part="purchase-actions"] > *')].map((one) => one.textContent), ["Sprawdź płatność", "Zapłać inaczej"]);
     store("bitsnap-pending-order", undefined);
     await tell();
     assert.equal(said(), "");

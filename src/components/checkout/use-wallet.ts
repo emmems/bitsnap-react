@@ -1,75 +1,74 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import React from "react";
-import { getCheckoutSelection, getProjectID } from "./CartProvider";
+import { getCheckoutSelection, getProjectID, purchaseOf } from "./CartProvider";
 import { getLocale } from "./locale";
+import type { PurchaseNews } from "./purchase";
+import { IsInCart, usePurchase } from "./PurchaseStatus";
 import { useCheckoutStore } from "./state";
 import { useCheckoutTextResolver, useCheckoutTextsConfig } from "./texts.context";
-import { isPaymentOpen, useOpenPayment } from "./open-payment";
-import { failureOf, quoteWallet, startWalletSession, type WalletEnd, type WalletQuote, type WalletSession } from "./wallet-session";
-import { useWalletFailure, WalletFailures } from "./WalletStatus";
+import { failureOf, quoteWallet, startWalletSession, type WalletQuote } from "./wallet-session";
+
+/** A total is asked again while the page is in sight. One that is older than this was not seen for a while. */
+const ASK_AGAIN_MS = 60_000;
+const OLD_MS = 90_000;
+
+/** After these the cart shows a price that is not true any more. */
+const ASKS_PRICES: ReadonlySet<PurchaseNews> = new Set<PurchaseNews>(["price", "cart", "method", "free"]);
 
 /**
  * What both wallet buttons share: the server's total of the lines they pay for, whether the button may be pressed, and the
- * text under it. A sheet opens only with the total of exactly this cart: one of another cart, or from before a price
- * changed, is never shown.
+ * purchase they belong to. A sheet opens only with the total of exactly this cart: one of another cart, or from before a
+ * price changed, is never shown.
+ *
+ * `isCart`: the button pays for the cart. Any other one pays for its own products and leaves the cart alone.
  */
-export function useWallet(
-  wallet: "apple" | "google",
-  items: readonly { id: string; quantity: number }[],
-  isAvailable: boolean,
-) {
+export function useWallet({ items, isAvailable, isCart: isCartOfSite = false }: {
+  items: readonly { id: string; quantity: number }[];
+  isAvailable: boolean;
+  isCart?: boolean;
+}) {
   const projectID = getProjectID() ?? "";
   const locale = useCheckoutTextsConfig().locale ?? getLocale();
   const text = useCheckoutTextResolver();
-  const isCart = React.useContext(WalletFailures) != null;
-  const [said, setFailure] = useWalletFailure(wallet);
-  const open = useOpenPayment();
-  // The cart says it once, for all its buttons.
-  const failure = said ?? (isCart || open === "mine" ? undefined : open);
+  const isInCart = React.useContext(IsInCart);
+  const isCart = isInCart || isCartOfSite;
+  const purchase = purchaseOf(isCart ? undefined : `bitsnap-button-order:${items.map(({ id }) => id).sort().join()}`);
+  const { isOpen } = usePurchase(purchase);
   const priceRound = useCheckoutStore((state) => state.priceRound);
   const { country, couponCode: code, selectedDeliveryMethod: deliveryMethod, postalCode: postCode, email } = getCheckoutSelection();
   const lines = items.map(({ id, quantity }) => ({ id, quantity }));
   const choice = { code: code || undefined, country, deliveryMethod, postCode };
-  const { data, isPlaceholderData } = useQuery({
+  const { data, isPlaceholderData, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ["wallet-quote", projectID, lines, choice, locale, priceRound],
     queryFn: (): Promise<WalletQuote | "none"> => quoteWallet(projectID, lines, choice, locale).catch(() => "none" as const),
     placeholderData: keepPreviousData,
     enabled: isAvailable,
+    refetchInterval: ASK_AGAIN_MS,
   });
   const quote = data === "none" ? undefined : data;
-
-  /** Looks the payment up until it is known, and says so meanwhile. */
-  async function follow(session: WalletSession, meanwhile: "confirming" | "unknown"): Promise<WalletEnd> {
-    setFailure(meanwhile);
-    const end = await session.findOut();
-    setFailure(end);
-    return end;
-  }
+  const isOld = isFetching && Date.now() - dataUpdatedAt > OLD_MS;
 
   return {
     text,
     locale,
     quote,
-    failure,
-    setFailure,
+    purchase,
+    /** The cart says it once, for all its buttons. */
+    isAlone: !isInCart,
     /** `waiting`: the total is being asked, or a payment is open. `off`: no total can be had; the checkout works. */
-    place:
-      data === undefined || isPlaceholderData || isPaymentOpen(open) || said === "unknown" || said === "confirming"
-        ? "waiting"
-        : quote == null
-          ? "off"
-          : "ready",
-    /** The payment that a press starts. */
-    start: (opensWith: WalletQuote) => startWalletSession({ projectID, locale, items: lines, quote: opensWith, isCart, email }),
-    follow,
-    /** Says why a payment did not go through, does what follows from it, and answers how it ended. */
-    async explain(error: unknown, session?: WalletSession): Promise<WalletEnd> {
+    place: data === undefined || isPlaceholderData || isOld || isOpen ? "waiting" : quote == null ? "off" : "ready",
+    /** The payment that a press starts, `undefined` when another one was started meanwhile. */
+    start(opensWith: WalletQuote, onEnd?: (end: "paid" | "failed") => void) {
+      if (purchase.view().isOpen) return undefined;
+      purchase.say(undefined);
+      return startWalletSession({ projectID, locale, items: lines, quote: opensWith, isCart, purchase, email, onEnd });
+    },
+    /** Says why a payment did not go through, and does what follows from it. One that is open says so itself. */
+    explain(error: unknown) {
       const why = failureOf(error);
-      if (why === "unknown" && session != null) return follow(session, why);
-      // The payment that is open says so itself, for as long as it is.
-      setFailure(why === "busy" ? undefined : why);
-      if (why === "price" || why === "cart" || why === "method" || why === "free") useCheckoutStore.getState().askPricesAgain();
-      return "failed";
+      if (why === "busy" || why === "unknown") return;
+      purchase.say(why);
+      if (ASKS_PRICES.has(why)) useCheckoutStore.getState().askPricesAgain();
     },
   } as const;
 }

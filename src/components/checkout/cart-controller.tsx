@@ -11,6 +11,7 @@ import { comingSoonUrlOf, pageNavigation } from "./coming-soon";
 import {
   getCartLines,
   getProjectID,
+  purchaseOf,
   readLocalCartLines,
   readLocalCartSignature,
   useCartProvider,
@@ -37,7 +38,7 @@ import {
   type CartMoney,
   type CartOnScreen,
 } from "./cart-money";
-import { forgetLinkCoupon, rememberOrderCoupon, restoreLinkCoupon } from "./link-coupon";
+import { forgetLinkCoupon, restoreLinkCoupon } from "./link-coupon";
 import {
   cartCountriesQuery,
   cartDeliveryQuery,
@@ -68,8 +69,9 @@ import {
   type PaymentMethod,
   type PaymentMethodChoice as Choice,
 } from "./payment-method";
-import { isPaymentOpen, useOpenPayment, type OpenPayment } from "./open-payment";
-import { rememberPendingOrder } from "./pending-order";
+import type { Purchase } from "./purchase";
+import { usePurchase } from "./PurchaseStatus";
+import { resolvePendingOrder } from "./pending-order";
 import { useCheckoutStore } from "./state";
 import { useCheckoutText, useCheckoutTextResolver, useCheckoutTextsConfig } from "./texts.context";
 import {
@@ -157,9 +159,9 @@ export type CartController = {
     items: WalletItem[];
     /** The code of the cart needs the buyer's e-mail, which these buttons learn too late: they charge without it. */
     ignoresCoupon: boolean;
-    /** A wallet payment that nobody knows the end of yet: nothing starts another one before the buyer has read about it. */
-    openPayment: OpenPayment | undefined;
   };
+  /** Who pays for the cart now, and what became of the last payment. */
+  purchase: Purchase;
 
   countries: CartCountry[] | undefined;
   /** The country the cart is for, `undefined` until the stored one is read or when there is none. */
@@ -730,6 +732,8 @@ function useCartControllerState(
   }
 
   const startedCheckout = React.useRef(false);
+  const purchase = purchaseOf();
+  const { isOpen: isPaymentOpen } = usePurchase(purchase);
 
   /**
    * A local, synchronous write (D2): the line, the total and the count follow
@@ -766,7 +770,8 @@ function useCartControllerState(
 
   async function continueToCheckout() {
     // Also from a button of the site: the order would stand next to a payment that may still go through.
-    if (isPaymentOpen()) return;
+    if (purchase.view().isOpen) return;
+    let claim: string | undefined;
     try {
       setErrMsg("");
       setMissingItemIds([]);
@@ -895,8 +900,11 @@ function useCartControllerState(
         return;
       }
       // What this order is made of; only these lines go once it is paid.
-      const cartLinesBeforeBuy = getCartLines();
-      const { couponCode: couponBeforeBuy } = getCheckoutSelection();
+      const orderLines = getCartLines();
+      const { couponCode: code } = getCheckoutSelection();
+      // Taken before the request: a payment of another tab may have started while the prices were checked.
+      claim = (await purchase.claim({ step: "buying", projectId: projectID ?? "", lines: orderLines, code }))?.orderID;
+      if (claim == null) return;
       const response = await continueToCheckoutAsync({
         ...(paymentMethod != null ? { paymentMethod } : {}),
         shownAmounts,
@@ -948,20 +956,16 @@ function useCartControllerState(
 
       // The cart stays until the order is paid (or placed, for cash on
       // delivery); without an order to ask about it is cleared now.
-      if (
-        !rememberPendingOrder(response, {
-          cartProjectId: getProjectID(),
-          lines: cartLinesBeforeBuy,
-        })
-      ) {
-        await clearCart();
-      } else {
-        rememberOrderCoupon(couponBeforeBuy);
-      }
+      const order = resolvePendingOrder(response, Date.now(), { cartProjectId: getProjectID(), lines: orderLines });
+      await purchase.bought(claim, order);
+      claim = undefined;
+      if (order == null) await clearCart();
       window.location.href = response.url;
     } catch (e: unknown) {
       console.warn("checkout failed", e);
       setErrMsg(resolveCheckoutText("checkoutFailed"));
+    } finally {
+      if (claim != null) await purchase.bought(claim, undefined);
     }
   }
 
@@ -984,7 +988,6 @@ function useCartControllerState(
           : "loading"
         : "ready";
 
-  const openPayment = useOpenPayment();
   const isCheckingOut =
     isContinueToCheckoutLoading || isWaitingForChoice || isCheckingPrices;
 
@@ -1034,6 +1037,7 @@ function useCartControllerState(
     removeCoupon,
     restoreCoupon,
     retryCoupon: askPriceAgain,
+    purchase,
     wallets: {
       mounted: walletsMounted.current && express !== "held",
       inert: cart.walletsInert || unavailable.length > 0 || express === "inert",
@@ -1041,7 +1045,6 @@ function useCartControllerState(
       items: walletItems(view),
       // The wallet gives the e-mail only with the payment, after the sheet showed the price.
       ignoresCoupon: money.isOnlyForBuyer,
-      openPayment,
     },
     countries,
     country: selectedCountry,
@@ -1072,7 +1075,7 @@ function useCartControllerState(
     canCheckout: !(
       status !== "ready" ||
       isCheckingOut ||
-      isPaymentOpen(openPayment) ||
+      isPaymentOpen ||
       selectedCountry == null ||
       unavailable.length > 0
     ),

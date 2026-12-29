@@ -89,7 +89,8 @@ defaults, overridable through `texts`).
   shop can bring have no wallet button: the server refuses such a payment. Goods that are not sent ask for the e-mail and
   show the final amount from the start.
 - **Changed: an `<ApplePayButton>` or `<GooglePayButton>` on a page pays for its own `items`** and leaves the cart alone.
-  Before, it put its items in the place of the cart.
+  Before, it put its items in the place of the cart, and emptied it after the payment. For a cart you build yourself, set
+  `isCart`: the paid items then leave the cart.
 - **Changed: what the buyer picks in the sheet stays in the sheet.** The country, the delivery and a code typed there are
   about that one payment. Nothing of it is written to the cart, also when the page closes in the middle.
 - **Fixed: a payment is about the lines the sheet was opened with.** Lines changed meanwhile, for example in another tab,
@@ -98,8 +99,16 @@ defaults, overridable through `texts`).
   shows no page of its own. The button then says that the payment is being confirmed. When that takes long, the text asks the
   buyer not to pay again, and the cart is emptied later by itself. `apple_pay_result` says `success` only for a paid order.
 - **Fixed: one payment at a time.** While nobody knows how a payment with Apple Pay or Google Pay ended, the wallet buttons,
-  the other express buttons and the checkout button wait, in every tab of the browser. After 45 seconds the buyer decides,
-  and reads what may happen.
+  the other express buttons and the checkout button wait, in every tab of the browser, also after a reload and after the way
+  back from the bank. One message says where the payment stands and what the buyer can do: check it, complete it at the bank,
+  or pay another way. The last one first cancels the earlier payment; when that cannot be confirmed, the buyer reads that
+  both can be charged. A payment that was accepted is never offered again before it is known.
+- **Fixed: the amount, its currency and the code belong to the open sheet.** When the code or the country of the cart is
+  changed from outside meanwhile, nothing is charged before the buyer agrees again.
+- **Fixed: a refused card is not a success.** When only another page of the payment provider is left, the sheet says so and
+  the buyer opens it themselves.
+- **Fixed: deliveries in the sheets.** Goods for a pickup point are not paid without one. The sheet offers the chosen delivery,
+  one of each kind and then the nearest points. All lines of the address reach the order.
 - **Fixed: Google Pay takes the payment inside its sheet**, as Google asks for with a delivery (`PAYMENT_AUTHORIZATION`). A
   refused card, a changed price or a delivery that is gone is said there, and the buyer can try again.
 - **Fixed: Google Pay opens for goods that are not sent**, such as e-books and services. Google refused the request of 1.61
@@ -108,10 +117,12 @@ defaults, overridable through `texts`).
   address, or it did not work. It stays when the button goes away. When no answer comes to the payment, the cart does not
   say that it failed: it asks about the order and then says what happened. New keys of `texts`: `walletCartChanged`,
   `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`,
-  `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletBusy`. New words: `expressPendingLong`.
+  `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletBusy`, `walletAsking`, `walletAtBank`, `walletOtherPage`,
+  `walletTwice`, `walletEnded`, `walletNoPoint`, `walletFinish`, `walletAnotherWay`, `walletCheck`, `walletContact`,
+  `walletCodeUnchecked`, `walletDeliveryReplaced`. New words: `expressPendingLong`.
 - **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
-  buyer's language; both sheets add up to their total, also when the page still has an older price. Apple Pay names the days
-  of a delivery only when the shop has set them; before, it was told -1 days.
+  buyer's language; both sheets add up to their total, also when the page still has an older price. Apple Pay shows the name
+  of the shop next to the total, and real dates of a delivery only when the shop has set its days.
 - **Fixed: a phone on its side** shows why the goods cannot be delivered, with "Check again" when that was not known.
 - **Fixed: your statistics** get no false "removed from cart" and "added to cart" from a press on Apple Pay any more.
 - **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
@@ -1309,10 +1320,13 @@ texts are the `coupon...` keys of `texts`.
   they wait, inert, while it is checked. For anybody else nothing changes.
 - **Apple Pay and Google Pay charge only the amount of their sheet.** When the price changed since, the backend charges
   nothing, and the text under the button says so (`walletPriceChanged`).
-- **An Apple Pay sheet that cannot go on closes.** Every question has a time limit of 15 seconds, the payment 25. Then the
+- **An Apple Pay sheet that cannot go on closes.** Every question and the payment have a time limit of 25 seconds. Then the
   text under the button says that the payment failed (`expressFailed`). A payment without an answer is looked up first
-  (`walletChecking`), and only then the buyer reads what happened (`expressConfirmed`, `expressFailed` or, when it cannot be
-  found out, `walletUnchecked`).
+  (`walletChecking`), and only then the buyer reads what happened (`expressConfirmed`, `expressFailed` or, while it cannot be
+  found out, `walletUnchecked` with a button to check again).
+- **What became of a payment** is one block, `[data-bitsnap-checkout-part="purchase"]`, under the express buttons of the cart
+  or under a button of your own. `data-bitsnap-checkout-purchase` names the state (for example `confirming`, `bank`,
+  `unchecked`, `paid`); its buttons are in `[data-bitsnap-checkout-part="purchase-actions"]`.
 - **The Bitsnap API must know coupon links first.** Against an older API the cart cannot show what the code gives: it says
   that the code is checked at the payment.
 

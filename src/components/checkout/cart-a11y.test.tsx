@@ -394,37 +394,43 @@ describe("cart line removal", () => {
   });
 });
 
-describe("Google Pay status", () => {
-  it("announces the confirmation with a visually hidden status beside a spinner (S2)", async () => {
-    const { WalletStatus } = await import("./WalletStatus.tsx");
+describe("what became of a payment", () => {
+  it("is said in one region that is there before it has a text, and stays through every state", async () => {
+    const { PurchaseStatus } = await import("./PurchaseStatus.tsx");
     const { CheckoutTextsProvider } = await import("./texts.context.tsx");
+    const { purchaseOf } = await import("./CartProvider.tsx");
     const container = doc().createElement("div");
     doc().body.appendChild(container);
     const root = createRoot(container);
     roots.push(root);
-    const render = (busy: boolean, locale = "en-US") =>
+    const purchase = purchaseOf("a-button");
+    const render = (locale: string) =>
       React.act(async () =>
         root.render(
           <CheckoutTextsProvider locale={locale}>
-            <WalletStatus busy={busy} />
+            <PurchaseStatus purchase={purchase} />
           </CheckoutTextsProvider>,
         ),
       );
 
-    await render(false);
-    const status = container.querySelector<HTMLElement>('[data-bitsnap-checkout-part="wallet-busy"]')!;
-    assert.equal(status.getAttribute("role"), "status", "the live region is on the page before the payment");
-    assert.equal(status.textContent, "");
-    assert.equal(status.children.length, 0, "empty, so cart.css hides it");
-
-    await render(true);
-    assert.ok(container.querySelector('[data-bitsnap-checkout-part="wallet-busy"]') === status, "the same region");
-    assert.equal(status.querySelector('[data-bitsnap-checkout-part="sr"]')?.textContent, "Confirming your payment…");
-    assert.equal(status.querySelector(".bsc-spinner")?.getAttribute("aria-hidden"), "true");
-    assert.equal(status.closest("[data-bitsnap-checkout]"), null, "no checkout root: the part attribute styles it");
-
-    await render(true, "pl-PL");
-    assert.equal(status.querySelector('[data-bitsnap-checkout-part="sr"]')?.textContent, "Potwierdzamy płatność…");
+    await render("en-US");
+    const status = container.querySelector<HTMLElement>("[role=status]")!;
+    assert.deepEqual([status.textContent, status.children.length], ["", 0]);
+    assert.equal(status.closest("[data-bitsnap-checkout]"), null, "no checkout root: the part attributes style it");
+    for (const [news, text, isWaiting, actions] of [
+      ["confirming", "Confirming your payment…", true, 0],
+      ["accepted", "Your payment was accepted", false, 1],
+      ["unchecked", "We still don't know", false, 2],
+      ["paid", "Payment confirmed", false, 0],
+    ] as const) {
+      await React.act(async () => purchase.say(news));
+      assert.ok(container.querySelector("[role=status]") === status, "the same region");
+      assert.ok(status.textContent!.startsWith(text), status.textContent!);
+      assert.equal(status.querySelector(".bsc-spinner")?.getAttribute("aria-hidden"), isWaiting ? "true" : undefined);
+      assert.equal(container.querySelectorAll("button").length, actions);
+    }
+    await render("pl-PL");
+    assert.equal(status.textContent, "Płatność potwierdzona. Dziękujemy!");
   });
 });
 

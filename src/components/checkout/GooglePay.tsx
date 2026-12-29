@@ -16,8 +16,8 @@ import { googlePayment, googlePayRequest, googlePaySheet } from "./google.pay.ma
 import { currentProjectID } from "./project-id";
 import { useWallet, waitingPlace } from "./use-wallet";
 import { formatCurrency } from "./lib/round.number";
+import { PURCHASE_TEXTS, PurchaseStatus } from "./PurchaseStatus";
 import { failureOf, type WalletSession } from "./wallet-session";
-import { WALLET_TEXTS, WalletStatus } from "./WalletStatus";
 
 export type Props = {
   test?: boolean;
@@ -36,6 +36,11 @@ export type Props = {
     isDeliverable?: boolean;
     metadata?: { [key: string]: string | undefined };
   }[];
+  /**
+   * The items are the ones of the cart, for a cart you build yourself: once they are paid they leave it. Without it the
+   * button pays for its own items, and the cart stays as it is. The buttons of `<BitsnapCheckout>` need no setting.
+   */
+  isCart?: boolean;
   /**
    * Usage statistics for your Bitsnap dashboard. On by default; `false` turns
    * it off. Inside `<BitsnapCheckout>` the checkout's setting applies unless
@@ -63,27 +68,34 @@ function googlePayButtonComponent() {
   return googlePayButton;
 }
 
+/** The sheet stays open and says why. */
+const refusal = (intent: "SHIPPING_OPTION" | "PAYMENT_AUTHORIZATION", message: string) => ({
+  transactionState: "ERROR" as const,
+  error: { reason: intent === "SHIPPING_OPTION" ? ("SHIPPING_OPTION_INVALID" as const) : ("OTHER_ERROR" as const), intent, message },
+});
+
 function GooglePayButtonComponent({
   items,
   style,
   buttonColor,
   buttonSizeMode,
   test,
+  isCart,
 }: Props) {
   const { getGooglePayShop } = useCartProvider();
   const instrument = useInstrumentContext();
   const { data: shop } = useQuery({ queryKey: ["google-pay-shop"], queryFn: getGooglePayShop });
-  const wallet = useWallet("google", items, shop != null);
-  const { quote, place, failure, setFailure, start, follow, explain, text, locale } = wallet;
-  const [isPaying, setIsPaying] = React.useState(false);
+  const wallet = useWallet({ items, isAvailable: shop != null, isCart });
+  const { quote, place, purchase, isAlone, start, explain, text, locale } = wallet;
   /** The payment of the open sheet, and where the buyer finishes it once the sheet is gone. */
   const payment = React.useRef<WalletSession>(undefined);
   const finishAt = React.useRef<string>(undefined);
   // Google's button keeps the callbacks it was made with, so what changes later is read from here.
   const now = React.useRef({ items, quote });
   now.current = { items, quote };
+  const status = isAlone ? <PurchaseStatus purchase={purchase} /> : null;
   if (shop == null || quote == null) {
-    return failure == null ? null : <WalletStatus failure={failure} />;
+    return shop == null ? null : status;
   }
 
   /** The sheet is gone. */
@@ -97,7 +109,9 @@ function GooglePayButtonComponent({
   /** What the sheet says about a payment that did not go through. */
   async function reasonInSheet(error: unknown, session: WalletSession): Promise<string> {
     const why = failureOf(error);
-    if (why !== "price") return text(WALLET_TEXTS[why]);
+    if (why === "unknown") return text("walletChecking");
+    if (why === "busy") return text(PURCHASE_TEXTS[purchase.view().news ?? why]);
+    if (why !== "price") return text(PURCHASE_TEXTS[why]);
     try {
       // The sheet of goods that are not sent has no way to show another total.
       const { totalMinor, currency } = await session.priceNow();
@@ -109,32 +123,26 @@ function GooglePayButtonComponent({
 
   /** The buyer picked an address or a delivery, also what the sheet opens with. */
   const onChange: ButtonProps["onPaymentDataChanged"] = async ({ shippingAddress, shippingOptionData }) => {
-    const { items, quote: { currency } = quote } = now.current;
-    sendAnalyticEvent({
-      event: "initiateCheckout",
-      items: items.map(({ id, name, price, quantity }) => ({ id, name, price, quantity, currency })),
-    });
-    reportCheckoutStarted({ currency, items: walletEventItems(items) });
     try {
       if (payment.current == null) throw new Error("the sheet is closed");
-      const now = await payment.current.choose({
+      const answer = await payment.current.choose({
         ...(shippingAddress?.countryCode ? { country: shippingAddress.countryCode } : {}),
         ...(shippingAddress?.postalCode ? { postCode: shippingAddress.postalCode } : {}),
         ...(shippingOptionData?.id ? { deliveryMethod: shippingOptionData.id } : {}),
       });
-      setFailure(undefined);
-      const { transactionInfo, shippingOptionParameters } = googlePaySheet(now, wallet);
+      purchase.say(undefined);
+      const { transactionInfo, shippingOptionParameters } = googlePaySheet(answer, wallet);
       return { newTransactionInfo: transactionInfo, newShippingOptionParameters: shippingOptionParameters };
     } catch (error) {
       console.warn("no total for the choice in the Google Pay sheet", error);
       // The sheet may not go on with the last total. The buyer can pick again in it, and reads the same when they leave it.
       const why = failureOf(error);
-      setFailure(why === "failed" ? undefined : why);
+      if (why !== "failed") explain(error);
       return {
         error: {
           reason: why === "delivery" ? "SHIPPING_ADDRESS_UNSERVICEABLE" : "OTHER_ERROR",
           intent: "SHIPPING_ADDRESS",
-          message: text(WALLET_TEXTS[why]),
+          message: text(why === "unknown" ? "expressFailed" : PURCHASE_TEXTS[why]),
         },
       };
     }
@@ -142,6 +150,7 @@ function GooglePayButtonComponent({
 
   const GooglePayButton = googlePayButtonComponent();
   return (
+    <>
     <React.Suspense fallback={null}>
       <span {...waitingPlace(place)}>
         <GooglePayButton
@@ -150,8 +159,15 @@ function GooglePayButtonComponent({
           style={style}
           existingPaymentMethodRequired={true}
           onClick={() => {
-            setFailure(undefined);
-            payment.current = start(quote);
+            const { items, quote: opensWith = quote } = now.current;
+            payment.current = start(opensWith);
+            if (payment.current == null) return;
+            const { currency } = opensWith;
+            sendAnalyticEvent({
+              event: "initiateCheckout",
+              items: items.map(({ id, name, price, quantity }) => ({ id, name, price, quantity, currency })),
+            });
+            reportCheckoutStarted({ currency, items: walletEventItems(items) });
             instrument.track("payment_method_selected", {
               gateway: "google_pay",
               method: "google_pay",
@@ -160,7 +176,7 @@ function GooglePayButtonComponent({
           onCancel={leave}
           onError={(error) => {
             // Also called when the button cannot load: nobody pressed it then. The payment itself ends in the sheet.
-            if (payment.current != null && finishAt.current == null) void explain(error);
+            if (payment.current != null && finishAt.current == null) explain(error);
             leave();
           }}
           environment={test === true ? "TEST" : "PRODUCTION"}
@@ -174,33 +190,23 @@ function GooglePayButtonComponent({
             });
             const session = payment.current;
             if (session == null) return { transactionState: "ERROR" };
-            setIsPaying(true);
             try {
-              const { redirectURL } = await session.pay(googlePayment(paymentData));
-              finishAt.current = redirectURL;
-              if (redirectURL == null) void follow(session, "confirming");
-              else setFailure(undefined);
+              const { url, isAccepted } = await session.pay(googlePayment(paymentData));
+              // The card was refused. The sheet and the text under the button say so, and the buyer opens the other page.
+              if (!isAccepted) return refusal("PAYMENT_AUTHORIZATION", text("walletOtherPage"));
+              finishAt.current = url;
               return { transactionState: "SUCCESS" };
             } catch (error) {
-              void explain(error, session);
-              const isMethod = failureOf(error) === "method";
-              return {
-                transactionState: "ERROR",
-                error: {
-                  reason: isMethod ? "SHIPPING_OPTION_INVALID" : "OTHER_ERROR",
-                  intent: isMethod ? "SHIPPING_OPTION" : "PAYMENT_AUTHORIZATION",
-                  message: await reasonInSheet(error, session),
-                },
-              };
-            } finally {
-              setIsPaying(false);
+              explain(error);
+              return refusal(failureOf(error) === "method" || failureOf(error) === "point" ? "SHIPPING_OPTION" : "PAYMENT_AUTHORIZATION", await reasonInSheet(error, session));
             }
           }}
           onLoadPaymentData={leave}
         />
       </span>
-      <WalletStatus busy={isPaying} failure={failure} />
     </React.Suspense>
+    {status}
+    </>
   );
 }
 

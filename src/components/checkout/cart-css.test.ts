@@ -974,8 +974,9 @@ describe("cart.css express divider (N1, N2, N6)", () => {
             <div data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn">${buttons.google ?? ""}</div>
             <div data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn bsc-express-wide">${buttons.wide ?? ""}</div>
           </div>
-          <p class="bsc-or" data-bitsnap-checkout-divider=""><span class="bsc-or-line"></span>or<span class="bsc-or-line"></span></p>
         </div>
+        <div data-bitsnap-checkout-part="purchase"><p role="status" data-bitsnap-checkout-part="wallet-busy"></p></div>
+        <p class="bsc-or" data-bitsnap-checkout-divider=""><span class="bsc-or-line"></span>or<span class="bsc-or-line"></span></p>
       </div>
     </div>`);
     for (const name of define) window.customElements.define(name, class extends window.HTMLElement {});
@@ -997,10 +998,6 @@ describe("cart.css express divider (N1, N2, N6)", () => {
 
   it("hides the divider when a wrapper holds only status or error text, which still takes its row", () => {
     assert.deepEqual(express({ google: GOOGLE_NOT_READY, wide: ERROR_ONLY }), { divider: "none", collapsed: false });
-    // Why a payment failed, under a button that is gone; empty, it takes no room.
-    const status = (text: string) => `<span role="status" data-bitsnap-checkout-part="wallet-busy">${text}</span>`;
-    assert.deepEqual(express({ apple: status("Failed") }), { divider: "none", collapsed: false });
-    assert.deepEqual(express({ apple: status("") }), { divider: "none", collapsed: true });
   });
 
   it("shows the divider under any real express button", () => {
@@ -1019,7 +1016,7 @@ describe("cart.css express divider (N1, N2, N6)", () => {
   it("gives a wallet that will not show no room in the row, so Apple Pay takes the row (step 20)", () => {
     const { window } = new JSDOM(`<div data-bitsnap-checkout="root"><div class="bsc-wallets">
       <div id="apple" data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn"><apple-pay-button></apple-pay-button></div>
-      <div id="waiting" data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn"><span style="display: contents">${GOOGLE_NOT_READY}</span><span data-bitsnap-checkout-part="wallet-busy" role="status"></span></div>
+      <div id="waiting" data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn"><span style="display: contents">${GOOGLE_NOT_READY}</span></div>
       <div id="google" data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn"><div class="google-pay-button-container"><button type="button"></button></div></div>
       <div data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn bsc-express-wide">
         <div data-bitsnap-express="inpostPay"><inpost-izi-button id="unloaded"></inpost-izi-button></div>
@@ -1054,18 +1051,21 @@ describe("cart.css standalone express parts (S2, S4)", () => {
     assert.equal(cart.get("text-align"), "center");
   });
 
-  it("shows the Google Pay spinner outside the cart and hides its status text visually", () => {
-    const { window } = new JSDOM(`<span id="idle" data-bitsnap-checkout-part="wallet-busy" role="status"></span>
-      <span id="busy" data-bitsnap-checkout-part="wallet-busy" role="status"><span class="bsc-spinner" aria-hidden="true"></span><span data-bitsnap-checkout-part="sr">Confirming</span></span>`);
+  it("what became of a payment outside the cart: no room while there is nothing to say, but known to a screen reader", () => {
+    const region = (id: string, news: string, inside: string) =>
+      `<div id="${id}" data-bitsnap-checkout-part="purchase"${news}><p data-bitsnap-checkout-part="wallet-busy" role="status">${inside}</p></div>`;
+    const { window } = new JSDOM(
+      region("idle", "", "") + region("busy", ' data-bitsnap-checkout-purchase="confirming"', '<span class="bsc-spinner" aria-hidden="true"></span>Confirming'),
+    );
     const doc = window.document;
-    assert.equal(cascade(doc.getElementById("idle")!).get("display"), "none", "an idle status takes no space");
-    assert.equal(cascade(doc.getElementById("busy")!).get("display"), "flex");
+    const idle = cascade(doc.getElementById("idle")!);
+    assert.deepEqual([idle.get("position"), idle.get("clip-path"), idle.get("width")], ["absolute", "inset(50%)", "1px"]);
+    assert.notEqual(idle.get("display"), "none", "a region that comes with its text is often silent");
+    const busy = cascade(doc.getElementById("busy")!);
+    assert.deepEqual([busy.get("display"), busy.get("position")], ["grid", undefined]);
     const spinner = cascade(doc.querySelector("#busy .bsc-spinner")!);
     assert.equal(spinner.get("width"), "16px");
     assert.match(spinner.get("animation") ?? "", /^bitsnap-cart-spin /);
-    const text = cascade(doc.querySelector('#busy [data-bitsnap-checkout-part="sr"]')!);
-    assert.equal(text.get("position"), "absolute !important");
-    assert.equal(text.get("clip-path"), "inset(50%) !important");
   });
 
   it("hides the empty-cart announcement visually inside the cart (N7)", () => {

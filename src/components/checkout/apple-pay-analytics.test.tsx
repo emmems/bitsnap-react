@@ -45,12 +45,13 @@ let React: typeof import("react");
 let createRoot: typeof import("react-dom/client").createRoot;
 let ApplePayButton: typeof import("./ApplePay.tsx").default;
 let setProjectID: typeof import("./CartProvider.tsx").setProjectID;
+let purchaseOf: typeof import("./CartProvider.tsx").purchaseOf;
 
 before(async () => {
   React = await import("react");
   createRoot = (await import("react-dom/client")).createRoot;
   ApplePayButton = (await import("./ApplePay.tsx")).default;
-  ({ setProjectID } = await import("./CartProvider.tsx"));
+  ({ setProjectID, purchaseOf } = await import("./CartProvider.tsx"));
 });
 
 const product = { id: "prod1", ownerID: "o", name: "Mug", description: null, price: 2500, currency: "PLN", metadata: {}, image_url: null };
@@ -79,6 +80,8 @@ beforeEach(() => {
   orderStatus = undefined;
   charges = [];
   FakeApplePaySession.instances = [];
+  page.win.localStorage.clear();
+  purchaseOf("bitsnap-button-order:prod1").say(undefined);
   page.win.localStorage.setItem("checkout", JSON.stringify({ products: [] }));
   setProjectID(TEST_KEY);
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
@@ -197,7 +200,10 @@ describe("ApplePayButton analytics", () => {
       const seen = collector();
       const session = await start({ onEvent: seen.onEvent });
       const setTimer = globalThis.setTimeout;
-      globalThis.setTimeout = ((run: () => void, ms = 0) => setTimer(run, ms >= 1000 ? ms / 200 : ms)) as typeof setTimeout;
+      globalThis.setTimeout = ((run: () => void, ms = 0) => setTimer(run, ms / 200)) as typeof setTimeout;
+      const now = Date.now;
+      const from = now();
+      Date.now = () => from + (now() - from) * 200;
       try {
         await React.act(async () => {
           await (session.onpaymentauthorized as (e: unknown) => Promise<void>)({
@@ -214,6 +220,7 @@ describe("ApplePayButton analytics", () => {
         await settle();
       } finally {
         globalThis.setTimeout = setTimer;
+        Date.now = now;
       }
       assert.deepEqual(seen.named("apple_pay_result").map((e) => e.props), expected);
     });

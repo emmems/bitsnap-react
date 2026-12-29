@@ -274,6 +274,26 @@ export type CheckoutTexts = {
   walletChecking: string;
   /** And it could not be found out. */
   walletUnchecked: string;
+  /** The buyer asked about the payment, or wants to end it. */
+  walletAsking: string;
+  /** The bank wants the buyer, and they came back without it. */
+  walletAtBank: string;
+  /** The wallet's card was refused, and the payment provider has a page for another way. */
+  walletOtherPage: string;
+  /** The earlier payment could not be ended, so both can be charged. */
+  walletTwice: string;
+  /** The earlier payment was ended, because the buyer wants to pay another way. */
+  walletEnded: string;
+  /** A parcel to a locker without a locker. */
+  walletNoPoint: string;
+  /** Link to the page where the payment is finished. */
+  walletFinish: string;
+  /** Button: end this payment and pay another way. */
+  walletAnotherWay: string;
+  /** Button: ask about the payment now. */
+  walletCheck: string;
+  /** Link to the seller's e-mail. */
+  walletContact: string;
   /** Google's sheet cannot show another total: `{amount}` is the new one. */
   walletNewPrice: string;
   /** The shop took the chosen delivery off while the sheet was open, so nothing was charged. */
@@ -282,6 +302,10 @@ export type CheckoutTexts = {
   walletBusy: string;
   /** Apple's sheet, under the field with a code that does not work for this cart. */
   walletCodeInvalid: string;
+  /** The same place, when the code could not be checked. */
+  walletCodeUnchecked: string;
+  /** In the sheet, under a delivery that came in the place of the chosen one. */
+  walletDeliveryReplaced: string;
   /** A line of the sheet: the products together. */
   walletSubtotal: string;
   /** Status after the provider confirmed the payment. */
@@ -452,8 +476,20 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletNoDelivery: "We don't deliver to this address. Choose another address or go to checkout.",
     walletFree: "These products are free now, so we didn't charge you. To order them, contact the seller.",
     walletChecking: "We don't know yet if the payment went through. We're checking it, so don't pay again now.",
-    walletUnchecked: "We don't know if the payment went through. Before you pay again, check if you got an order confirmation by e-mail.",
+    walletUnchecked: "We still don't know if the payment went through. Check it again before you pay another way.",
+    walletAsking: "Checking the payment…",
+    walletAtBank: "This payment isn't finished. You can complete it on the bank's page.",
+    walletOtherPage: "The card was declined, so we didn't charge you. You can pay on the payment provider's page.",
+    walletTwice: "We couldn't cancel the earlier payment. If you pay again, you may be charged twice.",
+    walletEnded: "The earlier payment is cancelled and you weren't charged. You can pay again.",
+    walletNoPoint: "This delivery needs a pickup point, so we didn't charge you. Choose one and pay again.",
+    walletFinish: "Complete payment",
+    walletAnotherWay: "Pay another way",
+    walletCheck: "Check the payment",
+    walletContact: "Email the seller",
     walletCodeInvalid: "This code doesn't work for this cart.",
+    walletCodeUnchecked: "We couldn't check the code. Try again.",
+    walletDeliveryReplaced: "The delivery you chose earlier isn't available here.",
     walletNewPrice: "The price has changed, so we didn't charge you. The new total is {amount}. Close this window and pay again.",
     walletMethodGone: "This delivery option is no longer available, so we didn't charge you. Choose another one and pay again.",
     walletBusy: "Another payment is in progress. Wait until it ends before you pay.",
@@ -619,8 +655,20 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletNoDelivery: "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.",
     walletFree: "Te produkty są teraz za darmo, więc nic nie pobraliśmy. Żeby je zamówić, napisz do sprzedawcy.",
     walletChecking: "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.",
-    walletUnchecked: "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.",
+    walletUnchecked: "Nadal nie wiemy, czy płatność przeszła. Sprawdź ją jeszcze raz, zanim zapłacisz inaczej.",
+    walletAsking: "Sprawdzamy płatność…",
+    walletAtBank: "Ta płatność nie jest dokończona. Możesz ją dokończyć na stronie banku.",
+    walletOtherPage: "Karta została odrzucona, więc nic nie pobraliśmy. Możesz zapłacić na stronie operatora płatności.",
+    walletTwice: "Nie udało się anulować poprzedniej płatności. Jeśli zapłacisz jeszcze raz, możesz zapłacić dwa razy.",
+    walletEnded: "Poprzednia płatność jest anulowana i nic nie pobraliśmy. Możesz zapłacić jeszcze raz.",
+    walletNoPoint: "Do tej dostawy trzeba wybrać punkt odbioru, więc nic nie pobraliśmy. Wybierz go i zapłać jeszcze raz.",
+    walletFinish: "Dokończ płatność",
+    walletAnotherWay: "Zapłać inaczej",
+    walletCheck: "Sprawdź płatność",
+    walletContact: "Napisz do sprzedawcy",
     walletCodeInvalid: "Ten kod nie działa dla tego koszyka.",
+    walletCodeUnchecked: "Nie udało się sprawdzić kodu. Spróbuj jeszcze raz.",
+    walletDeliveryReplaced: "Wybrana wcześniej dostawa nie jest tu dostępna.",
     walletNewPrice: "Cena się zmieniła, więc nic nie pobraliśmy. Nowa kwota to {amount}. Zamknij to okno i zapłać jeszcze raz.",
     walletMethodGone: "Ta dostawa nie jest już dostępna, więc nic nie pobraliśmy. Wybierz inną i zapłać jeszcze raz.",
     walletBusy: "Trwa już inna płatność. Poczekaj, aż się skończy, zanim zapłacisz.",

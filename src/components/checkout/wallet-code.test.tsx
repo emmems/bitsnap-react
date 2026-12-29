@@ -251,7 +251,6 @@ describe("Apple Pay that cannot go on says so", () => {
     "the merchant is not confirmed": ["onvalidatemerchant", { validationURL: "https://apple.example" }],
     "no total for the address": ["onshippingcontactselected", { shippingContact: { countryCode: "DE", postalCode: "10115" } }],
     "no total for the delivery": ["onshippingmethodselected", { shippingMethod: { identifier: "dm_1" } }],
-    "no total for another code": ["oncouponcodechanged", { couponCode: "zima" }],
   } as const;
   for (const [name, [step, event]] of Object.entries(steps)) {
     it(`${name}: the sheet closes once`, async () => {

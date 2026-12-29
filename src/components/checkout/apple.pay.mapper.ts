@@ -1,33 +1,46 @@
 import { create } from "@bufbuild/protobuf";
 import { AddressSchema, BillingAddressSchema } from "src/gen/proto/common/v1/address_pb";
-import { OneClickAuthorizePaymentRequest_Gateway } from "src/gen/proto/public/v1/public_api_pb";
+import { OneClickAuthorizePaymentRequest_Gateway, type DeliveryMethod } from "src/gen/proto/public/v1/public_api_pb";
 import type { CheckoutTextKey } from "./texts";
-import { sheetLines, sheetPrice, type WalletPayment, type WalletQuote } from "./wallet-session";
+import { addressLines, methodNote, sheetLines, sheetPrice, type WalletPayment, type WalletQuote } from "./wallet-session";
 
-type Text = (key: CheckoutTextKey) => string;
+/** `merchantName`: the shop as the buyer knows it. Apple wants the name of who is paid next to the total. */
+export type AppleWords = { text: (key: CheckoutTextKey) => string; merchantName: string | undefined };
 
-const inDays = (days: number) => ({ days, hours: 0, months: 0, years: 0 });
+/** `YYYY-MM-DD`, or nothing for a day that does not exist. Apple counts months and days from 1. */
+function dayOf(date: string | undefined) {
+  const [years, months, days] = (/^(\d{4})-(\d{2})-(\d{2})$/.exec(date ?? "") ?? []).slice(1).map(Number);
+  if (years == null || months == null || days == null) return undefined;
+  const day = new Date(Date.UTC(years, months - 1, days));
+  return day.getUTCMonth() === months - 1 && day.getUTCDate() === days ? { years, months, days, hours: 0 } : undefined;
+}
+
+/** The days the shop delivers on. The server counts them, because the buyer's own clock can be in another time zone. */
+function datesOf({ minDate, maxDate }: DeliveryMethod) {
+  const startDateComponents = dayOf(minDate);
+  const endDateComponents = dayOf(maxDate);
+  return startDateComponents != null && endDateComponents != null && minDate! <= maxDate!
+    ? { dateComponentsRange: { startDateComponents, endDateComponents } }
+    : {};
+}
 
 /** What a sheet shows: the first one, and the answer to every change in it. */
-export function applePaySheet(quote: WalletQuote, text: Text) {
+export function applePaySheet(quote: WalletQuote, { text, merchantName }: AppleWords) {
   return {
-    total: { amount: sheetPrice(quote.totalMinor), label: text("paymentForCart"), type: "final" as const },
+    total: { amount: sheetPrice(quote.totalMinor), label: merchantName ?? text("paymentForCart"), type: "final" as const },
     lineItems: sheetLines(quote, text).map(({ label, minor }) => ({ label, amount: sheetPrice(minor), type: "final" as const })),
-    shippingMethods: quote.methods.map(({ id, name, description, amount, minDays, maxDays }) => ({
-      identifier: id,
-      label: name,
-      detail: description ?? "",
-      amount: sheetPrice(amount),
-      // The server says -1 for days the shop has not set; the sheet would show a date in the past.
-      ...(minDays! >= 0 && maxDays! > 0 && minDays! <= maxDays!
-        ? { dateComponentsRange: { startDateComponents: inDays(minDays!), endDateComponents: inDays(maxDays!) } }
-        : {}),
+    shippingMethods: quote.methods.map((method) => ({
+      identifier: method.id,
+      label: method.name,
+      detail: methodNote(quote, method, text),
+      amount: sheetPrice(method.amount),
+      ...datesOf(method),
     })),
   };
 }
 
-export function applePayRequest(quote: WalletQuote, text: Text): ApplePayJS.ApplePayPaymentRequest {
-  const { shippingMethods, ...sheet } = applePaySheet(quote, text);
+export function applePayRequest(quote: WalletQuote, words: AppleWords): ApplePayJS.ApplePayPaymentRequest {
+  const { shippingMethods, ...sheet } = applePaySheet(quote, words);
   const address: ApplePayJS.ApplePayContactField[] = ["name", "email", "postalAddress", "phone"];
   return {
     countryCode: quote.country,
@@ -50,7 +63,7 @@ const nameOf = (contact: ApplePayJS.ApplePayPaymentContact | undefined) =>
 
 const addressOf = (contact: ApplePayJS.ApplePayPaymentContact | undefined) => ({
   name: nameOf(contact),
-  line1: contact?.addressLines?.[0] ?? "",
+  ...addressLines(contact?.addressLines),
   city: contact?.locality ?? "",
   country: contact?.countryCode ?? "",
   zipCode: contact?.postalCode ?? "",

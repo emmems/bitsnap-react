@@ -13,7 +13,7 @@ import { formatCurrency } from "./lib/round.number";
 import { PaymentMethodChoice } from "./PaymentMethodChoice";
 import { FooterSkeleton } from "./Skeleton";
 import type { CheckoutTextKey } from "./texts";
-import { WalletFailures, WalletStatus, type Failures } from "./WalletStatus";
+import { IsInCart, PurchaseStatus } from "./PurchaseStatus";
 import {
   useCheckoutText,
   useCheckoutTextResolver,
@@ -89,6 +89,7 @@ export function CartOptions() {
       lines,
       unavailable,
       wallets,
+      purchase,
       countries,
       country,
       isCountryMissing,
@@ -106,12 +107,6 @@ export function CartOptions() {
     shown,
   } = useCheckoutBlock();
   const { coupon } = money;
-  const walletFailures = React.useState<Failures>();
-  const [failures, setFailures] = walletFailures;
-  // This tab says what became of its own payment; the one of another tab is said once, for all buttons.
-  const said = failures?.apple ?? failures?.google;
-  const openElsewhere = said == null && wallets.openPayment !== "mine" ? wallets.openPayment : undefined;
-  const walletNews = said ?? openElsewhere;
   const walletsNoteId = React.useId();
   const text = useCheckoutTextResolver();
   const walletsRef = React.useRef<HTMLDivElement>(null);
@@ -145,8 +140,8 @@ export function CartOptions() {
       return;
     }
     // A payment that went through emptied the cart: the text about it is not about the next cart.
-    return () => setFailures(undefined);
-  }, [hasLines, setFailures]);
+    return () => purchase.say(undefined);
+  }, [hasLines, purchase]);
 
   const options = useCheckoutSlot("options");
   const countryLabel = useCheckoutSlot("countryLabel");
@@ -154,20 +149,17 @@ export function CartOptions() {
   const walletsUpdatingText = useCheckoutText("walletsUpdating");
   const orText = useCheckoutText("orDivider");
 
-  if (!shown) {
-    // The cart is empty: what became of a payment that had no answer is still said.
-    return <WalletStatus failure={walletNews} />;
-  }
   const hasCountries = countries != null && countries.length > 1;
   const showWalletsNote = wallets.inert && unavailable.length === 0;
 
   return (
     <div
       data-bitsnap-checkout-slot="options"
+      data-bitsnap-checkout-empty={shown ? undefined : ""}
       className={cx("bsc-options", options.className)}
       style={options.style}
     >
-      {wallets.mounted && (
+      {shown && wallets.mounted && (
         // cart.css collapses this block when it shows nothing and shows the
         // "or" divider only under a real express button (`:has()`, N1, N2).
         <div className="bsc-express">
@@ -191,17 +183,16 @@ export function CartOptions() {
             }
           >
             <React.Suspense fallback={null}>
-              <WalletFailures.Provider value={walletFailures}>
+              <IsInCart.Provider value={true}>
                 <CartExpressArea
                   locale={locale}
                   isApplePayAvailable={isApplePayAvailable}
                   oneClick={wallets.oneClick}
                   items={wallets.items}
                 />
-              </WalletFailures.Provider>
+              </IsInCart.Provider>
             </React.Suspense>
           </div>
-          <WalletStatus failure={openElsewhere} />
           {showWalletsNote && (
             <p
               role="status"
@@ -212,16 +203,19 @@ export function CartOptions() {
               {walletsUpdatingText}
             </p>
           )}
-          <p className="bsc-or" data-bitsnap-checkout-divider="">
-            <span className="bsc-or-line" aria-hidden="true" />
-            {orText}
-            <span className="bsc-or-line" aria-hidden="true" />
-          </p>
         </div>
       )}
-      {!wallets.mounted && <WalletStatus failure={walletNews} />}
+      {/* One region for the whole cart, on the page also when it is empty: it says what became of the payment. */}
+      <PurchaseStatus purchase={purchase} />
+      {shown && wallets.mounted && (
+        <p className="bsc-or" data-bitsnap-checkout-divider="">
+          <span className="bsc-or-line" aria-hidden="true" />
+          {orText}
+          <span className="bsc-or-line" aria-hidden="true" />
+        </p>
+      )}
 
-      {hasCountries && (
+      {shown && hasCountries && (
         <div className="bsc-field">
           <label
             htmlFor={countrySelectorId}
@@ -242,7 +236,7 @@ export function CartOptions() {
         </div>
       )}
 
-      {paymentChoice != null && (
+      {shown && paymentChoice != null && (
         <div ref={paymentMethodsRef} className="bsc-contents">
           <PaymentMethodChoice
             choice={paymentChoice.choice}

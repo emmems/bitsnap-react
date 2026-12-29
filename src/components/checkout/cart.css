@@ -809,7 +809,7 @@
 /* Nothing to show yet (or ever): the block takes no row of the options grid.
  * "Something" is a real express button (the list is the one of the "or"
  * divider below), a status line or the wallets note. */
-[data-bitsnap-checkout] .bsc-express:where(:not(:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty), .bsc-express-status, .bsc-wallets-note, [data-bitsnap-checkout-part="wallet-busy"]:not(:empty)))) {
+[data-bitsnap-checkout] .bsc-express:where(:not(:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty), .bsc-express-status, .bsc-wallets-note))) {
     margin-bottom: -16px;
 }
 
@@ -870,7 +870,7 @@
     color: var(--bsc-muted);
 }
 
-[data-bitsnap-checkout] :where(.bsc-express:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty))) .bsc-or {
+[data-bitsnap-checkout] :where(.bsc-options:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty))) .bsc-or {
     display: flex;
 }
 
@@ -1394,17 +1394,109 @@
     text-align: center;
 }
 
-[data-bitsnap-checkout-part="wallet-busy"] {
-    display: flex;
-    justify-content: center;
+/* What became of the payment (`PurchaseStatus.tsx`): under the wallets of the cart, or under a button on the host page,
+ * so it has no variable without a fallback and takes the colours of the text around it. */
+[data-bitsnap-checkout-part="purchase"] {
+    display: grid;
+    gap: 4px;
     margin-top: 8px;
-    font-size: var(--bsc-t13, 13px);
-    line-height: 1.4;
-    text-align: center;
+    padding: 12px;
+    border: 1px solid var(--bsc-control-border, color-mix(in srgb, currentColor 45%, transparent));
+    border-radius: var(--bsc-radius, 8px);
+    font-size: var(--bsc-t14, 14px);
+    line-height: 1.45;
+    text-align: start;
 }
 
-[data-bitsnap-checkout-part="wallet-busy"]:where(:empty) {
-    display: none;
+/* Nothing to say yet. Not `display: none`: a screen reader has to know the region before its text comes. */
+[data-bitsnap-checkout-part="purchase"]:not([data-bitsnap-checkout-purchase]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* The gap of the options is the margin. */
+[data-bitsnap-checkout] [data-bitsnap-checkout-part="purchase"] {
+    margin-top: 0;
+}
+
+[data-bitsnap-checkout] .bsc-options:where([data-bitsnap-checkout-empty]) {
+    padding-top: 0;
+}
+
+[data-bitsnap-checkout] .bsc-options:where([data-bitsnap-checkout-empty]):where(:not(:has([data-bitsnap-checkout-purchase]))) {
+    padding: 0;
+}
+
+[data-bitsnap-checkout-part="purchase"]:where(:focus-visible) {
+    outline: 2px solid var(--bsc-ring, currentColor);
+    outline-offset: 2px;
+}
+
+[data-bitsnap-checkout-part="wallet-busy"] {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    text-wrap: pretty;
+}
+
+[data-bitsnap-checkout-part="wallet-busy"] > .bsc-spinner {
+    flex: none;
+    align-self: center;
+}
+
+[data-bitsnap-checkout-part="purchase-actions"] {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 20px;
+}
+
+[data-bitsnap-checkout-part="purchase-actions"] > * {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+[data-bitsnap-checkout-part="purchase-actions"] > *:focus-visible {
+    outline: 2px solid var(--bsc-ring, currentColor);
+    outline-offset: 2px;
+}
+
+/* Paid, and the cart is empty: the confirmation comes first and is the largest thing there. */
+[data-bitsnap-checkout] .bsc-scroll:where(:has([data-bitsnap-checkout-purchase="paid"])):where(:has(.bsc-state)) {
+    display: flex;
+    flex-direction: column;
+}
+
+[data-bitsnap-checkout] .bsc-options:where(.bsc-scroll:has(.bsc-state) > :has([data-bitsnap-checkout-purchase="paid"])) {
+    order: -1;
+    padding: 32px 24px 0;
+}
+
+[data-bitsnap-checkout] [data-bitsnap-checkout-purchase="paid"]:where(.bsc-scroll:has(.bsc-state) *) {
+    padding: 0;
+    border: 0;
+    font-size: var(--bsc-t20);
+    font-weight: 600;
+    line-height: 1.3;
+    justify-items: center;
+    text-align: center;
 }
 
 /* ---- Cart trigger (D20) ---------------------------------------------------

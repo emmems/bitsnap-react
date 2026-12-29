@@ -35,8 +35,7 @@ import {
   type CheckoutProduct,
   type GooglePayConfig,
 } from "./validate";
-import { forgetLinkCoupon, ownCartCoupon, takeOrderCoupon, tellCartPaid } from "./link-coupon";
-import { dropOpenPayment, tellOpenPayment } from "./open-payment";
+import { CART_PAID_EVENT, forgetLinkCoupon, ownCartCoupon, rememberPaidCoupon, tellCartPaid } from "./link-coupon";
 import { getLocale, normalizeLocale } from "./locale";
 import {
   readSnapshot as readCartSnapshot,
@@ -46,15 +45,11 @@ import {
   type SnapshotAnswer,
 } from "./cart-snapshot";
 import { useCheckoutTextsConfig } from "./texts.context";
-import {
-  orderStatusFromResponse,
-  reconcilePendingOrder,
-  subtractOrderLines,
-  throttleOrderStatus,
-  type PendingOrderLine,
-  type PendingOrderOutcome,
-} from "./pending-order";
+import { PENDING_ORDER_KEY, orderStatusFromResponse, subtractOrderLines, type PendingOrderLine } from "./pending-order";
 import type { PaymentMethod, PaymentMethodChoice } from "./payment-method";
+import { createPurchase, type OrderEnd, type Purchase, type PurchaseOrder } from "./purchase";
+import { newOrderID } from "./order-id";
+import { within } from "./within";
 import { createWalletAvailability } from "./wallet-availability";
 
 export const MARKETING_AGREEMENT_ID = "__m_a";
@@ -222,25 +217,13 @@ const CartProvider = ({
     if (projectID == null) {
       return;
     }
-    const reconcile = () => {
-      void reconcileOrderOfLastPayment(projectID).then((outcome) => {
-        // An open drawer refetches on focus before the order answers.
-        if (outcome === "paid") {
-          void queryClient.invalidateQueries({ queryKey: ["cart-products"] });
-        }
-      });
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        reconcile();
-      }
-    };
-    reconcile();
-    window.addEventListener("pageshow", reconcile);
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    // An open drawer refetches on focus before the order answers.
+    const refresh = () => void queryClient.invalidateQueries({ queryKey: ["cart-products"] });
+    window.addEventListener(CART_PAID_EVENT, refresh);
+    const stop = purchaseOf().subscribe(() => {});
     return () => {
-      window.removeEventListener("pageshow", reconcile);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener(CART_PAID_EVENT, refresh);
+      stop();
     };
   }, [projectID, queryClient]);
 
@@ -262,18 +245,55 @@ const CartProvider = ({
   );
 };
 
-let reconciling: Promise<PendingOrderOutcome | undefined> | undefined;
+const purchases = new Map<string, Purchase>();
 
-const askAboutOrder = throttleOrderStatus(async (order) => {
-  const status = orderStatusFromResponse(
-    await PublicApiClient.get(HOST).getOrder({
-      id: order.orderId,
-      projectId: order.projectId,
-    }),
-  );
-  if (status === "canceled") dropOpenPayment(order.orderId);
-  return status;
-});
+/** The purchase of the cart, or the one of a button with its own products (`key`). */
+export function purchaseOf(key: string = PENDING_ORDER_KEY): Purchase {
+  let purchase = purchases.get(key);
+  if (purchase == null) {
+    purchase = createPurchase(key, {
+      storage: () => localStorage,
+      locks: typeof navigator === "undefined" ? undefined : navigator.locks,
+      projectID: getProjectID,
+      newOrderID,
+      async look({ orderId, projectId }) {
+        const answer = await within(PublicApiClient.get(HOST).getOrder({ id: orderId, projectId }));
+        const status = orderStatusFromResponse(answer);
+        if (status === "paid" || status === "placed") return "paid";
+        return status === "canceled" ? status : answer.details == null ? "missing" : "open";
+      },
+      async end({ orderId, projectId }) {
+        const { result } = await within(PublicApiClient.get(HOST).endOneClickPayment({ orderId, projectId }));
+        return ORDER_ENDS[result] ?? "open";
+      },
+      // A button with its own products leaves the cart and its code alone.
+      paid: key === PENDING_ORDER_KEY ? removePaidOrder : () => {},
+      listen(changed, arrived, leaving) {
+        const hear = (event: StorageEvent) => {
+          if (event.key == null || event.key === key) changed();
+        };
+        const look = () => {
+          if (document.visibilityState === "visible") arrived();
+        };
+        window.addEventListener("storage", hear);
+        window.addEventListener("pageshow", look);
+        window.addEventListener("pagehide", leaving);
+        document.addEventListener("visibilitychange", look);
+        return () => {
+          window.removeEventListener("storage", hear);
+          window.removeEventListener("pageshow", look);
+          window.removeEventListener("pagehide", leaving);
+          document.removeEventListener("visibilitychange", look);
+        };
+      },
+      isVisible: () => document.visibilityState !== "hidden",
+    });
+    purchases.set(key, purchase);
+  }
+  return purchase;
+}
+/** `EndOneClickPaymentResponse.Result`; anything newer is not an end. */
+const ORDER_ENDS: Partial<Record<number, OrderEnd>> = { 1: "ended", 2: "paid" };
 
 /** What the buyer picked that changes the totals (for cache keys of wallet previews). */
 export function getCheckoutSelection() {
@@ -296,11 +316,13 @@ export const storedCoupon = {
   write: (couponCode: string | undefined): void => saveCheckout({ ...getCheckout(), couponCode }),
 };
 
-/** Removes the lines of a paid order from the cart, with the code of a link it was paid with; what was added since stays. */
-export function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
+/** Takes the lines of a paid order out of the cart, with the code of a link it was paid with; what was added since stays. */
+function removePaidOrder({ lines, code, ts }: PurchaseOrder) {
   const checkout = getCheckout();
   const projectID = getProjectID();
-  const paidWith = takeOrderCoupon(projectID, checkout.couponCode);
+  // An older version did not write down the code of its order.
+  const paidWith = (code === undefined ? checkout.couponCode : code) ?? undefined;
+  if (projectID != null && paidWith != null) rememberPaidCoupon(projectID, paidWith, code === undefined ? Date.now() : ts);
   // Not "removed": the buyer has bought, not changed their mind. A code that came after the order stays.
   const isPaidWithLink =
     projectID != null && checkout.couponCode === paidWith && forgetLinkCoupon(projectID, paidWith, { tell: false });
@@ -311,26 +333,6 @@ export function removeOrderLinesFromCart(lines: PendingOrderLine[]) {
   });
   updateNumberOfProductsInCart();
   if (projectID != null) tellCartPaid(projectID, paidWith);
-}
-
-/** Asks the backend about the order the buyer left for, once at a time. */
-export function reconcileOrderOfLastPayment(
-  projectID: string,
-): Promise<PendingOrderOutcome | undefined> {
-  reconciling ??= reconcilePendingOrder({
-    projectId: projectID,
-    fetchStatus: askAboutOrder,
-    removeLines: removeOrderLinesFromCart,
-  })
-    .catch((e) => {
-      console.warn("cannot check the pending order", e);
-      return undefined;
-    })
-    .finally(() => {
-      reconciling = undefined;
-      tellOpenPayment();
-    });
-  return reconciling;
 }
 
 /**

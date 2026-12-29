@@ -55,6 +55,8 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const applied = (discountMinor: number) => json({ isValid: true, cart: { status: "applied", code: "lato", discountMinor } });
 
+const PAID_ORDER = toBinary(GetOrderResponseSchema, create(GetOrderResponseSchema, { id: "o1", details: { status: "paid" } }));
+
 const roots: Array<{ unmount: () => void }> = [];
 let checks: string[] = [];
 let purchases: { couponCode?: string }[] = [];
@@ -578,14 +580,11 @@ describe("a coupon link and the cart", () => {
     await React.act(async () => void (await Bitsnap.addProductToCart("var1", 2)));
     savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: provider.getCartLines(), ts: Date.now() });
     const shopFetch = globalThis.fetch;
-    const paid = toBinary(GetOrderResponseSchema, create(GetOrderResponseSchema, { id: "o1", details: { status: "paid" } }));
     globalThis.fetch = (async (input: string, init?: RequestInit) =>
-      String(input).includes("/GetOrder") ? new Response(paid as BodyInit, { headers: { "Content-Type": "application/proto" } }) : shopFetch(input, init)) as typeof fetch;
-    let outcome: string | undefined;
+      String(input).includes("/GetOrder") ? new Response(PAID_ORDER as BodyInit, { headers: { "Content-Type": "application/proto" } }) : shopFetch(input, init)) as typeof fetch;
     const told: unknown[] = [];
     page.win.addEventListener(link.LINK_COUPON_REMOVED_EVENT, () => told.push(1));
-    await React.act(async () => void (outcome = await provider.reconcileOrderOfLastPayment(TEST_KEY)));
-    assert.equal(outcome, "paid");
+    await React.act(() => provider.purchaseOf().lookUp());
     assert.deepEqual(stored().products, []);
     assert.equal(stored().couponCode, undefined);
     assert.equal(page.win.localStorage.getItem("bitsnap_link_coupon_cart"), null);
@@ -645,11 +644,13 @@ describe("a coupon link and the cart", () => {
 
     it("is the code the order was made with, not the one of a visit that came while the bank confirmed it", async () => {
       await mount();
-      savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: [], ts: Date.now() });
-      link.rememberOrderCoupon("lato");
+      savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: [], ts: Date.now(), code: "lato" } as never);
       await closePage();
-      const { at } = JSON.parse(page.win.localStorage.getItem("bitsnap_order_coupon")!) as { at: number };
-      provider.removeOrderLinesFromCart([]);
+      const { ts: at } = JSON.parse(page.win.localStorage.getItem("bitsnap-pending-order")!) as { ts: number };
+      const shopFetch = globalThis.fetch;
+      globalThis.fetch = (async () => new Response(PAID_ORDER as BodyInit, { headers: { "Content-Type": "application/proto" } })) as unknown as typeof fetch;
+      await provider.purchaseOf().lookUp();
+      globalThis.fetch = shopFetch;
       assert.deepEqual(JSON.parse(page.win.localStorage.getItem(PAID)!), { code: "lato", at });
       page.win.sessionStorage.clear();
       visit("/?coupon=lato");
@@ -676,15 +677,13 @@ describe("a coupon link and the cart", () => {
   });
 
   it("tells the page what was paid once the cart is written, and keeps a code that came after the order", async () => {
-    const paid = toBinary(GetOrderResponseSchema, create(GetOrderResponseSchema, { id: "o1", details: { status: "paid" } }));
     for (const [inCart, left] of [["lato", undefined], ["zima", "zima"]] as const) {
       page.win.localStorage.clear();
       page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
       visit("/?coupon=lato");
       await mount();
       await React.act(async () => void (await Bitsnap.addProductToCart("var1", 2)));
-      savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: provider.getCartLines(), ts: Date.now() });
-      link.rememberOrderCoupon("lato");
+      savePendingOrder({ projectId: TEST_KEY, cartProjectId: TEST_KEY, orderId: "o1", lines: provider.getCartLines(), ts: Date.now(), code: "lato" } as never);
       if (inCart !== "lato") {
         // Another link, opened while the payment was on its way.
         visit(`/?coupon=${inCart}`);
@@ -692,12 +691,12 @@ describe("a coupon link and the cart", () => {
       }
       const shopFetch = globalThis.fetch;
       globalThis.fetch = (async (input: string, init?: RequestInit) =>
-        String(input).includes("/GetOrder") ? new Response(paid as BodyInit, { headers: { "Content-Type": "application/proto" } }) : shopFetch(input, init)) as typeof fetch;
+        String(input).includes("/GetOrder") ? new Response(PAID_ORDER as BodyInit, { headers: { "Content-Type": "application/proto" } }) : shopFetch(input, init)) as typeof fetch;
       const told: unknown[] = [];
       const listen = (event: Event) => told.push([(event as CustomEvent).detail, stored().couponCode, stored().products]);
       page.win.addEventListener(link.CART_PAID_EVENT, listen);
       clockOffset += 60_000; // The order is not asked about more often than this.
-      await React.act(async () => void (await provider.reconcileOrderOfLastPayment(TEST_KEY)));
+      await React.act(async () => void (await provider.purchaseOf().lookUp()));
       page.win.removeEventListener(link.CART_PAID_EVENT, listen);
       globalThis.fetch = shopFetch;
       assert.deepEqual(told, [[{ projectID: TEST_KEY, code: "lato" }, left, []]]);

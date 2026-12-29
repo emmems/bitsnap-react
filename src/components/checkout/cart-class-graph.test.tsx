@@ -513,6 +513,8 @@ describe("cart class graph", () => {
     assert.ok($('[data-bitsnap-checkout-slot="paymentMethods"]:disabled'), "the payment choice is locked");
     collect("busy");
     await unmountAll();
+    page.win.dispatchEvent(new page.win.Event("pagehide"));
+    page.win.localStorage.removeItem("bitsnap-pending-order");
 
     buyMode = "fail";
     await mount({ appearance: { elements: merchantElements() } });
