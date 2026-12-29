@@ -1,11 +1,13 @@
 import type { CartCoupon } from "./cart-coupon";
-import type { CartDelivery } from "./cart-delivery";
+import type { CartDelivery, CartDeliveryAnswer } from "./cart-delivery";
 import {
   cartDiscountsView,
   discountLabel,
+  hasOwnDiscount,
   type CartDiscountContext,
   type CartDiscountsView,
 } from "./cart-discounts";
+import { pickLocaleLanguage } from "@/src/lib/texts";
 import type { CheckoutTextKey } from "./texts";
 
 /**
@@ -69,8 +71,7 @@ export type CartCouponView = { code: string } & (
    * `checking`: some part of the price is being asked, so nothing is taken off. `listed`: the discount lines of the
    * signed-in buyer have the code. `unchecked`: the payment decides.
    */
-  | { status: "checking" | "unchecked" }
-  | { status: "listed"; includesDelivery?: boolean }
+  | { status: "checking" | "unchecked" | "listed" }
 );
 
 export type CartMoney = {
@@ -82,9 +83,10 @@ export type CartMoney = {
   discounts: CartDiscountsView | null;
   /** The products after the discounts; `undefined`: not known. */
   productsMinor: number | undefined;
+  /** Something comes off. */
   isDiscounted: boolean;
-  /** What they would cost without the code, when the code takes something off. */
-  productsWithoutMinor?: number;
+  /** The code lowers the delivery as well: its line has both parts, and the products stand at their own prices. */
+  coversDelivery?: boolean;
   /** What to ask the delivery for; `undefined`: its price would not be the one of this cart. */
   deliveryKey: string | undefined;
   delivery: CartDelivery | null;
@@ -92,13 +94,19 @@ export type CartMoney = {
   whole?: { minor: number; isFrom: boolean };
   /** Nothing but the payment knows whether the price is the regular one. */
   isUnsure: boolean;
+  /** Not only the payment knows what the code does to the whole price. */
+  isPriceKnown: boolean;
   /** The code works for this buyer alone, so the express buttons, which do not know them, charge the price without it. */
   isOnlyForBuyer: boolean;
-  /** The code lowers the price of the delivery as well: only the payment knows by how much. */
-  isDeliveryLowered?: boolean;
-  /** The delivery stops being free with the code, and costs more than the code saves: by so much. */
-  extraMinor?: number;
+  /** The delivery stops being free with the code, and costs more than the code saves. */
+  dearer?: { extraMinor: number; withoutMinor: number; isFrom: boolean };
+  /** With a code for this buyer alone: what the express buttons charge, and what the buyer pays at checkout. */
+  wallets?: { minor: number; withCodeMinor: number; isFrom: boolean };
 };
+
+/** The label of the products line. */
+export const productsLabel = ({ isDiscounted, coversDelivery }: CartMoney): CheckoutTextKey =>
+  isDiscounted && !coversDelivery ? "productsAfterDiscount" : "products";
 
 type Answers = { coupon: CartAnswer<CartCoupon>; discounts: CartAnswer<CartDiscountContext> };
 
@@ -139,6 +147,7 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
     isDiscounted: false,
     delivery: null,
     isUnsure: false,
+    isPriceKnown: true,
     isOnlyForBuyer: false,
   };
 
@@ -175,6 +184,7 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
     discounts: hint,
     deliveryKey: undefined,
     isUnsure,
+    isPriceKnown: coupon == null,
   });
   const checking = () => plain(code == null ? null : { code, status: "checking" });
   const unchecked = () => plain(code == null ? null : { code, status: "unchecked" });
@@ -204,8 +214,6 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
     ofBuyer != null
       ? ofBuyer.needsVerifiedBuyer && answer?.status !== "refused"
       : answer?.status === "waiting" && (answer.reason === "email" || answer.reason === "club");
-  const productsWithoutMinor =
-    answer?.status !== "applied" ? undefined : ofBuyer != null ? ofBuyer.productsWithoutMinor : outcome == null ? totalMinor : undefined;
   const settled = (coupon: CartCouponView | null, discounts: CartDiscountsView | null, productsMinor: number): CartMoney => ({
     ...regular,
     isWithCode: true,
@@ -213,8 +221,10 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
     discounts,
     productsMinor,
     isDiscounted: productsMinor < totalMinor,
-    productsWithoutMinor,
     isOnlyForBuyer: code != null && isOnlyForBuyer,
+    ...(isOnlyForBuyer && hasCoupon(discounts?.outcome?.applied ?? [])
+      ? { wallets: { minor: totalMinor, withCodeMinor: productsMinor, isFrom: false } }
+      : {}),
     // Another discount can bring another delivery price: it is asked again.
     deliveryKey: `${coupon?.status ?? "removed"}:${productsMinor}`,
   });
@@ -227,7 +237,7 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
   if (ofBuyer != null && answer != null) {
     return withOwn(
       answer.status === "applied"
-        ? { code, status: "listed", includesDelivery: ofBuyer.includesDelivery }
+        ? { code, status: "listed" }
         : { code, ...answer },
     );
   }
@@ -236,7 +246,7 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
   if (codeState === "none" || answer == null) return isListed ? withOwn({ code, status: "listed" }) : unchecked();
   if (answer.status === "applied") {
     if (outcome != null) {
-      return isListed ? withOwn({ code, status: "listed", includesDelivery: answer.includesDelivery }) : unchecked();
+      return isListed ? withOwn({ code, status: "listed" }) : unchecked();
     }
     return settled({ code, ...answer }, hint, Math.max(0, totalMinor - answer.discountMinor));
   }
@@ -257,13 +267,14 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
 export function addDelivery(
   money: CartMoney,
   cart: CartOnScreen,
-  delivery: CartAnswer<CartDelivery>,
+  answer: CartAnswer<CartDeliveryAnswer>,
   { isShown = true }: { isShown?: boolean } = {},
 ): CartMoney {
+  const { delivery = null, price } = answer.value ?? {};
   // Without a code no total has the delivery in it: the last price stays until the new one is there.
-  if (!money.isWithCode) return { ...money, delivery: delivery.askedFor == null ? null : (delivery.value ?? null) };
+  if (!money.isWithCode) return { ...money, delivery: answer.askedFor == null ? null : delivery };
   if (money.deliveryKey == null) return money;
-  const state = stateOf(delivery, cart.signature);
+  const state = stateOf(answer, cart.signature);
   if (state === "checking") {
     return {
       ...money,
@@ -278,25 +289,74 @@ export function addDelivery(
       isOnlyForBuyer: false,
     };
   }
-  const { productsMinor } = money;
-  const known = state === "fresh" && delivery.value?.currency === cart.currency ? delivery.value : null;
-  // The code lowers the delivery too: only the payment knows by how much, and whether the code is then still the worse
-  // discount of a buyer who has another one.
-  const isDeliveryLowered =
-    known?.free !== true &&
-    (money.coupon?.status === "applied" || money.coupon?.status === "listed") &&
-    money.coupon.includesDelivery === true;
-  const whole =
-    known != null && productsMinor != null && isShown && !isDeliveryLowered
-      ? { minor: productsMinor + (known.free ? 0 : known.amount), isFrom: known.from }
-      : undefined;
-  if (whole == null) return { ...money, delivery: known, isDeliveryLowered };
-  // Without the code the products at their own prices reach the threshold of the free delivery: both totals are known.
-  const without = money.productsWithoutMinor;
-  const isFreeWithout =
-    without != null && known?.freeOver != null && !known.free && !known.from && known.freeOver.amount <= cart.totalMinor;
-  const extraMinor = isFreeWithout ? whole.minor - without : 0;
-  return { ...money, delivery: known, whole, ...(extraMinor > 0 ? { extraMinor } : {}) };
+  const known = state === "fresh" && delivery?.currency === cart.currency ? delivery : null;
+  const { coupon, productsMinor } = money;
+  // The server adds up what depends on the code: which discount wins with the delivery in the price, what the delivery
+  // costs then, and what the buyer would pay without the code. A code that waits can work once the delivery is paid for.
+  const off = price?.outcome.applied.reduce((sum, line) => sum + line.minor, 0) ?? 0;
+  const isOfThisCart = price?.totalMinor === cart.totalMinor - off + (known?.amount ?? 0);
+  if (coupon == null || coupon.status === "refused" || state !== "fresh" || price == null || !isOfThisCart) {
+    const isTaken = coupon?.status === "applied" || coupon?.status === "listed";
+    const canStillApply =
+      coupon?.status === "waiting" && (coupon.reason === "delivery" || (coupon.reason === "minimum" && coupon.deliveryCounts));
+    // Two answers that do not agree promise nothing.
+    const isPriceKnown =
+      state === "none" || !(isTaken || (canStillApply && state === "failed") || (coupon != null && price != null));
+    const whole =
+      isPriceKnown && known != null && productsMinor != null && isShown
+        ? { minor: productsMinor + known.amount, isFrom: known.from }
+        : undefined;
+    return { ...money, delivery: known, isPriceKnown, ...(whole != null ? { whole } : {}) };
+  }
+  const { code } = coupon;
+  const applied = price.outcome.applied.filter((line) => line.minor > 0);
+  const struck = price.outcome.struck.filter((line) => line.minor > 0);
+  const isGuest = coupon.status === "applied" || !cart.isSignedIn;
+  const isFrom = known?.from === true;
+  const extraMinor = price.totalMinor - price.withoutCode.totalMinor;
+  const coversDelivery = price.deliveryDiscountMinor > 0;
+  return {
+    ...money,
+    delivery: known,
+    ...(isGuest
+      ? { coupon: { code, status: "applied", discountMinor: off } }
+      : {
+          coupon: { code, status: "listed" },
+          discounts: {
+            totalAfterDiscounts: cart.totalMinor - off,
+            signInHint: false,
+            pending: false,
+            outcome: { applied, struck, customerWon: price.outcome.customerWon },
+          },
+        }),
+    // One line has what comes off the products and the delivery, so it stands next to the full price of both.
+    productsMinor: cart.totalMinor - (coversDelivery ? 0 : off),
+    isDiscounted: off > 0,
+    coversDelivery,
+    ...(known != null && isShown ? { whole: { minor: price.totalMinor, isFrom } } : {}),
+    ...(extraMinor > 0 ? { dearer: { extraMinor, withoutMinor: price.withoutCode.totalMinor, isFrom } } : {}),
+    wallets: {
+      // They do not know the buyer: the products at their own prices.
+      minor: cart.totalMinor + price.withoutCode.deliveryMinor,
+      withCodeMinor: price.totalMinor,
+      isFrom,
+    },
+  };
+}
+
+/**
+ * The express buttons charge a price of their own, and the server that counts it knows the cart and its code, not the
+ * buyer. They are `open` only when the footer names that price or says how it differs. `inert`: something it depends on
+ * is being asked again. `held`: it is not known, or they would charge more than the footer says.
+ */
+export function expressButtons(
+  cart: CartOnScreen,
+  money: CartMoney,
+  buyer: CartAnswer<CartDiscountContext>,
+): "open" | "inert" | "held" {
+  if (cart.isSignedIn && (buyer.value == null || hasOwnDiscount(buyer.value))) return "held";
+  if (money.coupon?.status === "checking" || (cart.isSignedIn && stateOf(buyer, cart.signature) !== "fresh")) return "inert";
+  return money.isPriceKnown ? "open" : "held";
 }
 
 const WAITING_TEXTS = { email: "couponEmail", club: "couponClub", delivery: "couponDelivery" } as const;
@@ -309,9 +369,46 @@ const REFUSED_TEXTS = {
   notMember: "couponNotMember",
 } as const;
 
+/** A sentence with its amounts apart, so that they can stand out. */
+export type MoneySentence = (string | { amount: string })[];
+
+export const fillAmounts = (template: string, amounts: Record<string, string>): MoneySentence =>
+  template.split(/(\{\w+\})/).map((part) => {
+    const amount = amounts[part.slice(1, -1)];
+    return part.startsWith("{") && amount != null ? { amount } : part;
+  });
+
+const asText = (sentence: MoneySentence) =>
+  sentence.map((part) => (typeof part === "string" ? part : part.amount)).join("");
+
+/** What the express buttons charge next to what the buyer pays with the code at checkout. `names`: of the ones that show. */
+export function walletsSentence(
+  { wallets }: CartMoney,
+  { code, names, locale, text, format }: {
+    code: string;
+    names: readonly string[];
+    locale: string;
+    text: (key: CheckoutTextKey) => string;
+    format: (minor: number) => string;
+  },
+): MoneySentence {
+  if (wallets == null) return [text("couponNotInWallets").replace("{code}", () => code.toUpperCase())];
+  const price = (minor: number) =>
+    wallets.isFrom ? text("deliveryPriceFrom").replace("{price}", () => format(minor)) : format(minor);
+  const list =
+    names.length === 0
+      ? text("walletsUnnamed")
+      : new Intl.ListFormat(pickLocaleLanguage(locale), { type: "conjunction" }).format(names);
+  return fillAmounts(text("couponWalletPrices").replace("{wallets}", () => list), {
+    price: price(wallets.minor),
+    withCode: price(wallets.withCodeMinor),
+  });
+}
+
 /**
  * The sentence of the code. `shown` is on screen and read out; `spoken` is only read out: the lines above and below say
- * it to the eye. One sentence for one state of the price, so a screen reader hears each change once.
+ * it to the eye. One sentence for one state of the price, so a screen reader hears each change once. `parts`: `shown` when it
+ * is about money, to stand out.
  */
 export function cartMoneySentence(
   money: CartMoney,
@@ -323,7 +420,7 @@ export function cartMoneySentence(
     /** The lines of the cart, for the names of the ones that stop the code. */
     lines: readonly { productID: string; name: string }[];
   },
-): { shown: string; spoken: string } {
+): { shown: string; spoken: string; parts?: MoneySentence } {
   const { coupon, delivery, productsMinor, whole } = money;
   const code = coupon?.code ?? money.removed;
   if (code == null) return { shown: "", spoken: "" };
@@ -346,20 +443,26 @@ export function cartMoneySentence(
     whole != null
       ? `${text(whole.isFrom ? "totalWithDeliveryFrom" : "totalWithDelivery")} ${format(whole.minor, currency)}`
       : productsMinor != null && !money.isUnsure
-        ? `${text(money.isDiscounted ? "productsAfterDiscount" : "products")} ${format(productsMinor, currency)}`
+        ? `${text(productsLabel(money))} ${format(productsMinor, currency)}`
         : "";
 
   if (coupon == null) return { shown: join(say("couponRemoved"), price), spoken: toPay };
-  const dearer = money.extraMinor != null ? say("couponDearer", format(money.extraMinor, currency)) : "";
+  if (money.dearer != null) {
+    // Nothing is saved: both totals, on screen and read out.
+    const { extraMinor, withoutMinor, isFrom } = money.dearer;
+    const total = format(withoutMinor, currency);
+    const parts = fillAmounts(text("couponDearer"), {
+      amount: format(extraMinor, currency),
+      total: isFrom ? text("deliveryPriceFrom").replace("{price}", () => total) : total,
+    });
+    return { shown: asText(parts), spoken: toPay, parts };
+  }
   if (coupon.status === "applied") {
-    return {
-      shown: dearer,
-      spoken: join(say("couponApplied", format(coupon.discountMinor, currency)), toPay),
-    };
+    return { shown: "", spoken: join(say("couponApplied", format(coupon.discountMinor, currency)), toPay) };
   }
   if (coupon.status === "listed") {
     const hasLost = outcome != null && !hasCoupon(outcome.applied);
-    return { shown: dearer, spoken: join(saved, hasLost && say("couponLost"), toPay) };
+    return { shown: "", spoken: join(saved, hasLost && say("couponLost"), toPay) };
   }
   if (coupon.status === "refused") {
     const { reason, fromQuantity, fromPriceMinor, productIds } = coupon;

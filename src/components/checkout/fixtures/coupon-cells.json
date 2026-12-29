@@ -37,6 +37,25 @@
       }
     },
     "context": {},
+    "price": {
+      "totalMinor": 11700,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 13000,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1300,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
     "page": {
       "totalMinor": 11700,
       "deliveryMinor": 0,
@@ -83,6 +102,25 @@
       }
     },
     "context": {},
+    "price": {
+      "totalMinor": 10950,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10500,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1050,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
     "page": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
@@ -129,6 +167,25 @@
       }
     },
     "context": {},
+    "price": {
+      "totalMinor": 8550,
+      "deliveryDiscountMinor": 150,
+      "withoutCode": {
+        "totalMinor": 9500,
+        "deliveryMinor": 1500
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 950,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
     "page": {
       "totalMinor": 8550,
       "deliveryMinor": 1500,
@@ -175,6 +232,25 @@
       }
     },
     "context": {},
+    "price": {
+      "totalMinor": 10800,
+      "deliveryDiscountMinor": 150,
+      "withoutCode": {
+        "totalMinor": 10500,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1200,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
     "page": {
       "totalMinor": 10800,
       "deliveryMinor": 1500,
@@ -671,8 +747,26 @@
       },
       "productsAfterDiscountsMinor": "11700",
       "coupon": {
-        "status": "applied",
-        "productsWithoutMinor": "13000"
+        "status": "applied"
+      }
+    },
+    "price": {
+      "totalMinor": 11700,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 13000,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1300,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
       }
     },
     "page": {
@@ -735,8 +829,26 @@
       },
       "productsAfterDiscountsMinor": "9450",
       "coupon": {
-        "status": "applied",
-        "productsWithoutMinor": "10500"
+        "status": "applied"
+      }
+    },
+    "price": {
+      "totalMinor": 10950,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10500,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1050,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
       }
     },
     "page": {
@@ -800,8 +912,26 @@
       "productsAfterDiscountsMinor": "7200",
       "coupon": {
         "status": "applied",
-        "includesDelivery": true,
-        "productsWithoutMinor": "8000"
+        "includesDelivery": true
+      }
+    },
+    "price": {
+      "totalMinor": 8550,
+      "deliveryDiscountMinor": 150,
+      "withoutCode": {
+        "totalMinor": 9500,
+        "deliveryMinor": 1500
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 950,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
       }
     },
     "page": {
@@ -865,8 +995,26 @@
       "productsAfterDiscountsMinor": "9450",
       "coupon": {
         "status": "applied",
-        "includesDelivery": true,
-        "productsWithoutMinor": "10500"
+        "includesDelivery": true
+      }
+    },
+    "price": {
+      "totalMinor": 10800,
+      "deliveryDiscountMinor": 150,
+      "withoutCode": {
+        "totalMinor": 10500,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1200,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
       }
     },
     "page": {
@@ -923,8 +1071,7 @@
         "reason": "minimum",
         "minimumMinor": "50000",
         "missingMinor": "37000",
-        "deliveryCounts": true,
-        "productsWithoutMinor": "13000"
+        "deliveryCounts": true
       }
     },
     "page": {
@@ -981,8 +1128,7 @@
         "reason": "minimum",
         "minimumMinor": "50000",
         "missingMinor": "39500",
-        "deliveryCounts": true,
-        "productsWithoutMinor": "10500"
+        "deliveryCounts": true
       }
     },
     "page": {
@@ -1040,8 +1186,7 @@
         "includesDelivery": true,
         "minimumMinor": "50000",
         "missingMinor": "42000",
-        "deliveryCounts": true,
-        "productsWithoutMinor": "8000"
+        "deliveryCounts": true
       }
     },
     "page": {
@@ -1099,8 +1244,7 @@
         "includesDelivery": true,
         "minimumMinor": "50000",
         "missingMinor": "39500",
-        "deliveryCounts": true,
-        "productsWithoutMinor": "10500"
+        "deliveryCounts": true
       }
     },
     "page": {
@@ -1150,8 +1294,7 @@
       "productsAfterDiscountsMinor": "13000",
       "coupon": {
         "status": "refused",
-        "reason": "products",
-        "productsWithoutMinor": "13000"
+        "reason": "products"
       }
     },
     "page": {
@@ -1201,8 +1344,7 @@
       "productsAfterDiscountsMinor": "10500",
       "coupon": {
         "status": "refused",
-        "reason": "products",
-        "productsWithoutMinor": "10500"
+        "reason": "products"
       }
     },
     "page": {
@@ -1253,8 +1395,7 @@
       "coupon": {
         "status": "refused",
         "reason": "products",
-        "includesDelivery": true,
-        "productsWithoutMinor": "8000"
+        "includesDelivery": true
       }
     },
     "page": {
@@ -1305,8 +1446,7 @@
       "coupon": {
         "status": "refused",
         "reason": "products",
-        "includesDelivery": true,
-        "productsWithoutMinor": "10500"
+        "includesDelivery": true
       }
     },
     "page": {
@@ -1483,8 +1623,32 @@
       },
       "productsAfterDiscountsMinor": "11115",
       "coupon": {
-        "status": "applied",
-        "productsWithoutMinor": "12350"
+        "status": "applied"
+      }
+    },
+    "price": {
+      "totalMinor": 11115,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 12350,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": 650,
+            "id": "1",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": 1235,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
       }
     },
     "page": {
@@ -1553,8 +1717,32 @@
       },
       "productsAfterDiscountsMinor": "8977",
       "coupon": {
-        "status": "applied",
-        "productsWithoutMinor": "9975"
+        "status": "applied"
+      }
+    },
+    "price": {
+      "totalMinor": 10477,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 9975,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": 525,
+            "id": "2",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": 998,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
       }
     },
     "page": {
@@ -1624,8 +1812,32 @@
       "productsAfterDiscountsMinor": "6840",
       "coupon": {
         "status": "applied",
-        "includesDelivery": true,
-        "productsWithoutMinor": "7600"
+        "includesDelivery": true
+      }
+    },
+    "price": {
+      "totalMinor": 8190,
+      "deliveryDiscountMinor": 150,
+      "withoutCode": {
+        "totalMinor": 9100,
+        "deliveryMinor": 1500
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": 400,
+            "id": "3",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": 910,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
       }
     },
     "page": {
@@ -1695,8 +1907,32 @@
       "productsAfterDiscountsMinor": "8977",
       "coupon": {
         "status": "applied",
-        "includesDelivery": true,
-        "productsWithoutMinor": "9975"
+        "includesDelivery": true
+      }
+    },
+    "price": {
+      "totalMinor": 10327,
+      "deliveryDiscountMinor": 150,
+      "withoutCode": {
+        "totalMinor": 9975,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": 525,
+            "id": "4",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": 1148,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
       }
     },
     "page": {
@@ -1775,8 +2011,39 @@
       },
       "productsAfterDiscountsMinor": "10400",
       "coupon": {
-        "status": "applied",
-        "productsWithoutMinor": "10400"
+        "status": "applied"
+      }
+    },
+    "price": {
+      "totalMinor": 10400,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10400,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "customer",
+            "minor": 2600,
+            "id": "1",
+            "bp": 2000
+          }
+        ],
+        "struck": [
+          {
+            "kind": "club",
+            "minor": 650,
+            "id": "5",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": 1235,
+            "code": "lato"
+          }
+        ],
+        "customerWon": true
       }
     },
     "page": {
@@ -1855,8 +2122,39 @@
       },
       "productsAfterDiscountsMinor": "8400",
       "coupon": {
-        "status": "applied",
-        "productsWithoutMinor": "8400"
+        "status": "applied"
+      }
+    },
+    "price": {
+      "totalMinor": 8400,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 8400,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "customer",
+            "minor": 2100,
+            "id": "2",
+            "bp": 2000
+          }
+        ],
+        "struck": [
+          {
+            "kind": "club",
+            "minor": 525,
+            "id": "6",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": 998,
+            "code": "lato"
+          }
+        ],
+        "customerWon": true
       }
     },
     "page": {
@@ -1936,8 +2234,39 @@
       "productsAfterDiscountsMinor": "6400",
       "coupon": {
         "status": "applied",
-        "includesDelivery": true,
-        "productsWithoutMinor": "6400"
+        "includesDelivery": true
+      }
+    },
+    "price": {
+      "totalMinor": 7900,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 7900,
+        "deliveryMinor": 1500
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "customer",
+            "minor": 1600,
+            "id": "3",
+            "bp": 2000
+          }
+        ],
+        "struck": [
+          {
+            "kind": "club",
+            "minor": 400,
+            "id": "7",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": 910,
+            "code": "lato"
+          }
+        ],
+        "customerWon": true
       }
     },
     "page": {
@@ -2017,8 +2346,39 @@
       "productsAfterDiscountsMinor": "8400",
       "coupon": {
         "status": "applied",
-        "includesDelivery": true,
-        "productsWithoutMinor": "8400"
+        "includesDelivery": true
+      }
+    },
+    "price": {
+      "totalMinor": 8400,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 8400,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "customer",
+            "minor": 2100,
+            "id": "4",
+            "bp": 2000
+          }
+        ],
+        "struck": [
+          {
+            "kind": "club",
+            "minor": 525,
+            "id": "8",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": 998,
+            "code": "lato"
+          }
+        ],
+        "customerWon": true
       }
     },
     "page": {
@@ -2084,8 +2444,7 @@
         "reason": "minimum",
         "minimumMinor": "50000",
         "missingMinor": "37000",
-        "deliveryCounts": true,
-        "productsWithoutMinor": "12350"
+        "deliveryCounts": true
       }
     },
     "page": {
@@ -2151,8 +2510,7 @@
         "reason": "minimum",
         "minimumMinor": "50000",
         "missingMinor": "39500",
-        "deliveryCounts": true,
-        "productsWithoutMinor": "9975"
+        "deliveryCounts": true
       }
     },
     "page": {
@@ -2219,8 +2577,7 @@
         "includesDelivery": true,
         "minimumMinor": "50000",
         "missingMinor": "42000",
-        "deliveryCounts": true,
-        "productsWithoutMinor": "7600"
+        "deliveryCounts": true
       }
     },
     "page": {
@@ -2287,8 +2644,7 @@
         "includesDelivery": true,
         "minimumMinor": "50000",
         "missingMinor": "39500",
-        "deliveryCounts": true,
-        "productsWithoutMinor": "9975"
+        "deliveryCounts": true
       }
     },
     "page": {
@@ -2347,8 +2703,7 @@
       "productsAfterDiscountsMinor": "12350",
       "coupon": {
         "status": "refused",
-        "reason": "products",
-        "productsWithoutMinor": "12350"
+        "reason": "products"
       }
     },
     "page": {
@@ -2407,8 +2762,7 @@
       "productsAfterDiscountsMinor": "9975",
       "coupon": {
         "status": "refused",
-        "reason": "products",
-        "productsWithoutMinor": "9975"
+        "reason": "products"
       }
     },
     "page": {
@@ -2468,8 +2822,7 @@
       "coupon": {
         "status": "refused",
         "reason": "products",
-        "includesDelivery": true,
-        "productsWithoutMinor": "7600"
+        "includesDelivery": true
       }
     },
     "page": {
@@ -2529,8 +2882,7 @@
       "coupon": {
         "status": "refused",
         "reason": "products",
-        "includesDelivery": true,
-        "productsWithoutMinor": "9975"
+        "includesDelivery": true
       }
     },
     "page": {

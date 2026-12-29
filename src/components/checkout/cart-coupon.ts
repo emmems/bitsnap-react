@@ -9,8 +9,6 @@ export type CartCoupon = {
       /** The products of the cart the server asked about cost this without the code (an older server does not say). */
       itemsMinor?: number;
       itemsCurrency?: string;
-      /** It lowers the delivery too, so only the payment knows the total with it. */
-      includesDelivery: boolean;
     }
   | {
       status: "waiting";
@@ -72,7 +70,6 @@ function parseCart(raw: unknown): CartCoupon | undefined {
       discountMinor: cart.discountMinor,
       ...(isAmount(cart.itemsMinor) ? { itemsMinor: cart.itemsMinor } : {}),
       ...(typeof cart.itemsCurrency === "string" ? { itemsCurrency: cart.itemsCurrency } : {}),
-      includesDelivery: cart.includesDelivery === true,
     };
   }
   if (cart.status !== "waiting") return undefined;
@@ -94,11 +91,8 @@ function parseCart(raw: unknown): CartCoupon | undefined {
 /** What the code does for a signed-in buyer: the server knows their e-mail and clubs, the public answer does not. */
 export type BuyerCoupon = {
   coupon: CartCoupon;
-  includesDelivery: boolean;
   /** For chosen e-mails or club members: the express buttons do not know the buyer. */
   needsVerifiedBuyer: boolean;
-  /** What the products cost this buyer without the code. */
-  productsWithoutMinor?: number;
 };
 
 /**
@@ -115,9 +109,7 @@ export function parseBuyerCoupon(raw: unknown, cart: { currency: string; discoun
     ? undefined
     : {
         coupon,
-        includesDelivery: answer.includesDelivery === true,
         needsVerifiedBuyer: answer.needsVerifiedBuyer === true,
-        ...(isAmount(answer.productsWithoutMinor) ? { productsWithoutMinor: answer.productsWithoutMinor } : {}),
       };
 }
 

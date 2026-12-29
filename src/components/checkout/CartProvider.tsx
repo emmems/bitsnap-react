@@ -39,7 +39,7 @@ import {
 } from "./cart-items";
 import { round } from "./lib/round.number";
 import type { LinkRequest } from "./link.request";
-import { fetchCartDelivery, type CartDelivery } from "./cart-delivery";
+import { fetchCartDelivery, type CartDeliveryAnswer } from "./cart-delivery";
 import { catalogUnitPrice, payWhatYouWantKind } from "./cart-view";
 import {
   createPaymentURL,
@@ -152,13 +152,14 @@ export interface CartMethods {
   getPaymentMethodChoice: () => Promise<PaymentMethodChoice | null>;
 
   /**
-   * What the delivery of the current cart costs. `null` (also on any failure)
-   * means nothing certain can be said before checkout.
+   * What the delivery of the current cart costs, and with a coupon code the
+   * whole cart. `null` on any failure; `delivery: null` when nothing certain
+   * can be said before checkout.
    */
   getDelivery: (args?: {
     /** Internal: the loyalty session of a signed-in buyer (`loyaltySessionToken`). */
     sessionToken?: string;
-  }) => Promise<CartDelivery | null>;
+  }) => Promise<CartDeliveryAnswer | null>;
 
   /**
    * Creates the order of the cart (`/buy`). `paymentMethod` is sent only when
@@ -1344,7 +1345,7 @@ export const getCheckoutMethods: (
       return payload == null ? null : getPaymentMethodChoice(payload);
     },
 
-    async getDelivery(args?: { sessionToken?: string }): Promise<CartDelivery | null> {
+    async getDelivery(args?: { sessionToken?: string }): Promise<CartDeliveryAnswer | null> {
       const upload = buildLocalCartUpload(locale);
       if (upload == null) return null;
       return fetchCartDelivery(projectID, args?.sessionToken ? { ...upload, ...args } : upload);

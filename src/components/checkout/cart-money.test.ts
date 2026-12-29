@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { BuyerCoupon, CartCoupon } from "./cart-coupon";
-import type { CartDelivery } from "./cart-delivery";
+import type { CartDelivery, CartDeliveryAnswer, CartPrice } from "./cart-delivery";
 import type { CartDiscountContext, CartDiscountLine } from "./cart-discounts";
 import {
   addDelivery,
   answerInUse,
   cartMoneySentence,
+  expressButtons,
   priceProducts,
+  productsLabel,
+  walletsSentence,
   type CartAnswer,
   type CartOnScreen,
 } from "./cart-money";
@@ -32,7 +35,7 @@ const CART: CartOnScreen = {
   now: NOW,
 };
 
-const works: CartCoupon = { status: "applied", discountMinor: 500, itemsMinor: 5000, itemsCurrency: "PLN", includesDelivery: false };
+const works: CartCoupon = { status: "applied", discountMinor: 500, itemsMinor: 5000, itemsCurrency: "PLN" };
 const context = (applied: CartDiscountLine[], struck: CartDiscountLine[] = []): CartDiscountContext => ({
   currency: "PLN",
   itemsSubtotalMinor: 5000,
@@ -44,11 +47,19 @@ const context = (applied: CartDiscountLine[], struck: CartDiscountLine[] = []): 
 /** The answer about a signed-in buyer, with what the server says about the code for them. */
 const about = (coupon: CartCoupon, discounts: CartDiscountContext, rest: Partial<BuyerCoupon> = {}): CartDiscountContext => ({
   ...discounts,
-  coupon: { coupon, includesDelivery: false, needsVerifiedBuyer: false, ...rest },
+  coupon: { coupon, needsVerifiedBuyer: false, ...rest },
 });
 const own = { kind: "customer", minor: 800, bp: 1600 } as const;
 const code = { kind: "coupon", minor: 500, code: "lato" } as const;
 const club = { kind: "club", minor: 250, name: "VIP" } as const;
+/** What the server adds up for a code it takes: 50,00 zł of products, the delivery, and the discounts that apply then. */
+const priceOf = (applied: CartDiscountLine[], struck: CartDiscountLine[] = [], rest: Partial<CartPrice> = {}): CartPrice => ({
+  totalMinor: 6500 - applied.reduce((sum, line) => sum + line.minor, 0),
+  deliveryDiscountMinor: 0,
+  withoutCode: { totalMinor: 6500, deliveryMinor: 1500 },
+  outcome: { applied, struck, customerWon: applied.some((line) => line.kind === "customer") },
+  ...rest,
+});
 const courier: CartDelivery = { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false };
 
 const fresh = <T>(value: T | null, rest: Partial<CartAnswer<T>> = {}): CartAnswer<T> => ({
@@ -77,7 +88,7 @@ function footer(
   answers: {
     coupon?: CartAnswer<CartCoupon>;
     discounts?: CartAnswer<CartDiscountContext>;
-    delivery?: CartAnswer<CartDelivery>;
+    delivery?: CartAnswer<CartDeliveryAnswer>;
   },
 ) {
   const none = { askedFor: undefined, value: undefined, isAsking: false };
@@ -93,7 +104,7 @@ function footer(
   });
   return {
     status: money.coupon?.status ?? "removed",
-    label: money.isDiscounted ? "after the discount" : "products",
+    label: productsLabel(money) === "productsAfterDiscount" ? "after the discount" : "products",
     products: money.productsMinor,
     whole: money.whole?.minor,
     lines: money.discounts?.outcome?.applied.map((line) => line.kind) ?? [],
@@ -101,7 +112,7 @@ function footer(
     spoken: plain(spoken),
     asksDelivery: money.deliveryKey,
     isOnlyForBuyer: money.isOnlyForBuyer,
-    ...(money.isDeliveryLowered ? { isDeliveryLowered: true } : {}),
+    express: expressButtons(onScreen, money, answers.discounts ?? none),
   };
 }
 
@@ -116,6 +127,8 @@ const SCENARIOS: {
   cart: Partial<CartOnScreen>;
   coupon?: CartCoupon;
   discounts?: CartDiscountContext;
+  /** With the delivery, when the server takes the code. */
+  price?: CartPrice;
   expected: Partial<ReturnType<typeof footer>>;
   /** What stays on screen while a part is out, when it is not the sentence of the code. */
   waiting?: string;
@@ -124,6 +137,7 @@ const SCENARIOS: {
     name: "applied",
     cart: {},
     coupon: works,
+    price: priceOf([code]),
     expected: {
       status: "applied",
       label: "after the discount",
@@ -138,6 +152,7 @@ const SCENARIOS: {
     cart: { removed: undefined, isSignedIn: true },
     coupon: works,
     discounts: { ...context([]), outcome: undefined },
+    price: priceOf([code]),
     expected: { status: "applied", products: 4500, whole: 6000 },
   },
   {
@@ -196,6 +211,7 @@ const SCENARIOS: {
     cart: { isSignedIn: true },
     coupon: works,
     discounts: context([own], [code]),
+    price: priceOf([own], [code]),
     expected: {
       status: "listed",
       products: 4200,
@@ -211,6 +227,7 @@ const SCENARIOS: {
     cart: { isSignedIn: true },
     coupon: works,
     discounts: context([club, code], [own]),
+    price: priceOf([club, code], [own]),
     expected: {
       status: "listed",
       products: 4250,
@@ -224,31 +241,43 @@ const SCENARIOS: {
     cart: { isSignedIn: true },
     coupon: { status: "waiting", reason: "club" },
     discounts: context([code]),
+    price: priceOf([code]),
     expected: { status: "listed", products: 4500, whole: 6000, isOnlyForBuyer: true },
   },
   {
     name: "one answer about a signed-in buyer: it works for them alone",
     cart: { isSignedIn: true },
     discounts: about(works, context([code]), { needsVerifiedBuyer: true }),
+    price: priceOf([code]),
     expected: { status: "listed", products: 4500, whole: 6000, isOnlyForBuyer: true },
   },
   {
     name: "one answer about a signed-in buyer: the club and the code, without a discount of their own",
     cart: { isSignedIn: true },
     discounts: about(works, context([club, code])),
+    price: priceOf([club, code]),
     expected: { status: "listed", products: 4250, whole: 5750, lines: ["club", "coupon"], isOnlyForBuyer: false },
   },
   {
     name: "one answer about a signed-in buyer: it lowers the delivery and wins",
     cart: { isSignedIn: true },
-    discounts: about(works, context([code]), { includesDelivery: true }),
-    expected: { status: "listed", products: 4500, whole: undefined, spoken: "Kod LATO: oszczędzasz 5,00 zł. Produkty po rabacie: 45,00 zł" },
+    discounts: about(works, context([code])),
+    price: priceOf([{ ...code, minor: 650 }], [], { deliveryDiscountMinor: 150 }),
+    // 6,50 has a part of the delivery in it, so it stands next to the full price of the products: 50 - 6,50 + 15.
+    expected: {
+      status: "listed",
+      label: "products",
+      products: 5000,
+      whole: 5850,
+      spoken: "Kod LATO: oszczędzasz 6,50 zł. Razem z dostawą: 58,50 zł",
+    },
   },
   {
     name: "one answer about a signed-in buyer: it lowers the delivery and loses",
     cart: { isSignedIn: true },
-    discounts: about(works, context([own], [code]), { includesDelivery: true }),
-    expected: { status: "listed", products: 4200, whole: undefined },
+    discounts: about(works, context([own], [code])),
+    price: priceOf([own], [{ ...code, minor: 650 }]),
+    expected: { status: "listed", products: 4200, whole: 5700, lines: ["customer"] },
   },
   {
     name: "one answer about a signed-in buyer: they are not in the club of the code",
@@ -280,9 +309,9 @@ const SCENARIOS: {
 ];
 
 describe("the footer of a cart with a coupon code", () => {
-  for (const { name, cart, coupon, discounts, expected, waiting } of SCENARIOS) {
+  for (const { name, cart, coupon, discounts, price, expected, waiting } of SCENARIOS) {
     // A part this cart does not have is not in the table: `coupon` after the code is off, `discounts` before a sign-in.
-    const parts = { coupon, discounts, delivery: courier };
+    const parts = { coupon, discounts, delivery: { delivery: courier, ...(price != null ? { price } : {}) } as CartDeliveryAnswer };
     const ask = (part?: keyof typeof parts, state: (typeof NAMES)[number] = "fresh") => {
       const of = <T>(key: keyof typeof parts, value: T | undefined) =>
         value === undefined ? undefined : STATES[key === part ? state : "fresh"](value);
@@ -304,8 +333,12 @@ describe("the footer of a cart with a coupon code", () => {
         it(`${name}: ${part} ${state}`, () => {
           const said = ask(part, state);
           if (state !== "failed") {
+            const hasOwn = discounts?.outcome?.applied.some((line) => line.kind !== "coupon") === true;
+            const isFirst = part === "discounts" && state === "checking for the first time";
             assert.deepEqual({ ...said, asksDelivery: undefined }, {
               ...nothingPromised,
+              // Inert, never open: what they would charge is being asked. Taken off, the price of a guest is known.
+              express: cart.isSignedIn && (isFirst || hasOwn) ? "held" : waiting != null && part === "delivery" ? "open" : "inert",
               status: waiting == null ? "checking" : "removed",
               shown: waiting ?? CHECKING,
               asksDelivery: undefined,
@@ -313,11 +346,13 @@ describe("the footer of a cart with a coupon code", () => {
           } else if (part === "delivery") {
             // The rest is known: only the total with the delivery is not said.
             assert.equal(said.whole, undefined);
-            assert.equal(said.products, expected.products);
+            assert.equal(said.products, price?.deliveryDiscountMinor ? 4500 : expected.products);
             assert.equal(said.shown, expected.shown ?? said.shown);
+            if (price != null) assert.equal(said.express, "held");
           } else {
             assert.deepEqual(said, {
               ...nothingPromised,
+              express: "held",
               status: waiting == null ? "unchecked" : "removed",
               shown: waiting ?? UNCHECKED,
               asksDelivery: undefined,
@@ -341,7 +376,7 @@ describe("the footer of a cart with a coupon code", () => {
 
   it("does not believe an answer after the code has ended, and believes the server over the clock here", () => {
     const ended = { ...works, expiresAtMs: NOW - 10 };
-    const say = (at: number) => footer({}, { coupon: fresh<CartCoupon>(ended, { at }), delivery: fresh(courier) });
+    const say = (at: number) => footer({}, { coupon: fresh<CartCoupon>(ended, { at }), delivery: fresh({ delivery: courier }) });
     assert.equal(say(NOW - 1000).status, "checking");
     assert.equal(say(NOW - 1000).products, 5000);
     assert.equal(say(NOW - 5).status, "applied");
@@ -364,7 +399,7 @@ describe("the footer of a cart with a coupon code", () => {
       const said = footer({ isSignedIn: true, ...cart }, {
         coupon: fresh(coupon),
         discounts: discounts && fresh(discounts),
-        delivery: fresh(courier),
+        delivery: fresh({ delivery: courier }),
       });
       assert.deepEqual([said.status, said.products, said.whole, said.lines], [status, 5000, undefined, []]);
     }
@@ -381,7 +416,7 @@ describe("the footer of a cart with a coupon code", () => {
       [undefined, "Nie możemy teraz użyć kodu LATO."],
     ] as const;
     for (const [reason, sentence] of reasons) {
-      const said = footer({}, { coupon: fresh<CartCoupon>({ status: "refused", ...(reason ? { reason } : {}) }), delivery: fresh(courier) });
+      const said = footer({}, { coupon: fresh<CartCoupon>({ status: "refused", ...(reason ? { reason } : {}) }), delivery: fresh({ delivery: courier }) });
       assert.equal(said.shown, `${sentence} Kupisz w zwykłej cenie.`);
     }
   });
@@ -398,61 +433,133 @@ describe("the footer of a cart with a coupon code", () => {
     ] as const;
     for (const [reason, productIds, sentence] of cases) {
       const refused: CartCoupon = { status: "refused", reason, productIds: [...productIds] };
-      assert.equal(footer({}, { coupon: fresh(refused), delivery: fresh(courier) }).shown, sentence);
+      assert.equal(footer({}, { coupon: fresh(refused), delivery: fresh({ delivery: courier }) }).shown, sentence);
     }
   });
 
   it("says from what quantity or price the code works", () => {
     const say = (rest: object) =>
-      footer({}, { coupon: fresh<CartCoupon>({ status: "refused", reason: "tooLow", ...rest }), delivery: fresh(courier) }).shown;
+      footer({}, { coupon: fresh<CartCoupon>({ status: "refused", reason: "tooLow", ...rest }), delivery: fresh({ delivery: courier }) }).shown;
     assert.equal(say({ fromQuantity: 3 }), "Po zniżce zostałoby za mało do zapłaty. Kod LATO zadziała od 3 sztuk.");
     assert.equal(say({ fromPriceMinor: 2000 }), "Po zniżce zostałoby za mało do zapłaty. Kod LATO zadziała przy cenie od 20,00 zł.");
   });
 
-  it("says that the cart is cheaper without the code, only when both totals are known", () => {
-    const shown = (delivery: Partial<CartDelivery>, coupon: Partial<CartCoupon> = {}) =>
-      footer({}, { coupon: fresh({ ...works, ...coupon } as CartCoupon), delivery: fresh({ ...courier, ...delivery }) }).shown;
-    const freeOver = { amount: 4800, missing: 300 };
+  it("says both totals when the cart is cheaper without the code, and nothing about a saving", () => {
+    const say = (price: CartPrice, delivery: Partial<CartDelivery> = {}, isSignedIn = false) =>
+      footer({ isSignedIn }, {
+        coupon: fresh<CartCoupon>(works),
+        discounts: isSignedIn ? fresh(about(works, context([club, code]))) : undefined,
+        delivery: fresh<CartDeliveryAnswer>({ delivery: { ...courier, ...delivery }, price }),
+      });
     // 45 + 15 with the code, 50 with a free delivery without it.
-    assert.equal(shown({ freeOver }), "Bez kodu zapłacisz o 10,00 zł mniej.");
-    for (const said of [
-      shown({}),
-      shown({ freeOver: { amount: 5100, missing: 600 } }),
-      shown({ freeOver, from: true }),
-      shown({ freeOver, amount: 400 }),
-      shown({ freeOver }, { includesDelivery: true }),
+    const withoutCode = { totalMinor: 5000, deliveryMinor: 0 };
+    const guest = say(priceOf([code], [], { withoutCode }));
+    assert.equal(guest.shown, "Bez kodu zapłacisz o 10,00 zł mniej: 50,00 zł.");
+    assert.equal(guest.spoken, "Razem z dostawą: 60,00 zł");
+    assert.equal(guest.express, "open");
+    const member = say(priceOf([club, code], [], { withoutCode: { totalMinor: 4750, deliveryMinor: 0 } }), {}, true);
+    assert.equal(member.shown, "Bez kodu zapłacisz o 10,00 zł mniej: 47,50 zł.");
+    assert.equal(member.spoken, "Razem z dostawą: 57,50 zł");
+    assert.equal(say(priceOf([code], [], { withoutCode }), { from: true }).shown, "Bez kodu zapłacisz o 10,00 zł mniej: od 50,00 zł.");
+    assert.equal(say(priceOf([code])).shown, "");
+    assert.equal(say(priceOf([code], [], { withoutCode: { totalMinor: 6000, deliveryMinor: 1500 } })).shown, "");
+  });
+
+  it("without the word of the server there is no total with a code, and no express button", () => {
+    const say = (value: CartDeliveryAnswer | null, coupon: CartCoupon = works) =>
+      footer({}, { coupon: fresh(coupon), delivery: fresh<CartDeliveryAnswer>(value) });
+    for (const value of [
+      null,
+      { delivery: null },
+      // An older server.
+      { delivery: courier },
+      // Of other prices than the ones on screen.
+      { delivery: courier, price: priceOf([code], [], { totalMinor: 6100 }) },
     ]) {
-      assert.equal(said, "");
+      const said = say(value);
+      assert.deepEqual([said.status, said.products, said.whole, said.shown, said.express], ["applied", 4500, undefined, "", "held"]);
+    }
+    // A shop without a delivery method: the products are the whole.
+    const noMethod = say({ delivery: null, price: priceOf([code], [], { totalMinor: 4500 }) });
+    assert.deepEqual([noMethod.products, noMethod.whole, noMethod.express], [4500, undefined, "open"]);
+    // A cart that is not sent asks nothing about the delivery.
+    assert.equal(footer({}, { coupon: fresh<CartCoupon>(works) }).express, "open");
+    // A code that takes nothing off changes no price.
+    for (const value of [null, { delivery: null }]) assert.equal(say(value, { status: "refused" }).express, "open");
+    // Two answers that do not agree: one refuses the code, the other takes it.
+    const torn = say({ delivery: courier, price: priceOf([code]) }, { status: "refused" });
+    assert.deepEqual([torn.status, torn.products, torn.whole, torn.express], ["refused", 5000, undefined, "held"]);
+  });
+
+  it("a code that works only with a paid delivery works once its price is known", () => {
+    const minimum: CartCoupon = {
+      status: "waiting", reason: "minimum", minimumMinor: 6000, missingMinor: 1000, deliveryCounts: true, currency: "PLN",
+    };
+    for (const coupon of [minimum, { status: "waiting", reason: "delivery" }] as CartCoupon[]) {
+      const say = (value: CartDeliveryAnswer | null) => footer({}, { coupon: fresh(coupon), delivery: fresh(value) });
+      const said = say({ delivery: courier, price: priceOf([code]) });
+      assert.deepEqual([said.status, said.products, said.whole, said.express], ["applied", 4500, 6000, "open"]);
+      const buyer = footer({ isSignedIn: true }, {
+        discounts: fresh(about(coupon, context([]))),
+        delivery: fresh<CartDeliveryAnswer>({ delivery: courier, price: priceOf([code]) }),
+      });
+      assert.deepEqual([buyer.status, buyer.lines, buyer.whole, buyer.express], ["listed", ["coupon"], 6000, "open"]);
+      // The server asked with that delivery, and the code still waits.
+      assert.deepEqual([say({ delivery: courier }).status, say({ delivery: courier }).express], ["waiting", "open"]);
+      // It could not be asked: a wallet might take the code off, and the footer does not say so.
+      assert.equal(say(null).express, "held");
     }
   });
 
-  it("says it to a signed-in buyer too, with their other discounts in both totals", () => {
-    const freeOver = { amount: 4800, missing: 300 };
-    const shown = (lines: CartDiscountContext, rest: Partial<BuyerCoupon>, delivery: Partial<CartDelivery> = { freeOver }) =>
-      footer({ isSignedIn: true }, { discounts: fresh(about(works, lines, rest)), delivery: fresh({ ...courier, ...delivery }) }).shown;
-    // 50 - 2,50 - 5 + 15 = 57,50 with the code, 47,50 with a free delivery without it.
-    const both = context([club, code]);
-    assert.equal(shown(both, { productsWithoutMinor: 4750 }), "Bez kodu zapłacisz o 10,00 zł mniej.");
-    // The buyer's own 8,00 comes back when the code goes.
-    assert.equal(shown(context([code], [own]), { productsWithoutMinor: 4200 }), "Bez kodu zapłacisz o 18,00 zł mniej.");
-    for (const said of [
-      // An older server does not say what the products cost without the code.
-      shown(both, {}),
-      shown(both, { productsWithoutMinor: 4750 }, {}),
-      shown(both, { productsWithoutMinor: 4750, includesDelivery: true }),
-      // The code lost, so the delivery is the one without it.
-      shown(context([own], [code]), { productsWithoutMinor: 4200 }, { amount: 0, free: true, freeOver: { amount: 4800, missing: 0 } }),
-    ]) {
-      assert.equal(said, "");
+  it("the express buttons of a signed-in buyer need an answer about them", () => {
+    const say = (discounts: CartAnswer<CartDiscountContext>) => footer({ code: undefined, isSignedIn: true }, { discounts }).express;
+    const nothing: CartDiscountContext = { ...context([]), outcome: undefined };
+    assert.equal(say(fresh(nothing)), "open");
+    assert.equal(say(fresh<CartDiscountContext>(null)), "held");
+    assert.equal(say(STATES["checking for the first time"](nothing)), "held");
+    assert.equal(say(STATES["checking again"](nothing)), "inert");
+    assert.equal(say(STATES["stale: about the cart before"](nothing)), "inert");
+    assert.equal(say(STATES["stale: a placeholder"](context([own]))), "held");
+    assert.equal(say(fresh(context([own]))), "held");
+    assert.equal(say(fresh(context([club]))), "held");
+    // For a buyer nobody knows there is nothing to wait for, whatever happens to the answers.
+    for (const state of NAMES) {
+      const guest = footer({ code: undefined }, { discounts: STATES[state](nothing), delivery: STATES[state]({ delivery: courier }) });
+      assert.equal(guest.express, "open", state);
     }
   });
 
-  it("knows the total of a code that covers the delivery only when there is nothing to pay for it", () => {
-    const say = (delivery: CartDelivery) => footer({}, { coupon: fresh({ ...works, includesDelivery: true } as CartCoupon), delivery: fresh(delivery) });
-    assert.equal(say(courier).whole, undefined);
-    assert.equal(say(courier).isDeliveryLowered, true);
-    assert.equal(say({ ...courier, amount: 0, free: true }).whole, 4500);
-    assert.equal(say({ ...courier, amount: 0, free: true }).isDeliveryLowered, undefined);
+  it("says what a wallet that does not know the buyer charges, next to the price at checkout", () => {
+    const say = (delivery: CartDeliveryAnswer | undefined, names: string[], locale = "pl-PL") => {
+      const cart = { ...CART, isSignedIn: true };
+      const discounts = fresh(about(works, context([code], [{ ...own, minor: 300 }]), { needsVerifiedBuyer: true }));
+      const products = priceProducts(cart, { coupon: fresh<CartCoupon>(null), discounts });
+      const money = delivery == null ? products : addDelivery(products, cart, fresh(delivery));
+      return walletsSentence(money, {
+        code: "lato",
+        names,
+        locale,
+        text: (key) => getCheckoutText(key, locale),
+        format: (minor) => plain(formatCurrency(minor, "PLN", locale)),
+      })
+        .map((part) => (typeof part === "string" ? part : `[${part.amount}]`))
+        .join("");
+    };
+    assert.equal(say(undefined, ["Apple Pay"]), "Apple Pay bez kodu: [50,00 zł]. Z kodem w kasie: [45,00 zł].");
+    // Without the code the buyer's own discount would come back, and the wallet does not know it: the full price.
+    const price = priceOf([code], [], { withoutCode: { totalMinor: 4700, deliveryMinor: 0 } });
+    assert.equal(
+      say({ delivery: courier, price }, ["Apple Pay", "Google Pay", "Revolut Pay"]),
+      "Apple Pay, Google Pay i Revolut Pay bez kodu: [50,00 zł]. Z kodem w kasie: [60,00 zł].",
+    );
+    assert.equal(
+      say({ delivery: { ...courier, from: true }, price: priceOf([code]) }, []),
+      "Te przyciski bez kodu: [od 65,00 zł]. Z kodem w kasie: [od 60,00 zł].",
+    );
+    assert.equal(
+      say(undefined, ["Apple Pay", "Google Pay"], "en"),
+      "Apple Pay and Google Pay without the code: [PLN 50.00]. With the code at checkout: [PLN 45.00].",
+    );
   });
 
   it("asks again when the answer in use ends: the one about a signed-in buyer, else the public one", () => {
@@ -472,16 +579,8 @@ describe("the footer of a cart with a coupon code", () => {
     );
   });
 
-  it("believes the delivery of the server, which knows the buyer and their discounts", () => {
-    const free: CartDelivery = { ...courier, amount: 0, free: true, freeOver: { amount: 4500, missing: 0 } };
-    const say = (discounts: CartDiscountContext) =>
-      footer({ isSignedIn: true }, { coupon: fresh<CartCoupon>(works), discounts: fresh(discounts), delivery: fresh(free) }).whole;
-    assert.equal(say(context([code])), 4500);
-    assert.equal(say(context([own], [code])), 4200);
-  });
-
   it("without a code the last delivery price stays in the note, and no total has it", () => {
-    const said = footer({ code: undefined }, { delivery: STATES["checking again"](courier) });
+    const said = footer({ code: undefined }, { delivery: STATES["checking again"]<CartDeliveryAnswer>({ delivery: courier }) });
     assert.deepEqual([said.products, said.whole, said.shown], [5000, undefined, ""]);
   });
 });

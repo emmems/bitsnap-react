@@ -6,11 +6,15 @@
  * nothing certain to say (nothing is shipped, no delivery to the country, a
  * price in another currency). That, an old backend, an error, a timeout and a
  * malformed answer all keep the note under the total as it was.
+ *
+ * `price` comes with it when the payment takes the coupon: the whole amount with
+ * the code and without it. The cart adds nothing up itself.
  */
 
 import type { ExpressCartUpload } from "@/src/express/contracts";
 import { clientHeaders } from "@/src/lib/client-header";
 import { pickLocaleLanguage } from "@/src/lib/texts";
+import { parseOutcome, type CartDiscountOutcome } from "./cart-discounts";
 import { buildURL } from "./helper.methods";
 import { postJson } from "./lib/post-json";
 import type { CheckoutTextKey } from "./texts";
@@ -35,6 +39,18 @@ export type CartDelivery = {
    */
   freeOver?: { amount: number; missing: number };
 };
+
+/** What the buyer pays with the code of the cart, the delivery included, and without it. Minor units. */
+export type CartPrice = {
+  totalMinor: number;
+  /** The part of the code that lowers the delivery. */
+  deliveryDiscountMinor: number;
+  withoutCode: { totalMinor: number; deliveryMinor: number };
+  /** Which discounts apply once the delivery is in the price. */
+  outcome: CartDiscountOutcome;
+};
+
+export type CartDeliveryAnswer = { delivery: CartDelivery | null; price?: CartPrice };
 
 const DELIVERY_TIMEOUT_MS = 5000;
 
@@ -74,19 +90,43 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
   };
 }
 
+function parsePrice(body: unknown): CartPrice | undefined {
+  const { totalMinor, deliveryDiscountMinor, withoutCode, discounts } = ((body as { price?: unknown } | null)?.price ??
+    {}) as Record<string, unknown>;
+  const without = (withoutCode ?? {}) as Record<string, unknown>;
+  const outcome = discounts == null ? undefined : parseOutcome(discounts);
+  return isAmount(totalMinor) &&
+    isAmount(deliveryDiscountMinor) &&
+    isAmount(without.totalMinor) &&
+    isAmount(without.deliveryMinor) &&
+    outcome != null
+    ? {
+        totalMinor,
+        deliveryDiscountMinor,
+        withoutCode: { totalMinor: without.totalMinor, deliveryMinor: without.deliveryMinor },
+        outcome,
+      }
+    : undefined;
+}
+
+export function parseCartDeliveryAnswer(body: unknown): CartDeliveryAnswer {
+  const price = parsePrice(body);
+  return { delivery: parseCartDelivery(body), ...(price != null ? { price } : {}) };
+}
+
 /** Asks the backend. Never throws: any failure is `null`. */
 export function fetchCartDelivery(
   projectID: string,
   /** `sessionToken`: who the signed-in buyer is, so that their own code and discount count. */
   cart: ExpressCartUpload & { sessionToken?: string },
-): Promise<CartDelivery | null> {
+): Promise<CartDeliveryAnswer | null> {
   return postJson(
     buildURL(projectID, "/delivery"),
     {
       headers: { ...clientHeaders, "Content-Type": "application/json" },
       body: JSON.stringify(cart),
     },
-    parseCartDelivery,
+    parseCartDeliveryAnswer,
     DELIVERY_TIMEOUT_MS,
   );
 }

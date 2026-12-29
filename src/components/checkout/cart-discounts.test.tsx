@@ -221,6 +221,9 @@ function assertOldFooter(message: string, { held = false } = {}) {
   }
 }
 
+/** Never answers, and ignores the abort signal: only the deadline ends the wait. */
+const silent = () => new Promise<Response>(() => {});
+
 describe("cart discounts: the answer", () => {
   it("parses int64 strings and drops malformed answers", () => {
     const parsed = discountsModule.parseCartDiscountContext(customerWins);
@@ -666,14 +669,52 @@ describe("cart discounts in the drawer", () => {
     ["bad JSON", () => new Response("<html>", { status: 200, headers: { "Content-Type": "application/json" } })],
     ["a malformed answer", () => json({ currency: "PLN", itemsSubtotalMinor: "x" })],
   ] as const) {
-    it(`keeps the footer as before on ${name}`, async () => {
+    it(`keeps the footer as before on ${name}, without the express buttons of a signed-in buyer`, async () => {
       signIn();
+      discountAnswer = answer;
+      const stop = watchWallets();
+      await openCart();
+      // Nobody knows whether a discount of theirs is missing: the usual checkout stays.
+      assertOldFooter(name, { held: true });
+      assert.equal(stop(), 0);
+      assert.equal(discountCalls.length, name === "a malformed answer" ? 1 : 2, "one retry");
+      assert.equal(($('[data-bitsnap-checkout-slot="checkoutButton"]') as HTMLButtonElement).disabled, false);
+    });
+
+    it(`an anonymous buyer has the express buttons on ${name}`, async () => {
       discountAnswer = answer;
       await openCart();
       assert.equal(discountCalls.length, 1, "asked once, not retried");
       assertOldFooter(name);
     });
   }
+
+  it("one failure is asked about again, and the answer brings the express buttons", async () => {
+    signIn();
+    const answers = [() => json({}, 503), () => json(unpriced({ authenticated: true }))];
+    discountAnswer = () => answers.shift()!();
+    await openCart();
+    assert.equal(discountCalls.length, 2);
+    assertOldFooter("answered the second time");
+  });
+
+  it("a session exchange that fails is not a buyer without a session", async () => {
+    signIn();
+    exchangeAnswer = () => json({}, 503);
+    await openCart();
+    assert.equal(discountCalls.length, 0, "never asked as somebody else");
+    assert.equal(exchangeCalls.length, 2);
+    assertOldFooter("no session", { held: true });
+  });
+
+  it("an anonymous buyer's express buttons wait for no answer about discounts, codes or the delivery", async () => {
+    discountAnswer = silent;
+    const stop = watchWallets();
+    await openCart();
+    assert.ok(wallets(), "they are there while the question is out");
+    assert.equal(wallets()!.getAttribute("aria-disabled"), null);
+    assert.equal(stop(), 1, "mounted once");
+  });
 
   // The amounts are not this cart's, so the footer shows the cart's own; the
   // server still said the customer discount applies, and the express path
@@ -698,14 +739,11 @@ describe("cart discounts in the drawer", () => {
     assertOldFooter("club wins, another subtotal", { held: true });
   });
 
-  /** Never answers, and ignores the abort signal: only the deadline ends the wait. */
-  const silent = () => new Promise<Response>(() => {});
-
   for (const [name, stall] of [
     ["the session exchange", "exchange"],
     ["GetCartDiscountContext", "context"],
   ] as const) {
-    it(`shows the express buttons once the deadline passes when ${name} never answers`, async () => {
+    it(`keeps the express buttons away once the deadline passes when ${name} never answers`, async () => {
       discountsModule.setCartDiscountDeadlineForTests(300);
       signIn();
       if (stall === "exchange") exchangeAnswer = silent;
@@ -714,9 +752,8 @@ describe("cart discounts in the drawer", () => {
       await openCart();
       assert.equal(wallets() == null, true, "held while the answer is out");
       await wait(400);
-      assert.ok(wallets(), "the deadline is a failure: the express buttons show");
-      assert.equal(stop(), 1, "mounted once, never shown and hidden before");
-      assertOldFooter(`${name} timed out`);
+      assert.equal(stop(), 0, "the deadline is a failure, and never an answer");
+      assertOldFooter(`${name} timed out`, { held: true });
     });
   }
 
@@ -731,11 +768,11 @@ describe("cart discounts in the drawer", () => {
     discountAnswer = late(() => json(customerWins));
     await openCart();
     await wait(400);
-    assert.ok(wallets(), "the deadline passed mid-call: a failure");
+    assert.equal(wallets() == null, true, "the deadline passed mid-call: a failure");
     assert.equal($('[data-bitsnap-checkout-slot="discounts"]') == null, true, "the late answer is not shown");
   });
 
-  it("closing the drawer mid-request and reopening it does not leave the express buttons hidden", async () => {
+  it("after a failure the next opening asks again, and the answer brings the express buttons", async () => {
     discountsModule.setCartDiscountDeadlineForTests(1500); // Longer than closing and reopening takes on a busy machine.
     signIn();
     discountAnswer = silent;
@@ -747,8 +784,13 @@ describe("cart discounts in the drawer", () => {
     await settle();
     assert.equal(wallets() == null, true, "still held: the same request is out");
     await wait(1600);
-    assert.ok(wallets(), "the deadline passed: the express buttons show");
-    assertOldFooter("reopened after a timeout");
+    assertOldFooter("reopened after a timeout", { held: true });
+    discountAnswer = () => json(unpriced({ authenticated: true }));
+    await React.act(async () => Bitsnap.hideCart());
+    await settle();
+    await React.act(async () => Bitsnap.showCart());
+    await settle();
+    assertOldFooter("answered at last");
   });
 });
 

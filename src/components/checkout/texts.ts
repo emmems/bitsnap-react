@@ -97,8 +97,6 @@ export type CheckoutTexts = {
   taxesNext: string;
   /** Delivery cost in the note; `{price}` is an amount or `deliveryPriceFrom`. */
   deliveryCost: string;
-  /** Instead of the cost: the coupon code lowers it too, and only the checkout knows by how much. */
-  deliveryLoweredNext: string;
   /** A price that depends on the delivery method, `{price}`. */
   deliveryPriceFrom: string;
   /** The delivery of this cart costs nothing. */
@@ -149,6 +147,12 @@ export type CheckoutTexts = {
   couponEnoughWithDelivery: string;
   /** Above the express buttons: they do not use this code (chosen e-mails, club members), `{code}`. */
   couponNotInWallets: string;
+  /**
+   * The same when both prices are known: `{wallets}` (the names of the buttons, or `walletsUnnamed`) charge `{price}`,
+   * the checkout `{withCode}`.
+   */
+  couponWalletPrices: string;
+  walletsUnnamed: string;
   /** Label of the total of a cart with a coupon code that takes nothing off. */
   products: string;
   /** Too little is left to pay with the code, often nothing, so it works only with a paid delivery, `{code}`. */
@@ -201,7 +205,7 @@ export type CheckoutTexts = {
   couponTwoNames: string;
   /** `{names}` of more products, `{first}`, `{second}` and `{count}`. */
   couponMoreNames: string;
-  /** With the coupon code the delivery stops being free, and the whole costs more, `{amount}`. */
+  /** With the coupon code the delivery stops being free, and the whole costs `{amount}` more than `{total}`, the price without it. */
   couponDearer: string;
   /** Read out: the better discount of a signed-in buyer applies instead of the coupon code, `{code}`. */
   couponLost: string;
@@ -319,7 +323,6 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     discountsTaxesNext: "Discounts and taxes are calculated at the next step",
     taxesNext: "Taxes are calculated at the next step",
     deliveryCost: "Delivery {price}",
-    deliveryLoweredNext: "You'll see the discounted delivery cost at checkout",
     deliveryPriceFrom: "from {price}",
     deliveryFree: "Free delivery",
     deliveryFreeMissing: "{amount} more for free delivery",
@@ -345,6 +348,8 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponMissingWithDelivery: "Add {amount} more to get the discount, delivery included.",
     couponEnoughWithDelivery: "With delivery that's enough. We'll check the code at checkout.",
     couponNotInWallets: "The code {code} doesn't work with these buttons. To use it, go to checkout.",
+    couponWalletPrices: "{wallets} without the code: {price}. With the code at checkout: {withCode}.",
+    walletsUnnamed: "These buttons",
     products: "Products:",
     couponDelivery: "After the discount, too little would be left to pay. We'll take the code {code} off once you choose a paid delivery.",
     couponProducts: "The code {code} works for selected products only, and your cart has others too.",
@@ -371,7 +376,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponOneName: "“{first}”",
     couponTwoNames: "“{first}” and “{second}”",
     couponMoreNames: "“{first}”, “{second}” and {count} more",
-    couponDearer: "Without the code you pay {amount} less.",
+    couponDearer: "Without the code you pay {amount} less: {total}.",
     couponLost: "The code {code} doesn't combine with this discount.",
     discountsSaved: "{discounts}: you save {amount}.",
     discountNotApplied: "not applied",
@@ -465,7 +470,6 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     discountsTaxesNext: "Rabaty i podatki w następnym kroku",
     taxesNext: "Podatki w następnym kroku",
     deliveryCost: "Dostawa {price}",
-    deliveryLoweredNext: "Koszt dostawy po rabacie zobaczysz w kasie",
     deliveryPriceFrom: "od {price}",
     deliveryFree: "Darmowa dostawa",
     deliveryFreeMissing: "Do darmowej dostawy brakuje {amount}",
@@ -491,6 +495,8 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponMissingWithDelivery: "Do rabatu brakuje {amount}, licząc z dostawą.",
     couponEnoughWithDelivery: "Z dostawą to już wystarczy. Sprawdzimy kod przy płatności.",
     couponNotInWallets: "Kod {code} nie działa z tymi przyciskami. Żeby z niego skorzystać, przejdź do kasy.",
+    couponWalletPrices: "{wallets} bez kodu: {price}. Z kodem w kasie: {withCode}.",
+    walletsUnnamed: "Te przyciski",
     products: "Produkty:",
     couponDelivery: "Po zniżce zostałoby za mało do zapłaty. Kod {code} odejmiemy, gdy wybierzesz płatną dostawę.",
     couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne.",
@@ -517,7 +523,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponOneName: "„{first}”",
     couponTwoNames: "„{first}” i „{second}”",
     couponMoreNames: "„{first}”, „{second}” i jeszcze {count}",
-    couponDearer: "Bez kodu zapłacisz o {amount} mniej.",
+    couponDearer: "Bez kodu zapłacisz o {amount} mniej: {total}.",
     couponLost: "Kod {code} nie łączy się z tym rabatem.",
     discountsSaved: "{discounts}: oszczędzasz {amount}.",
     discountNotApplied: "nie naliczono",

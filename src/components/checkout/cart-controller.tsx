@@ -21,7 +21,6 @@ import {
 } from "./CartProvider";
 import {
   findPanelSession,
-  hasOwnDiscount,
   loyaltySessionToken,
   MAX_DISCOUNT_ITEMS,
   MAX_DISCOUNT_QUANTITY,
@@ -29,7 +28,15 @@ import {
   type CartDiscountItem,
 } from "./cart-discounts";
 import { canCheckCoupon } from "./cart-coupon";
-import { addDelivery, answerInUse, cartSignature as signatureOf, priceProducts, type CartMoney, type CartOnScreen } from "./cart-money";
+import {
+  addDelivery,
+  answerInUse,
+  cartSignature as signatureOf,
+  expressButtons,
+  priceProducts,
+  type CartMoney,
+  type CartOnScreen,
+} from "./cart-money";
 import { forgetLinkCoupon, rememberOrderCoupon, restoreLinkCoupon } from "./link-coupon";
 import {
   cartCountriesQuery,
@@ -137,11 +144,11 @@ export type CartController = {
   wallets: {
     /**
      * Mounted once the server confirmed the cart; kept until it is empty or the
-     * drawer closes. Not mounted while the customer discount applies: the
-     * express path would charge the price without it.
+     * drawer closes. Not mounted when they would charge another price than
+     * the footer says (`expressButtons`).
      */
     mounted: boolean;
-    /** No click or key starts a wallet while a line is unconfirmed or price-marked. */
+    /** No click or key starts a wallet while a line is unconfirmed or price-marked, or a discount is asked about. */
     inert: boolean;
     /** Apple Pay and Google Pay are hidden while a line is pay-what-you-want. */
     oneClick: boolean;
@@ -620,18 +627,7 @@ function useCartControllerState(
     setRemoved(undefined);
   };
 
-  // A signed-in buyer's express buttons wait for this opening's first answer
-  // (any failure is an answer), so they do not show and then vanish when a
-  // discount of theirs applies. The server's word on it holds them even when
-  // its amounts are not this cart's (the footer then shows the cart's own
-  // amounts): the express path knows only the code and would charge without
-  // the club or the customer discount.
-  const holdExpressButtons =
-    (discountItemsSignature != null &&
-      hasOwnDiscount(discountContext)) ||
-    (panelSession != null &&
-      discountItemsSignature != null &&
-      discountContext === undefined);
+  const express = expressButtons(onScreen, money, answers.discounts);
 
   const lines = view.lines;
   const itemCount = lines.reduce((sum, item) => sum + item.line.quantity, 0);
@@ -1036,8 +1032,8 @@ function useCartControllerState(
       askPriceAgain();
     },
     wallets: {
-      mounted: walletsMounted.current && !holdExpressButtons,
-      inert: cart.walletsInert || unavailable.length > 0,
+      mounted: walletsMounted.current && express !== "held",
+      inert: cart.walletsInert || unavailable.length > 0 || express === "inert",
       oneClick,
       items: walletItems(view),
       // The wallet gives the e-mail only with the payment, after the sheet showed the price.

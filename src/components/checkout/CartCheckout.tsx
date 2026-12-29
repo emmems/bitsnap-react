@@ -2,7 +2,7 @@ import React from "react";
 import { useCheckoutSlot } from "./appearance.context";
 import { cartDeliveryNote } from "./cart-delivery";
 import { discountLabel, type CartDiscountLine, type CartDiscountsView } from "./cart-discounts";
-import { cartMoneySentence } from "./cart-money";
+import { cartMoneySentence, productsLabel, walletsSentence, type MoneySentence } from "./cart-money";
 import { useCartController } from "./cart-controller";
 import { catalogUnitPrice } from "./cart-view";
 import CountrySelector from "./CountrySelector";
@@ -98,16 +98,31 @@ export function CartOptions() {
       selectMethod,
       paymentMethodsRef,
       isStartingCheckout,
-      money: { coupon },
+      currency,
+      money,
     },
     shown,
   } = useCheckoutBlock();
+  const { coupon } = money;
   const walletsNoteId = React.useId();
-  const notInWalletsText = useCheckoutText("couponNotInWallets");
-  const ignoredCode =
-    wallets.ignoresCoupon && coupon != null
-      ? notInWalletsText.replace("{code}", () => coupon.code.toUpperCase())
-      : undefined;
+  const text = useCheckoutTextResolver();
+  const walletsRef = React.useRef<HTMLDivElement>(null);
+  const names = useShownWallets(walletsRef, wallets.mounted && wallets.ignoresCoupon);
+  // While the code is asked about again the buttons are inert, and what was said about them stays.
+  const walletsNote = React.useRef<MoneySentence>(undefined);
+  if (coupon?.status !== "checking") {
+    walletsNote.current =
+      wallets.ignoresCoupon && coupon != null
+        ? walletsSentence(money, {
+            code: coupon.code,
+            names,
+            locale,
+            text,
+            format: (minor) => formatCurrency(minor, currency, locale),
+          })
+        : undefined;
+  }
+  const ignoredCode = walletsNote.current;
 
   // Taken once per mount: the drawer mounts this at each open, so a failed
   // chunk is retried at the next open, not at every render.
@@ -145,13 +160,14 @@ export function CartOptions() {
         // "or" divider only under a real express button (`:has()`, N1, N2).
         <div className="bsc-express">
           {ignoredCode != null && (
-            <p id={walletsNoteId} data-bitsnap-checkout-notice="wallets-without-coupon" className="bsc-wallets-coupon">
-              {ignoredCode}
+            <p id={walletsNoteId} data-bitsnap-checkout-notice="wallets-without-coupon" className="bsc-wallets-coupon bsc-money-note">
+              <Amounts sentence={ignoredCode} />
             </p>
           )}
           {/* Inert while a line is unconfirmed or price-marked (D12, N1): no
               click or key starts a wallet; an open wallet sheet is untouched. */}
           <div
+            ref={walletsRef}
             data-bitsnap-checkout-wallets=""
             role={ignoredCode != null ? "group" : undefined}
             aria-describedby={ignoredCode != null ? walletsNoteId : undefined}
@@ -249,10 +265,11 @@ export function CartFooter({
       canCheckout,
       error: shownError,
       confirmsEmail,
-      money: { discounts, delivery, isDeliveryLowered, isWithCode, isDiscounted, productsMinor, whole },
+      money,
     },
     shown,
   } = useCheckoutBlock();
+  const { discounts, delivery, isWithCode, isDiscounted, productsMinor, whole } = money;
 
   const footer = useCheckoutSlot("footer");
   const skeleton = useCheckoutSlot("skeleton");
@@ -313,7 +330,7 @@ export function CartFooter({
           className={cx("bsc-total-label", totalLabel.className)}
           style={totalLabel.style}
         >
-          {!isWithCode ? totalText : text(isDiscounted ? "productsAfterDiscount" : "products")}
+          {!isWithCode ? totalText : text(productsLabel(money))}
         </p>
         <p
           data-bitsnap-checkout-slot="totalValue"
@@ -346,7 +363,7 @@ export function CartFooter({
           ) : (
             <>
               <div data-bitsnap-checkout-part="delivery">
-                {isDeliveryLowered ? text("deliveryLoweredNext") : deliveryNote.cost}
+                {deliveryNote.cost}
               </div>
               {deliveryNote.missing != null && (
                 <div data-bitsnap-checkout-part="free-delivery">{deliveryNote.missing}</div>
@@ -372,7 +389,7 @@ export function CartFooter({
         </p>
       )}
       {confirmsEmail && (
-        <p data-bitsnap-checkout-notice="confirm-email-at-checkout" className="bsc-hint">
+        <p data-bitsnap-checkout-notice="confirm-email-at-checkout" className="bsc-money-note">
           {text("confirmEmailNext")}
         </p>
       )}
@@ -424,6 +441,36 @@ export function CartFooter({
   );
 }
 
+/** A sentence about money: its amounts stand out. */
+function Amounts({ sentence }: { sentence: MoneySentence }) {
+  return sentence.map((part, i) => (typeof part === "string" ? part : <strong key={i}>{part.amount}</strong>));
+}
+
+/** An express button that renders, as in cart.css (`.bsc-or`). */
+const WALLETS = [
+  ["Apple Pay", "apple-pay-button:defined"],
+  ["Google Pay", ".google-pay-button-container:not(.not-ready):not(:empty)"],
+  ["InPost Pay", "inpost-izi-button:defined"],
+  ["Revolut Pay", '[data-bitsnap-express="revolutPay"] > :first-child:not(:empty)'],
+] as const;
+
+/** The names of the express buttons on screen. Each comes by itself, when the script of its provider is ready. */
+function useShownWallets(area: React.RefObject<HTMLElement | null>, isAsked: boolean): string[] {
+  const [names, setNames] = React.useState("");
+  React.useEffect(() => {
+    const element = area.current;
+    if (!isAsked || element == null) return;
+    const read = () =>
+      setNames(WALLETS.flatMap(([name, selector]) => (element.querySelector(selector) != null ? name : [])).join());
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(element, { subtree: true, childList: true, attributeFilter: ["class"] });
+    for (const tag of ["apple-pay-button", "inpost-izi-button"]) void element.ownerDocument.defaultView?.customElements.whenDefined(tag).then(read);
+    return () => observer.disconnect();
+  }, [isAsked]);
+  return names === "" ? [] : names.split(",");
+}
+
 /**
  * The coupon code in the cart: what it takes off, or in a sentence why it does not yet, and what the buyer can do about
  * it. The server says the same when the payment starts, so the drawer never shows a discount the order does not have.
@@ -448,7 +495,7 @@ function CartCouponLine() {
   if (code == null) return null;
   const say = (key: CheckoutTextKey) => text(key).replace("{code}", () => code.toUpperCase());
   const format = (minor: number, of: string) => formatCurrency(minor, of, locale);
-  const { shown, spoken } = cartMoneySentence(money, {
+  const { shown, spoken, parts } = cartMoneySentence(money, {
     currency,
     locale,
     text,
@@ -478,8 +525,8 @@ function CartCouponLine() {
         </div>
       )}
       {/* One region for the life of the block, so a screen reader hears every change, a success too. */}
-      <p role="status" className="bsc-coupon-note" data-hidden={shown === "" || undefined}>
-        {shown}
+      <p role="status" className={cx("bsc-coupon-note", parts != null && "bsc-money-note")} data-hidden={shown === "" || undefined}>
+        {parts != null ? <Amounts sentence={parts} /> : shown}
         {spoken !== "" && <span data-bitsnap-checkout-part="sr"> {spoken}</span>}
       </p>
       <div className="bsc-coupon-actions">

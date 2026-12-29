@@ -5,7 +5,7 @@ import {
   type CartDiscountContext,
   type CartDiscountRequest,
 } from "./cart-discounts";
-import type { CartDelivery } from "./cart-delivery";
+import type { CartDeliveryAnswer } from "./cart-delivery";
 import { fetchCartCoupon, type CartCoupon, type CartCouponRequest } from "./cart-coupon";
 import { fetchCartProducts, type CartProductsAnswer } from "./CartProvider";
 import type { Err } from "./lib/err";
@@ -120,18 +120,18 @@ export function cartDeliveryQuery(
   country: string | undefined,
   couponCode: string | undefined,
   signature: string | undefined,
-  fetchDelivery: () => Promise<CartDelivery | null>,
+  fetchDelivery: () => Promise<CartDeliveryAnswer | null>,
   pricedFor = "",
 ) {
   return {
     queryKey: ["cart-delivery", projectID, locale, country, couponCode, signature, pricedFor],
-    queryFn: (): Promise<CartDelivery | null> => fetchDelivery().catch(() => null),
+    queryFn: (): Promise<CartDeliveryAnswer | null> => fetchDelivery().catch(() => null),
     ...ANSWERS_OFFLINE,
     // With a code it is asked after each check of the code, which the return to the tab starts.
     ...(couponCode == null ? { staleTime: 60_000 } : { staleTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false }),
     retry: false,
     placeholderData: (
-      previous: CartDelivery | null | undefined,
+      previous: CartDeliveryAnswer | null | undefined,
       query: { queryKey: readonly unknown[] } | undefined,
     ) => (query?.queryKey[3] === country ? previous : undefined),
   } as const;
@@ -166,8 +166,8 @@ export const CART_DISCOUNTS_STALE_MS = 30_000;
  * The buyer's discounts for the cart (`GetCartDiscountContext`). The key
  * follows the project, the lines (ids, quantities, pay-what-you-want amounts),
  * the coupon, a short fingerprint of the stored panel session and the locale.
- * A failure is `null` (the footer as before), never retried: the next change
- * of the key asks again.
+ * A failure is `null` (the footer as before): the next change of the key, the
+ * return to the tab and the next opening ask again.
  */
 export function cartDiscountsQuery(
   request: CartDiscountRequest | undefined,
@@ -189,8 +189,10 @@ export function cartDiscountsQuery(
     queryFn: (): Promise<CartDiscountContext | null> =>
       request == null ? Promise.resolve(null) : fetchCartDiscountContext(request),
     enabled: request != null,
-    // With a code both decide one price, so both are always asked again together.
-    staleTime: request?.couponCode != null ? 0 : CART_DISCOUNTS_STALE_MS,
+    // With a code both decide one price, so both are always asked again together. A failure is not kept: a signed-in
+    // buyer has no express buttons until there is an answer.
+    staleTime: (query: { state: { data?: CartDiscountContext | null } }) =>
+      request?.couponCode != null || query.state.data == null ? 0 : CART_DISCOUNTS_STALE_MS,
     ...ANSWERS_OFFLINE,
     retry: false,
   } as const;

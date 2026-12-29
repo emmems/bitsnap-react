@@ -26,17 +26,19 @@ export type CartDiscountLine = {
   name?: string;
 };
 
+export type CartDiscountOutcome = {
+  applied: CartDiscountLine[];
+  struck: CartDiscountLine[];
+  customerWon: boolean;
+};
+
 export type CartDiscountContext = {
   /** `""` when the server did not price the cart (no `outcome` then). */
   currency: string;
   itemsSubtotalMinor: number;
   authenticated: boolean;
   customerDiscountsAvailable: boolean;
-  outcome?: {
-    applied: CartDiscountLine[];
-    struck: CartDiscountLine[];
-    customerWon: boolean;
-  };
+  outcome?: CartDiscountOutcome;
   productsAfterDiscountsMinor: number;
   /** What the code of the cart does for a signed-in buyer; an older server does not say. */
   coupon?: BuyerCoupon;
@@ -59,9 +61,10 @@ export const MAX_DISCOUNT_ITEMS = 100;
 export const MAX_DISCOUNT_QUANTITY = 10_000;
 
 /**
- * A signed-in buyer's express buttons wait for the answer; a server that does
- * not answer in this time is a failure, and they show. One deadline for the
- * whole request: the session exchange and the context call share it.
+ * A server that does not answer in this time is a failure: a signed-in buyer
+ * then gets no express buttons, which could charge without their discount. One
+ * deadline for the whole request: the session exchange, the context call and
+ * the one retry share it.
  */
 const DEFAULT_DEADLINE_MS = 8_000;
 let deadlineMs = DEFAULT_DEADLINE_MS;
@@ -91,7 +94,7 @@ async function connectCall(
     signal,
   });
   if (!response.ok) {
-    throw new Error(`${method}: HTTP ${response.status}`);
+    throw Object.assign(new Error(`${method}: HTTP ${response.status}`), { status: response.status });
   }
   return await response.json();
 }
@@ -157,6 +160,15 @@ function parseLines(raw: unknown): CartDiscountLine[] | undefined {
   return lines;
 }
 
+export function parseOutcome(raw: unknown): CartDiscountOutcome | undefined {
+  if (typeof raw !== "object" || raw == null) return undefined;
+  const { applied, struck, customerWon } = raw as Record<string, unknown>;
+  const lines = [parseLines(applied), parseLines(struck)] as const;
+  return lines[0] == null || lines[1] == null
+    ? undefined
+    : { applied: lines[0], struck: lines[1], customerWon: customerWon === true };
+}
+
 /** The answer, or `undefined` when it is not the shape the contract promises. */
 export function parseCartDiscountContext(raw: unknown): CartDiscountContext | undefined {
   if (raw == null || typeof raw !== "object") return undefined;
@@ -173,13 +185,9 @@ export function parseCartDiscountContext(raw: unknown): CartDiscountContext | un
   const currency = (answer.currency ?? "") as string;
   let outcome: CartDiscountContext["outcome"];
   if (answer.discountOutcome != null) {
-    if (typeof answer.discountOutcome !== "object") return undefined;
-    const raw = answer.discountOutcome as Record<string, unknown>;
-    const applied = parseLines(raw.applied);
-    const struck = parseLines(raw.struck);
+    outcome = parseOutcome(answer.discountOutcome);
     // An outcome is priced: it has the cart's currency.
-    if (applied == null || struck == null || currency === "") return undefined;
-    outcome = { applied, struck, customerWon: raw.customerWon === true };
+    if (outcome == null || currency === "") return undefined;
   }
   const discountMinor = outcome?.applied.find((line) => line.kind === "coupon")?.minor ?? 0;
   // It comes with the prices, or it is about no cart.
@@ -221,7 +229,7 @@ type Exchanged = { token: string | undefined; expiresAtMs: number };
 /** One exchange per access token and page, kept until shortly before it expires. */
 const exchanged = new Map<string, Promise<Exchanged>>();
 
-/** A failed exchange is asked again after this long. */
+/** A refused exchange is asked again after this long. */
 const FAILED_EXCHANGE_MS = 60_000;
 
 const STORED_PREFIX = "bitsnap-cart-loyalty-session:";
@@ -280,7 +288,8 @@ export function forgetDiscountSessions() {
 
 /**
  * `ExchangePanelSession`: the loyalty session token of a panel access token,
- * `undefined` when it cannot be had (the buyer is then anonymous). Kept in
+ * `undefined` when the server refuses it (the buyer is then anonymous). Throws
+ * when the server cannot be asked: nobody knows then who the buyer is. Kept in
  * memory and in `sessionStorage` until a minute before it expires.
  */
 export async function loyaltySessionToken(
@@ -325,7 +334,14 @@ export async function loyaltySessionToken(
               if (result.expiresAtMs > Date.now()) writeStored(key, result);
               return result;
             },
-            (): Exchanged => ({ token: undefined, expiresAtMs: Date.now() + FAILED_EXCHANGE_MS }),
+            (error: { status?: number }): Exchanged => {
+              const { status = 0 } = error;
+              if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+                return { token: undefined, expiresAtMs: Date.now() + FAILED_EXCHANGE_MS };
+              }
+              exchanged.delete(key);
+              throw error;
+            },
           );
     exchanged.set(key, entry);
   }
@@ -370,7 +386,8 @@ export function cartDiscountRequestBody(
 
 /**
  * The buyer's discounts for these lines; `null` on any failure, and when the
- * exchange and the call together take longer than the deadline.
+ * exchange and the call together take longer than the deadline. For a signed-in
+ * buyer a failure is asked about once more.
  */
 export async function fetchCartDiscountContext(
   request: CartDiscountRequest,
@@ -407,7 +424,10 @@ export async function fetchCartDiscountContext(
     return parseCartDiscountContext(raw) ?? null;
   };
   try {
-    return await Promise.race([ask(), deadline]);
+    return await Promise.race([
+      ask().catch(() => (request.panelSession == null || signal?.aborted ? null : ask())),
+      deadline,
+    ]);
   } catch {
     return null;
   } finally {
@@ -420,11 +440,7 @@ export async function fetchCartDiscountContext(
 /** What the drawer shows about discounts; `null` shows the footer as before. */
 export type CartDiscountsView = {
   /** The discount lines (only those that take something off), when there is a choice to show. */
-  outcome?: {
-    applied: CartDiscountLine[];
-    struck: CartDiscountLine[];
-    customerWon: boolean;
-  };
+  outcome?: CartDiscountOutcome;
   /** The products after the applied discounts, in minor units: the amount at checkout. */
   totalAfterDiscounts: number;
   /** An anonymous buyer in a shop with customer discounts: say they sign in at checkout. */

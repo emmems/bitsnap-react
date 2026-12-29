@@ -848,9 +848,6 @@
 
 [data-bitsnap-checkout] .bsc-wallets-coupon {
     display: none;
-    font-size: var(--bsc-t13);
-    line-height: 1.4;
-    color: var(--bsc-muted);
 }
 
 [data-bitsnap-checkout] .bsc-wallets-note {
@@ -1244,6 +1241,22 @@
     line-height: 1.4;
     text-align: center;
     color: var(--bsc-muted);
+}
+
+/* A sentence about what the buyer pays: another price at a wallet, cheaper without the code, the discount that needs
+ * the e-mail. The colour of the text, so it reads on every panel a shop sets, and stronger than the note on taxes. */
+[data-bitsnap-checkout] .bsc-money-note {
+    font-size: var(--bsc-t14);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--bsc-fg);
+    text-wrap: pretty;
+}
+
+[data-bitsnap-checkout] .bsc-money-note :where(strong) {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 [data-bitsnap-checkout] .bsc-error-text {
