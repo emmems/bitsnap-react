@@ -56,7 +56,7 @@ export type WalletQuote = {
 
 /**
  * Why a payment did not go through. `price`, `cart`, `delivery` (nobody delivers there), `method` (the shop took the chosen
- * one off), `free` (nothing is left to pay, and no wallet takes that): nothing was charged, and the buyer can act on it.
+ * one off), `free` (the goods became free, and no wallet takes a payment of nothing): nothing was charged, and the buyer can act on it.
  * `busy`: another payment is open, so this one was not sent. `unknown`: no answer came, so nobody knows; it is being checked.
  */
 export type WalletFailure = "price" | "cart" | "delivery" | "method" | "free" | "failed" | "busy" | "unknown";
@@ -89,6 +89,9 @@ export function within<T>(work: Promise<T>, ms = QUESTION_MS): Promise<T> {
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
+
+/** The goods became free: the server refuses, because no gateway takes a payment of nothing. */
+const NOTHING_TO_PAY = "nothing_to_pay";
 
 const reasonOf = (error: unknown) => (error as { rawMessage?: unknown } | null)?.rawMessage;
 
@@ -137,7 +140,8 @@ export async function quoteWallet(
     };
   } catch (error) {
     console.warn("no total for the wallet", error);
-    throw new WalletProblem(reasonOf(error) === "incorrect_delivery_method" ? "delivery" : failureOf(error), { cause: error });
+    const reason = reasonOf(error);
+    throw new WalletProblem(reason === "incorrect_delivery_method" ? "delivery" : reason === NOTHING_TO_PAY ? "free" : failureOf(error), { cause: error });
   }
 }
 
@@ -184,6 +188,7 @@ function paymentProblem(error: unknown): WalletFailure {
   const reason = reasonOf(error);
   if (reason === "price_changed") return "price";
   if (reason === "incorrect_delivery_method") return "method";
+  if (reason === NOTHING_TO_PAY) return "free";
   if (reason === "payment_refused" || reason === "SHOP_PAUSED") return "failed";
   return error instanceof ConnectError && REFUSALS.has(error.code) ? "failed" : "unknown";
 }
@@ -291,19 +296,13 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
     /** What the snapshot costs now, for the words about a refused total. The sheet goes on showing the old one. */
     priceNow: async (): Promise<WalletQuote> => within(quoteWallet(projectID, items, choice, locale), NEW_PRICE_MS),
 
-    /** The code typed in the sheet. The code from before stays for one that does nothing for this cart, or takes everything off. */
-    async tryCode(typed: string): Promise<"works" | "invalid" | "free"> {
+    /** Whether the code typed in the sheet works. The code from before stays for one that does nothing for this cart. */
+    async tryCode(typed: string): Promise<boolean> {
       const { code } = choice;
       const next = typed.trim() || undefined;
-      let isFree = false;
-      try {
-        if ((await choose({ code: next })).couponMinor != null || next == null) return "works";
-      } catch (error) {
-        if (failureOf(error) !== "free") throw error;
-        isFree = true;
-      }
+      if ((await choose({ code: next })).couponMinor != null || next == null) return true;
       await choose({ code });
-      return isFree ? "free" : "invalid";
+      return false;
     },
 
     /**

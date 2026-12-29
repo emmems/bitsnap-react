@@ -166,6 +166,8 @@ let orderStatus: string | undefined;
 /** What the server says about the order each time it is asked, before `orderStatus`. */
 let statuses: (string | undefined)[] = [];
 let lookUps = 0;
+/** The shop made the goods free: the server names the reason, and never answers with a total of 0. */
+let isGivenAway = false;
 /** The server says nothing about an order before this. */
 let mayLookUp = Promise.resolve();
 
@@ -199,6 +201,7 @@ async function exactClock(run: () => Promise<void>) {
 
 beforeEach(() => {
   isSent = false;
+  isGivenAway = false;
   addedMinor = 0;
   offerMinor = 0;
   broken = {};
@@ -240,10 +243,13 @@ beforeEach(() => {
       asked.push(order);
       if (how != null) return how();
       if (isSent && order.countryCode === "DE") return refuse("failed_precondition", "incorrect_delivery_method")();
+      if (isGivenAway) return refuse("invalid_argument", "nothing_to_pay")();
       const itemAmounts = order.items.map(({ quantity }, index) => 2500 * quantity + (index === 0 ? addedMinor - offerMinor : 0));
       const goods = itemAmounts.reduce((sum, minor) => sum + minor, 0);
-      const off = Math.round((goods * (PERCENT[order.couponCode?.toUpperCase() ?? ""] ?? 0)) / 100);
       const delivery = [COURIER, PICKUP].find(({ id }) => id === order.selectedDeliveryMethod) ?? COURIER;
+      const full = Math.round((goods * (PERCENT[order.couponCode?.toUpperCase() ?? ""] ?? 0)) / 100);
+      // The server sells at the normal price when a code would leave nothing to pay.
+      const off = full === goods + (isSent ? delivery.amount : 0) ? 0 : full;
       return proto(GetPreOrderDetailsResponseSchema, {
         totalAmount: goods - off + (isSent ? delivery.amount : 0),
         currency: "PLN",
@@ -256,6 +262,7 @@ beforeEach(() => {
     }
     if (method === "AuthorizeOneClickPayment") {
       if (how != null) return how();
+      if (isGivenAway) return refuse("invalid_argument", "nothing_to_pay")();
       // Accepted; whether it is paid the order says.
       orderStatus ??= "paid";
       return proto(OneClickAuthorizePaymentResponseSchema, { isSuccess: true, orderId: charges.at(-1)!.orderId });
@@ -626,20 +633,32 @@ for (const wallet of WALLETS) {
       });
     }
 
-    it("nothing is left to pay: no button, because no wallet takes a payment of 0 zł", async () => {
-      store({ couponCode: "gratis" });
+    it("goods that are free: no button, because no wallet takes a payment of 0 zł", async () => {
+      store();
+      isGivenAway = true;
       const { isUsable, said } = await show(wallet);
       assert.deepEqual([isUsable(), said() ?? ""], [false, ""]);
     });
 
-    it("nothing is left to pay with the delivery picked in the sheet: the text sends the buyer to the checkout", async () => {
-      isSent = true;
-      store({ couponCode: "gratis" });
+    it("the goods become free while the sheet is open: nothing is taken, and the text sends the buyer to the checkout", async () => {
+      store();
       const before = stored();
-      const { press, said, isUsable, leave } = await show(wallet);
+      const { press, pay, said, leave } = await show(wallet);
       await press();
+      isGivenAway = true;
+      await pay();
+      if (wallet === "Google Pay") await leave();
+      assert.deepEqual([said(), stored(), pending(), lookUps], [FREE, before, null, 0]);
+    });
+
+    it("the goods become free before the delivery is picked in the sheet: the text sends the buyer to the checkout", async () => {
+      isSent = true;
+      store();
+      const before = stored();
+      const { press, said, leave } = await show(wallet);
+      await press();
+      isGivenAway = true;
       if (wallet === "Apple Pay") {
-        assert.equal(apple.request.total.amount, "15.00");
         await React.act(() => apple.onshippingmethodselected({ shippingMethod: { identifier: "dm_2" } }));
         assert.deepEqual(apple.states, ["open", "closed"]);
       } else {
@@ -648,7 +667,23 @@ for (const wallet of WALLETS) {
         assert.equal(answer.error?.message, FREE);
         await leave();
       }
-      assert.deepEqual([said(), stored(), isUsable()], [FREE, before, true]);
+      assert.deepEqual([said(), stored()], [FREE, before]);
+    });
+
+    it("a code that pays for the goods only works with a paid delivery: with the free one the sheet has the normal price", async () => {
+      isSent = true;
+      store({ couponCode: "gratis" });
+      const { press } = await show(wallet);
+      await press();
+      if (wallet === "Apple Pay") {
+        assert.equal(apple.request.total.amount, "15.00");
+        await React.act(() => apple.onshippingmethodselected({ shippingMethod: { identifier: "dm_2" } }));
+        assert.equal(apple.updates.at(-1)!.newTotal.amount, "50.00");
+      } else {
+        let answer!: GoogleAnswer;
+        await React.act(async () => void (answer = await google_.change({ shippingOptionData: { id: "dm_2" } })));
+        assert.equal(answer.newTransactionInfo?.totalPrice, "50.00");
+      }
     });
 
     it("goods without a delivery: the first sheet has the discount, the exact total and asks for the e-mail", async () => {
@@ -745,7 +780,7 @@ describe("Apple Pay", () => {
     await press();
     await React.act(() => apple.oncouponcodechanged({ couponCode: "gratis" }));
     const { errors, newTotal } = apple.updates.at(-1)!;
-    assert.deepEqual([errors?.map(({ code, message }) => [code, message]), newTotal.amount], [[["couponCodeInvalid", FREE]], "45.00"]);
+    assert.deepEqual([errors?.map(({ code, message }) => [code, message]), newTotal.amount], [[["couponCodeInvalid", "Ten kod nie działa dla tego koszyka."]], "45.00"]);
     await pay();
     assert.deepEqual([charges[0]?.order?.couponCode, charges[0]?.shownTotalMinor], ["lato", 4500]);
   });

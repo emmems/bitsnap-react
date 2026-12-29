@@ -203,13 +203,10 @@ function ApplePayButtonComponent({
         }
       });
       session.oncouponcodechanged = answering(async ({ couponCode }) => {
-        const code = await payment.tryCode(couponCode ?? "");
+        const works = await payment.tryCode(couponCode ?? "");
         session.completeCouponCodeChange({
           ...sheetOf(payment.quote()),
-          errors:
-            code === "works"
-              ? undefined
-              : [new ApplePayError("couponCodeInvalid", undefined, text(code === "free" ? "walletFree" : "walletCodeInvalid"))],
+          errors: works ? undefined : [new ApplePayError("couponCodeInvalid", undefined, text("walletCodeInvalid"))],
         });
       });
       session.onpaymentauthorized = async (event) => {

@@ -268,7 +268,7 @@ export type CheckoutTexts = {
   walletCartChanged: string;
   /** The shop does not send these goods to the address picked in the sheet of Apple Pay or Google Pay. */
   walletNoDelivery: string;
-  /** A code or a delivery picked in the sheet leaves nothing to pay, and a wallet cannot take that. */
+  /** The goods became free while the sheet was open: a wallet takes no payment of nothing, the checkout does. */
   walletFree: string;
   /** No answer came to the payment: it is being looked up. */
   walletChecking: string;
