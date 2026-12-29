@@ -118,7 +118,10 @@ export async function quoteWallet(
       methods: answer.methods,
       delivery: answer.methods.find(({ id }) => id === answer.selectedDeliveryMethod),
       couponMinor: answer.couponValue,
-      isReplaced: answer.deliveryReplaced,
+      isReplaced:
+        answer.deliveryReplaced ||
+        // An older server names no amounts and does not say it. Then another id is another delivery.
+        (answer.itemAmounts.length === 0 && (asked.deliveryMethod ?? answer.selectedDeliveryMethod) !== answer.selectedDeliveryMethod),
     };
   } catch (error) {
     console.warn("no total for the wallet", error);
@@ -181,9 +184,6 @@ const PAYMENT_REASONS: Record<string, WalletFailure> = {
 
 const paymentProblem = (error: unknown): WalletFailure =>
   PAYMENT_REASONS[String(reasonOf(error))] ?? (error instanceof ConnectError && REFUSALS.has(error.code) ? "failed" : "unknown");
-
-/** Which delivery it is: the id also says which price step or which locker. */
-const sameDelivery = (one: DeliveryMethod | undefined, other: DeliveryMethod | undefined) => one?.id === other?.id || one?.name === other?.name;
 
 export type WalletSession = ReturnType<typeof startWalletSession>;
 
@@ -264,13 +264,16 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
     quote: () => last,
     choose,
 
-    /** The total of the sheet that is about to open, asked again: it must be the one the sheet was made with. */
+    /**
+     * Asks again about the sheet that is about to open: the total must be the one it was made with, and the delivery the
+     * one it names. Whether another id is the same delivery (another price step, the same locker) only the server knows.
+     */
     async confirm(): Promise<void> {
       assertSameCart();
-      const { totalMinor, currency, delivery, isReplaced } = last;
-      const now = await choose({});
+      const { totalMinor, currency, delivery } = last;
+      const now = await within(quoteWallet(projectID, items, { ...choice, deliveryMethod: delivery?.id }, locale), SHEET_MS);
       if (now.totalMinor !== totalMinor || now.currency !== currency) throw new WalletProblem("price");
-      if ((now.isReplaced && !isReplaced) || !sameDelivery(now.delivery, delivery)) throw new WalletProblem("method");
+      if (now.isReplaced) throw new WalletProblem("method");
       assertSameCart();
     },
 

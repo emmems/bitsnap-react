@@ -175,6 +175,8 @@ let isGivenAway = false;
 let merchantName: string | undefined;
 /** Where the server puts the chosen delivery when the shop took it off. */
 let isCourierGone = false;
+/** Which delivery the server has for the asked one since the sheet was made. */
+let instead: { id: string; isReplaced: boolean } | undefined;
 /** Whether a payment without an answer has reached the server. */
 let isArriving = true;
 /** The server says nothing about a purchase before this. */
@@ -193,6 +195,7 @@ beforeEach(() => {
   isSent = false;
   isGivenAway = false;
   isCourierGone = false;
+  instead = undefined;
   merchantName = undefined;
   addedMinor = 0;
   offerMinor = 0;
@@ -232,7 +235,7 @@ beforeEach(() => {
       if (isGivenAway) return refuse("invalid_argument", "nothing_to_pay")();
       const itemAmounts = order.items.map(({ quantity }, index) => 2500 * quantity + (index === 0 ? addedMinor - offerMinor : 0));
       const goods = itemAmounts.reduce((sum, minor) => sum + minor, 0);
-      const all = isCourierGone ? [PICKUP] : [COURIER, PICKUP];
+      const all = isCourierGone ? [PICKUP] : [instead != null ? { ...COURIER, id: instead.id } : COURIER, PICKUP];
       const delivery = all.find(({ id }) => id === order.selectedDeliveryMethod) ?? all[0]!;
       const full = Math.round((goods * (PERCENT[order.couponCode?.toUpperCase() ?? ""] ?? 0)) / 100);
       // The server sells at the normal price when a code would leave nothing to pay.
@@ -247,7 +250,7 @@ beforeEach(() => {
         ...(isSent ? {
               methods: [delivery, ...all.filter((one) => one !== delivery)],
               selectedDeliveryMethod: delivery.id,
-              deliveryReplaced: order.selectedDeliveryMethod != null && order.selectedDeliveryMethod !== delivery.id,
+              deliveryReplaced: order.selectedDeliveryMethod != null && order.selectedDeliveryMethod !== delivery.id && instead?.isReplaced !== false,
             } : {}),
       });
     }
@@ -811,6 +814,32 @@ describe("Apple Pay", () => {
     await settle();
     await press();
     assert.deepEqual([apple.states, apple.request.total.amount], [["open"], "54.00"]);
+  });
+
+  for (const [what, isReplaced, text] of [
+    ["another courier with the same name and price: no sheet opens", true, METHOD],
+    ["another price step of the same courier: the sheet opens", false, undefined],
+  ] as const) {
+    it(`the server has ${what}`, async () => {
+      isSent = true;
+      store();
+      const { press, said } = await show("Apple Pay");
+      instead = { id: "dm_9", isReplaced };
+      await press();
+      assert.ok(asked.some(({ selectedDeliveryMethod }) => selectedDeliveryMethod === "dm_1"), "it is asked about by its id");
+      assert.deepEqual([apple.states.length, said()], [text == null ? 1 : 0, text ?? ""]);
+    });
+  }
+
+  it("an older Bitsnap says nothing about the delivery: then another id is another one", async () => {
+    const answer = (selected: string) => () =>
+      proto(GetPreOrderDetailsResponseSchema, { totalAmount: 4500, currency: "PLN", methods: [{ id: selected, name: "Kurier", amount: 1500 }], selectedDeliveryMethod: selected });
+    broken.GetPreOrderDetails = answer("dm_1");
+    store();
+    const { press, said } = await show("Apple Pay");
+    broken.GetPreOrderDetails = answer("dm_9");
+    await press();
+    assert.equal(said(), METHOD);
   });
 
   it("a code typed in the sheet is checked for this cart, and lives only in the sheet", async () => {
