@@ -6916,6 +6916,159 @@
       "walletMinor": 10500
     }
   },
+  "light / two of one price, free from 100 and 200 / 10% from 122 zł / 10699 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 10699,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 12200,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 12200,
+        "missingMinor": 1501,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": true,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "GLS",
+          "amount": 1500
+        },
+        {
+          "name": "DPD",
+          "amount": 0
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 10699,
+      "deliveryMinor": 0,
+      "from": true,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10699,
+        "deliveryMinor": 0,
+        "from": true
+      },
+      "missingMinor": 1,
+      "dearerThen": {},
+      "discounts": {
+        "applied": [],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "toFree": null,
+    "toCode": 1,
+    "toCodeExtras": [
+      -1070,
+      430
+    ],
+    "ways": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 12199,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 10699,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      12199,
+      10699
+    ],
+    "without": [
+      12199,
+      10699
+    ],
+    "walletMinor": 12199,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "GLS",
+            "amount": 1500
+          },
+          {
+            "name": "DPD",
+            "amount": 0
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 12199
+    }
+  },
   "light / one courier / 10% / 11110 / club member": {
     "buyer": "signed in",
     "code": "some",
