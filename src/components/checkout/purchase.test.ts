@@ -62,9 +62,9 @@ class Shop extends FakePurchases {
   next: "accept" | "refuse" | "bank" | "page" | "lostBefore" | "lostAfter" | "late" | "mute" = "accept";
   isDown = false;
   requests: OneClickAuthorizePaymentRequest[] = [];
-  /** Payments that began while another one could be paid, with what the request accepted. */
   /** What a request accepted and its page did not show. */
   unread: string[][] = [];
+  /** Payments that began while another one could be paid, with what the request accepted. */
   second: { id: string; live: string[]; accepted: string[] }[] = [];
 
   ask = async (purchase: KeptPurchase, end?: string): Promise<Attempt[]> => {
@@ -389,6 +389,55 @@ describe("what the buyer reads and may do", () => {
     assert.equal(again.news(), "warned");
   });
 
+  it("a warning that comes behind an open sheet was read by nobody: that sheet pays nothing, the next one names it", async () => {
+    const { here, there, shop } = world();
+    const sheet = there.openSheet()!;
+    await REACH.warned!({ here, there, shop } as World);
+    await pass(100, 50);
+    const [given] = shop.live();
+    assert.equal(there.news(), "warned");
+    assert.equal(await there.pay(sheet), "busy");
+    assert.deepEqual([shop.requests.length, shop.live()], [1, [given]]);
+    await there.pay(there.openSheet());
+    assert.deepEqual(shop.requests.at(-1)!.acceptedAttemptIds, [given!.id]);
+  });
+
+  it("while a tab asks, a warning of another tab is not on its screen, so nothing starts there", async () => {
+    const { here, there, shop } = world();
+    shop.next = "bank";
+    shop.canEnd = false;
+    await here.pay();
+    await pass(100, 50);
+    const asking = there.purchase.check();
+    here.purchase.payAnotherWay();
+    assert.deepEqual([there.news(), there.isOpen(), there.purchase.accepted(), there.purchase.isHeldFor("google_pay")], ["asking", true, [], true]);
+    assert.deepEqual([there.openSheet(), there.buy()], [undefined, undefined]);
+    await asking;
+    await pass(100, 50);
+    assert.deepEqual([there.news(), there.purchase.accepted().length], ["warned", 1]);
+  });
+
+  it("paid, and the other payment is charged as well, but nobody hears of it for more than a day: it is still said", async () => {
+    const { here, shop } = world();
+    await REACH.warned!({ here, shop } as World);
+    const given = only(shop.live());
+    await here.pay(here.openSheet());
+    given.state = State.PAID;
+    await here.purchase.check();
+    assert.equal(here.news(), "paidWithOpen");
+    here.close();
+    await pass(DAY_MS + 60_000, DAY_MS);
+    const back = new Tab(here.browser, shop);
+    await quiet();
+    assert.notEqual(back.news(), "paidWithOpen", "it can be paid no more");
+    // The next purchase does not make the browser forget it.
+    fill();
+    assert.ok(back.buy());
+    shop.live().find((one) => one !== given)!.state = State.PAID;
+    await back.purchase.check();
+    assert.equal(back.news(), "paidTwice");
+  });
+
   for (const first of ["the earlier one", "the later one"] as const) {
     it(`two payments after a warning, and ${first} is paid: the other one is still told of, until its end is known`, async () => {
       const { here, there, shop } = world();
@@ -573,7 +622,7 @@ describe("two tabs and one buyer who does anything", () => {
   const FIRST = Number(process.env.PURCHASE_FIRST ?? 1);
   const ACTIONS = [
     "sheet", "sheets", "sheets", "both", "both", "pay", "pay", "pay", "check", "other", "other", "finish", "reload", "hide", "come",
-    "time", "time", "day", "confirm", "confirm all", "cancel", "buy", "order page", "order page", "down", "empty",
+    "time", "time", "day", "confirm", "confirm all", "cancel", "again", "again", "buy", "order page", "order page", "down", "empty",
   ] as const;
 
   const reached = new Map<string, number>();
@@ -605,6 +654,8 @@ describe("two tabs and one buyer who does anything", () => {
           if (what === "both") for (const each of tabs) pay(each, each.sessions.at(-1));
           // Not awaited: the other tab goes on meanwhile.
           if (what === "pay" && tab.sessions.length > 0) pay(tab, one(tab.sessions));
+          // The buyer read the warning and pays all the same.
+          if (what === "again" && tab.news() === "warned") pay(tab, tab.openSheet());
           if (what === "check") void tab.purchase.check();
           if (what === "other") void tab.purchase.payAnotherWay();
           if (what === "finish") {
@@ -667,11 +718,13 @@ describe("two tabs and one buyer who does anything", () => {
           if (unread.length > 0) fail(`${id} began while ${unread.join()} could be paid, without its warning`);
         }
 
-        // Everything answers again, and the time passes.
+        // Everything answers again, sometimes the bank confirms what is left, and the time passes.
         shop.isDown = false;
+        if (pick() < 0.3) for (const each of shop.live()) if (each.state === State.OPEN) each.state = State.PAID;
         for (const tab of tabs) tab.come();
         await pass(130_000, 5000);
         const views = tabs.map(({ purchase }) => purchase.view());
+        for (const { news = "-" } of views) reached.set(news, (reached.get(news) ?? 0) + 1);
         if (views[0]!.isOpen !== views[1]!.isOpen) fail(`the tabs do not agree: ${JSON.stringify(views)}`);
         for (const { news, isOpen } of views)
           if (isOpen && !["accepted", "unchecked", "bank", "page"].includes(news!)) fail(`the buyer has nothing to press: ${news}`);

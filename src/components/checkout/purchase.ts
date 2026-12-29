@@ -14,6 +14,7 @@ import type { PendingOrder, PendingOrderLine } from "./pending-order";
  * | every one in the way was asked to stop      | `warned`                                    | yes, naming them all |
  * | more than one is paid                       | `paidTwice`                                 | of the next purchase |
  * | one is paid or placed, another can still go through | `paidWithOpen`                              | of the next purchase |
+ * | any, while the buyer's question is on its way | `asking`                                | no                   |
  * | the one this page told of is over           | `paid`, `ended`, `failed`                   | yes                  |
  *
  * A paid purchase is over: its lines leave the cart once, and the next one has another id. It is made before the first
@@ -124,6 +125,8 @@ const WALLETS = new Set(["apple_pay", "google_pay"]);
 const isPaid = ({ state }: Attempt) => state === State.PAID;
 const isPlaced = ({ state, method }: Attempt) => state === State.OPEN && LATER.has(method);
 const isOver = ({ attempts }: Pick<KeptPurchase, "attempts">) => attempts.some((one) => isPaid(one) || isPlaced(one));
+/** Its end is not known: a charge can still be told of after it stopped being in the way. */
+const isPending = (one: Attempt) => one.state < State.PAID && !isPlaced(one);
 const isInTheWay = (one: Attempt) => one.isInTheWay && !isPlaced(one) && Date.now() - one.at < BLOCKS_MS;
 
 export function createPurchase(key: string, env: PurchaseEnv) {
@@ -230,7 +233,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   /** `false`: at least one question has no answer. `isRefused`: the server knows of a payment that this browser does not. */
   async function look(isRefused = false): Promise<boolean> {
     lookedAt = Date.now();
-    const kept = read().filter((one) => (isOver(one) ? one.attempts.some(isInTheWay) : isRefused || one.attempts.length + one.orders.length > 0));
+    const kept = read().filter((one) => (isOver(one) ? one.attempts.some(isPending) : isRefused || one.attempts.length + one.orders.length > 0));
     const answers = await Promise.all(
       kept.map(async (one) => {
         const isAnswered = await ask(one, env.read(one));
@@ -277,7 +280,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   /** The same object for the same view, as React wants it. */
   function view(): PurchaseView {
     const now = compute();
-    if (isAsking) now.news = "asking";
+    // A question is on its way, so what the buyer would accept now is not on the screen.
+    if (isAsking) Object.assign(now, { news: "asking", isOpen: true });
     const as = JSON.stringify(now);
     if (as !== shownAs) [shown, shownAs] = [now, as];
     return shown;
@@ -322,12 +326,20 @@ export function createPurchase(key: string, env: PurchaseEnv) {
 
   /** Whether another payment than one of this method is open. */
   const isHeldFor = (method: string | undefined) =>
-    compute().isOpen &&
-    !read().filter((one) => !isOver(one)).every(({ attempts }) => attempts.every((one) => !isInTheWay(one) || one.isStopAsked || one.method === method));
+    isAsking ||
+    (compute().isOpen &&
+      !read().filter((one) => !isOver(one)).every(({ attempts }) => attempts.every((one) => !isInTheWay(one) || one.isStopAsked || one.method === method)));
+
+  /** The payments whose warning the buyer reads now. */
+  const accepted = (): string[] => {
+    const { news, payments } = view();
+    return news === "warned" ? payments.map(({ id }) => id) : [];
+  };
 
   return {
     view,
     isHeldFor,
+    accepted,
 
     say(why: PurchaseRefusal | undefined) {
       refusal = why;
@@ -352,13 +364,18 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     /**
      * What a request that starts a payment names; `undefined` while another one is open, and the server refuses it then as
      * well. `payment` is one that is sent now, under the id of its order; a button without one goes on with its own order.
+     * `accepted`: what was accepted when the sheet opened. A warning that came behind the sheet was read by nobody.
      */
-    start(method?: string, payment?: { id: string; lines: PendingOrderLine[]; code: string | undefined }) {
-      const { news, payments, isOpen } = compute();
+    start(
+      method?: string,
+      payment?: { id: string; lines: PendingOrderLine[]; code: string | undefined; accepted: readonly string[] },
+    ) {
+      const { isOpen } = view();
       if (payment != null ? isOpen : isHeldFor(method)) return undefined;
-      const acceptedAttemptIds = news === "warned" ? payments.map(({ id }) => id) : [];
-      // What was paid is told of until the next purchase.
-      write(stored().filter((one) => !isOver(one) || one.attempts.some(isInTheWay)));
+      const acceptedAttemptIds = accepted();
+      if (payment != null && acceptedAttemptIds.some((id) => !payment.accepted.includes(id))) return undefined;
+      // What was paid is told of until the next purchase, or until the end of its other payments is known.
+      write(stored().filter((one) => !isOver(one) || one.attempts.some(isPending)));
       const { id: purchaseId } = current();
       refusal = told = undefined;
       if (payment != null) {

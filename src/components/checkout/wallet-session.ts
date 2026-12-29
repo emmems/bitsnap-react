@@ -206,6 +206,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
   let choice = quote.asked;
   let last = quote;
   let latest = Promise.resolve(quote);
+  const accepted = purchase.accepted();
 
   /** The cart, its code and its country, as somebody else can change them. What was picked in the sheet is not there. */
   const assertSameCart = () => {
@@ -292,7 +293,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
       // Nothing can change between this look and the start.
       assertSameCart();
       const id = newID("c_");
-      const request = purchase.start(method, { id, lines, code: asked.code });
+      const request = purchase.start(method, { id, lines, code: asked.code, accepted });
       if (request == null) throw new WalletProblem("busy");
       if (onEnd != null) purchase.whenSettled(id, onEnd);
       const { email: buyersEmail = email, phone, postCode, ...rest } = payment;
