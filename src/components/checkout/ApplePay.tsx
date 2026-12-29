@@ -4,6 +4,7 @@ import CartProvider, {
   clearPaidCart,
   getCheckoutSelection,
   getProjectID,
+  keepDelivery,
   useCartProvider,
 } from "./CartProvider";
 import { HOST } from "./constants";
@@ -20,7 +21,7 @@ import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutText } from "./texts.context";
 import { useCheckoutStore } from "./state";
 import { CANNOT_DELIVER, isPriceChanged, shownTotal, waitingPlace, walletButton } from "./wallet-shown";
-import { WalletStatus, type WalletFailure } from "./WalletStatus";
+import { useWalletFailure, WalletStatus } from "./WalletStatus";
 import {
   InstrumentProvider,
   useInstrument,
@@ -111,7 +112,7 @@ function ApplePayButtonComponent({
   const instrument = useInstrumentContext();
   const paymentForCartText = useCheckoutText("paymentForCart");
   const queryClient = useQueryClient();
-  const [failure, setFailure] = React.useState<WalletFailure>();
+  const [failure, setFailure] = useWalletFailure("apple");
   const { data: isApplePayAvailable } = useQuery({
     queryKey: ["is-apple-pay-available"],
     queryFn: checkIfApplePayIsAvailable,
@@ -273,9 +274,11 @@ function ApplePayButtonComponent({
     }
 
     let isClosed = false;
+    const putBackDelivery = keepDelivery();
     session.oncancel = (event) => {
       console.log("ApplePaySession cancelled", event);
       isClosed = true;
+      putBackDelivery();
       report("cancel");
     };
     /** A question of the open sheet. Without an answer the sheet closes, and the text under the button says so. */
@@ -287,6 +290,7 @@ function ApplePayButtonComponent({
         } catch (error) {
           if (isClosed) return;
           isClosed = true;
+          putBackDelivery();
           fail(error);
           session.abort();
         }

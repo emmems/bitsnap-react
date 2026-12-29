@@ -12,6 +12,7 @@ import { formatCurrency } from "./lib/round.number";
 import { PaymentMethodChoice } from "./PaymentMethodChoice";
 import { FooterSkeleton } from "./Skeleton";
 import type { CheckoutTextKey } from "./texts";
+import { WalletFailures, WalletStatus, type Failures } from "./WalletStatus";
 import {
   useCheckoutText,
   useCheckoutTextResolver,
@@ -104,6 +105,7 @@ export function CartOptions() {
     shown,
   } = useCheckoutBlock();
   const { coupon } = money;
+  const walletFailures = React.useState<Failures>();
   const walletsNoteId = React.useId();
   const text = useCheckoutTextResolver();
   const walletsRef = React.useRef<HTMLDivElement>(null);
@@ -179,12 +181,14 @@ export function CartOptions() {
             }
           >
             <React.Suspense fallback={null}>
-              <CartExpressArea
-                locale={locale}
-                isApplePayAvailable={isApplePayAvailable}
-                oneClick={wallets.oneClick}
-                items={wallets.items}
-              />
+              <WalletFailures.Provider value={walletFailures}>
+                <CartExpressArea
+                  locale={locale}
+                  isApplePayAvailable={isApplePayAvailable}
+                  oneClick={wallets.oneClick}
+                  items={wallets.items}
+                />
+              </WalletFailures.Provider>
             </React.Suspense>
           </div>
           {showWalletsNote && (
@@ -204,6 +208,7 @@ export function CartOptions() {
           </p>
         </div>
       )}
+      {!wallets.mounted && <WalletStatus failure={walletFailures[0]?.apple ?? walletFailures[0]?.google} />}
 
       {hasCountries && (
         <div className="bsc-field">

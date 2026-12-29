@@ -352,6 +352,15 @@ export function getCheckoutSelection() {
   return { country, couponCode, selectedDeliveryMethod, postalCode };
 }
 
+/**
+ * The delivery of the cart before a wallet opens, as a function that puts it back. An open sheet writes the address of the
+ * buyer to the cart; when it closes without a payment, the cart around the button must say the same as before.
+ */
+export function keepDelivery() {
+  const { country, postalCode, selectedDeliveryMethod } = getCheckout();
+  return () => saveCheckout({ ...getCheckout(), country, postalCode, selectedDeliveryMethod });
+}
+
 /** The lines of the cart right now, for the order that is about to be paid. */
 export function getCartLines(): PendingOrderLine[] {
   return (getCheckout()?.products ?? []).map((el) => ({
@@ -827,7 +836,15 @@ function getCheckout(): Checkout {
   }
 }
 
-async function addProducts(projectID: string, products: CartProduct[]) {
+/** The same products, pieces and choices, in any order. */
+function areSameLines(...carts: Pick<CartProduct, "productID" | "quantity" | "metadata">[][]): boolean {
+  const [one, other] = carts.map((lines) =>
+    lines.map(({ productID, quantity, metadata }) => JSON.stringify([productID, quantity, metadata ?? {}])).sort().join(),
+  );
+  return one === other;
+}
+
+async function addProducts(projectID: string, products: CartProduct[], { isWholeCart = false } = {}) {
   // Nothing is written to the snapshot before the line is saved (P6, N4).
   const latestProducts = await getProducts(projectID, {
     items: products.map((item, index) => ({ ...item, id: `price-check-${index}` })),
@@ -847,6 +864,7 @@ async function addProducts(projectID: string, products: CartProduct[]) {
     return Err("item-ids-not-found", "notFound", missingIDs);
   }
 
+  if (isWholeCart) removeProductFromCheckout((getCheckout().products ?? []).map((line) => line.productID));
   const checkout = getCheckout();
   if (checkout.products == null) {
     checkout.products = [];
@@ -1691,13 +1709,12 @@ export const getCheckoutMethods: (
       if (checkout == null) {
         return Err("Checkout not found");
       }
-      if (args && args.expectedItems != null && args.expectedItems.length > 0) {
-        if (checkout.products) {
-          removeProductFromCheckout(
-            checkout.products.map((el) => el.productID),
-          );
-        }
-        await addProducts(projectID, args.expectedItems);
+      // The button in the cart pays for the lines that are there: they are not taken out and put back, which would show
+      // an empty cart, and leave it empty when the products cannot be read. A button on a page replaces them.
+      const expected = args?.expectedItems ?? [];
+      if (expected.length > 0 && !areSameLines(checkout.products ?? [], expected)) {
+        const failed = await addProducts(projectID, expected, { isWholeCart: true });
+        if (isErr(failed)) return failed;
       }
 
       const products = await getProducts(projectID, { locale });

@@ -997,6 +997,10 @@ describe("cart.css express divider (N1, N2, N6)", () => {
 
   it("hides the divider when a wrapper holds only status or error text, which still takes its row", () => {
     assert.deepEqual(express({ google: GOOGLE_NOT_READY, wide: ERROR_ONLY }), { divider: "none", collapsed: false });
+    // Why a payment failed, under a button that is gone; empty, it takes no room.
+    const status = (text: string) => `<span role="status" data-bitsnap-checkout-part="wallet-busy">${text}</span>`;
+    assert.deepEqual(express({ apple: status("Failed") }), { divider: "none", collapsed: false });
+    assert.deepEqual(express({ apple: status("") }), { divider: "none", collapsed: true });
   });
 
   it("shows the divider under any real express button", () => {

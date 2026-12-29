@@ -87,6 +87,11 @@ defaults, overridable through `texts`).
 - **Changed: Apple Pay and Google Pay with a code** open only with the server's total of this cart and code. Until then the
   button is dimmed; without a total there is none, and the checkout works. Goods that no delivery method of the shop can
   bring have no wallet button, also without a code: the server refuses such a payment.
+- **Fixed: Apple Pay and Google Pay leave the cart alone.** A press on Apple Pay took the lines out of the cart and put them
+  back, and an address chosen in the sheet stayed in the cart after the buyer closed it. The cart then showed one total and
+  asked the server about another country. Now the lines stay, and the delivery is put back when nothing was paid. Your
+  statistics get no false "removed from cart" and "added to cart" from a press any more.
+- **Fixed: why a wallet payment failed** stays in the cart, also when the button goes away because the new total is not known.
 - **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
 
 ## 1.61.0

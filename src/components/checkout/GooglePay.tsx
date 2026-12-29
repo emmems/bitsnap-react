@@ -1,5 +1,5 @@
 import React from "react";
-import CartProvider, { clearPaidCart, getCheckoutSelection, useCartProvider } from "./CartProvider";
+import CartProvider, { clearPaidCart, getCheckoutSelection, keepDelivery, useCartProvider } from "./CartProvider";
 import { isErr } from "./lib/err";
 import { currentProjectID } from "./project-id";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +11,7 @@ import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutStore } from "./state";
 import { useCheckoutText } from "./texts.context";
 import { isPriceChanged, shownTotal, waitingPlace, walletButton, type WalletShown } from "./wallet-shown";
-import { WalletStatus, type WalletFailure } from "./WalletStatus";
+import { useWalletFailure, WalletStatus } from "./WalletStatus";
 import {
   InstrumentProvider,
   useInstrument,
@@ -90,9 +90,15 @@ function GooglePayButtonComponent({
   const instrument = useInstrumentContext();
   const failedText = useCheckoutText("expressFailed");
   const queryClient = useQueryClient();
-  const [failure, setFailure] = React.useState<WalletFailure>();
+  const [failure, setFailure] = useWalletFailure("google");
   const [isSheetOpen, setIsSheetOpen] = React.useState(false);
   const shown = React.useRef<WalletShown>(undefined);
+  const putBackDelivery = React.useRef<() => void>(undefined);
+  const closed = () => {
+    putBackDelivery.current?.();
+    putBackDelivery.current = undefined;
+    setIsSheetOpen(false);
+  };
   // The sheet opens with the total of this cart. The choices made in an open sheet change the stored cart too: they are
   // answered to the sheet itself, and the button under it must not be taken away meanwhile.
   const selection = getCheckoutSelection();
@@ -156,14 +162,19 @@ function GooglePayButtonComponent({
           onClick={() => {
             setFailure(undefined);
             setIsSheetOpen(true);
+            putBackDelivery.current = keepDelivery();
             shown.current = shownIn(googlePayConfiguration.config);
             instrument.track("payment_method_selected", {
               gateway: "google_pay",
               method: "google_pay",
             });
           }}
-          onCancel={() => setIsSheetOpen(false)}
-          onError={() => setIsSheetOpen(false)}
+          onCancel={closed}
+          onError={() => {
+            // Also called when the button cannot load: nobody pressed it then.
+            if (putBackDelivery.current != null) setFailure("failed");
+            closed();
+          }}
           environment={test === true ? "TEST" : "PRODUCTION"}
           onPaymentDataChanged={async (paymentData) => {
             sendAnalyticEvent({
@@ -236,8 +247,9 @@ function GooglePayButtonComponent({
               }
             } catch (e) {
               console.warn("error completing google pay payment", e);
+              setFailure("failed");
             } finally {
-              setIsSheetOpen(false);
+              closed();
             }
           }}
         />

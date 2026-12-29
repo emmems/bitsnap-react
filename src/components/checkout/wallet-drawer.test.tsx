@@ -1,0 +1,202 @@
+import assert from "node:assert/strict";
+import { afterEach, before, beforeEach, describe, it } from "node:test";
+import { create, toBinary, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
+import { setupReactPage, TEST_KEY } from "@/src/analytics/react-testing";
+import {
+  GetPreOrderDetailsResponseSchema,
+  IsOneClickPaymentAvailableResponseSchema,
+} from "src/gen/proto/public/v1/public_api_pb";
+
+/*
+ * Apple Pay in the real cart, not the button alone: what a press does to the lines of the cart, and whether the text about
+ * a payment that failed is still there when the cart has taken the button away.
+ */
+
+const page = setupReactPage();
+const win = page.win as unknown as Record<string, unknown> & typeof page.win;
+
+type Handler = (event: object) => Promise<void>;
+let sheet: { states: string[]; oncancel: (event: object) => void } & Record<"onshippingcontactselected" | "onpaymentauthorized", Handler>;
+class FakeApplePaySession {
+  static STATUS_SUCCESS = 0;
+  static STATUS_FAILURE = 1;
+  static canMakePayments = () => true;
+  static supportsVersion = () => true;
+  constructor() {
+    sheet = this as unknown as typeof sheet;
+  }
+  states: string[] = [];
+  begin = () => void this.states.push("open");
+  abort = () => void this.states.push("closed");
+  completePayment = () => {};
+  completeShippingContactSelection = () => {};
+}
+win.ApplePaySession = FakeApplePaySession;
+Object.assign(globalThis, { ApplePaySession: FakeApplePaySession });
+
+let React: typeof import("react");
+let createRoot: typeof import("react-dom/client").createRoot;
+let BitsnapCheckout: typeof import("./BitsnapCart.tsx").default;
+let Bitsnap: typeof import("./methods.ts").Bitsnap;
+let useCheckoutStore: typeof import("./state.ts").useCheckoutStore;
+
+before(async () => {
+  React = await import("react");
+  createRoot = (await import("react-dom/client")).createRoot;
+  BitsnapCheckout = (await import("./BitsnapCart.tsx")).default;
+  ({ Bitsnap } = await import("./methods.ts"));
+  ({ useCheckoutStore } = await import("./state.ts"));
+});
+
+const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
+const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
+const product = {
+  id: "prod1", ownerID: "o", name: "Mug", description: null, price: 2500, currency: "PLN", metadata: {}, image_url: null,
+  isDeliverable: true, variants: [{ id: "var1", name: "Blue", price: 2500, currency: "PLN", isDeliverable: true }],
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const proto = <T extends DescMessage>(schema: T, init: MessageInitShape<T>) =>
+  new Response(toBinary(schema, create(schema, init)) as BodyInit, { status: 200, headers: { "Content-Type": "application/proto" } });
+
+/** What stops working after the cart is open. */
+let down: "total" | "products" | "delivery" | undefined;
+let root: { unmount: () => void } | undefined;
+const original = { log: console.log, error: console.error, warn: console.warn };
+
+beforeEach(() => {
+  down = undefined;
+  page.win.localStorage.clear();
+  page.win.sessionStorage.clear();
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    const isAbroad = stored().country === "DE";
+    if (url.endsWith("/IsOneClickPaymentAvailable")) return proto(IsOneClickPaymentAvailableResponseSchema, { applePay: true });
+    if (url.endsWith("/GetPreOrderDetails")) {
+      if (down === "total") throw new Error("down");
+      return isAbroad
+        ? json({ code: "failed_precondition", message: "incorrect_delivery_method" }, 400)
+        : proto(GetPreOrderDetailsResponseSchema, { totalAmount: 6000, currency: "PLN", country: "PL" });
+    }
+    if (url.endsWith("/AuthorizeOneClickPayment")) return json({ code: "failed_precondition", message: "price_changed" }, 400);
+    if (url.includes("/public-commerce/products")) {
+      if (down === "products") throw new Error("down");
+      return json({ success: true, result: [product] });
+    }
+    if (url.includes("/coupons/public/check")) return json({ isValid: true, cart: { status: "applied", discountMinor: 500 } });
+    if (url.includes("/public-commerce/delivery")) {
+      const { couponCode } = JSON.parse(String(init?.body)) as { couponCode?: string };
+      if (isAbroad || down === "delivery") return json({ success: true, delivery: null });
+      const price = {
+        totalMinor: 6000, deliveryMinor: 1500, deliveryDiscountMinor: 0,
+        withoutCode: { totalMinor: 6500, deliveryMinor: 1500 },
+        discounts: { applied: [{ kind: "coupon", minor: 500, code: "lato" }], struck: [], customerWon: false },
+      };
+      return json({
+        success: true,
+        delivery: { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false },
+        ...(couponCode != null ? { price } : {}),
+      });
+    }
+    if (url.includes("/public-commerce/countries")) return json([{ name: "Polska", code: "PL" }, { name: "Niemcy", code: "DE" }]);
+    if (url.includes("/public-commerce/payment-methods")) return json({ success: true, choice: null });
+    return new Response(null, { status: 202 });
+  }) as typeof fetch;
+  console.log = console.error = console.warn = () => {};
+});
+afterEach(async () => {
+  Object.assign(console, original);
+  await React.act(async () => root?.unmount());
+  page.win.document.body.innerHTML = "";
+  useCheckoutStore.setState({ isCartVisible: false });
+});
+
+const settle = (ms = 60) =>
+  React.act(async () => {
+    for (let turn = 0; turn < 10; turn++) await new Promise((r) => setTimeout(r, ms / 10));
+  });
+const until = async (isThere: () => boolean) => {
+  for (let tries = 0; tries < 60 && !isThere(); tries++) await settle(100);
+};
+const stored = () =>
+  JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as { country?: string; products?: { id: string; quantity: number; url?: string }[] };
+const button = () => page.win.document.querySelector<HTMLElement>("apple-pay-button");
+const said = () =>
+  [...page.win.document.querySelectorAll('[data-bitsnap-checkout-part="wallet-busy"]')].map((place) => place.textContent).join("");
+const press = async () => {
+  await React.act(async () => button()!.click());
+  await settle();
+};
+
+async function openCart(couponCode?: string) {
+  page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL", couponCode }));
+  const container = page.win.document.createElement("div");
+  page.win.document.body.appendChild(container);
+  const made = createRoot(container);
+  root = made;
+  await React.act(async () => made.render(<BitsnapCheckout projectID={TEST_KEY} locale="pl-PL" analytics={false} />));
+  await React.act(async () => void (await Bitsnap.addProductToCart("var1", 2)));
+  await React.act(async () => Bitsnap.showCart());
+  await until(() => button() != null && button()!.closest("[inert]") == null);
+  return stored().products;
+}
+
+describe("Apple Pay in the cart", () => {
+  for (const code of [undefined, "lato"]) {
+    const kind = code ? "with a code" : "without a code";
+
+    it(`the shop does not answer after the press, ${kind}: the text says so and the button stays`, async () => {
+      const lines = await openCart(code);
+      down = "total";
+      await press();
+      assert.equal(said(), FAILED);
+      assert.equal(button() != null, true);
+      assert.deepEqual(stored().products, lines);
+    });
+
+    it(`the products cannot be read after the press, ${kind}: the cart keeps its lines`, async () => {
+      const lines = await openCart(code);
+      down = "products";
+      await press();
+      assert.equal(said(), FAILED);
+      assert.deepEqual(stored().products, lines);
+    });
+
+    it(`an address nobody delivers to, ${kind}: the sheet closes, the text says so and the cart is what it was`, async () => {
+      await openCart(code);
+      const before = stored();
+      await press();
+      await React.act(async () => sheet.onshippingcontactselected({ shippingContact: { countryCode: "DE", postalCode: "10115" } }));
+      await settle(1200);
+      assert.deepEqual([sheet.states, said()], [["open", "closed"], FAILED]);
+      assert.deepEqual(stored(), before);
+      assert.equal(button() != null && button()!.closest("[inert]") == null, true);
+    });
+
+    it(`the buyer leaves the sheet after another address, ${kind}: the cart is what it was`, async () => {
+      await openCart(code);
+      const before = stored();
+      await press();
+      await React.act(async () => sheet.onshippingcontactselected({ shippingContact: { countryCode: "PL", postalCode: "30-001" } }));
+      await React.act(async () => sheet.oncancel({}));
+      assert.deepEqual([stored(), said()], [before, ""]);
+    });
+
+    it(`the price changed before the payment, ${kind}: the text says that nothing was charged`, async () => {
+      await openCart(code);
+      await press();
+      await React.act(async () => sheet.onpaymentauthorized({ payment: { token: { paymentData: {} } } }));
+      await settle(1200);
+      assert.equal(said(), PRICE);
+    });
+  }
+
+  it("the price changed and the new total is not known: the button goes and the text stays", async () => {
+    await openCart("lato");
+    await press();
+    down = "delivery";
+    await React.act(async () => sheet.onpaymentauthorized({ payment: { token: { paymentData: {} } } }));
+    await until(() => button() == null);
+    assert.deepEqual([button() == null, said()], [true, PRICE]);
+  });
+});

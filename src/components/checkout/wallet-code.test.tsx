@@ -40,6 +40,7 @@ class FakeApplePaySession {
 }
 type GoogleOptions = { paymentDataCallbacks?: { onPaymentDataChanged?: (data: unknown) => Promise<{ error?: { reason: string } }> } };
 let google: GoogleOptions;
+let closeGoogle: { pay: (data: object) => void; leave: (why: object) => void };
 class FakePaymentsClient {
   constructor(options: GoogleOptions) {
     google = options;
@@ -52,7 +53,7 @@ class FakePaymentsClient {
   }
   loadPaymentData = (request: { transactionInfo: { totalPrice: string } }) => {
     sheets.push(request.transactionInfo.totalPrice);
-    return new Promise(() => {});
+    return new Promise((pay, leave) => void (closeGoogle = { pay, leave }));
   };
 }
 win.ApplePaySession = FakeApplePaySession;
@@ -85,6 +86,8 @@ function proto<T extends DescMessage>(schema: T, init: MessageInitShape<T>) {
 }
 const refuse = (code: string, message: string) =>
   new Response(JSON.stringify({ code, message }), { status: 400, headers: { "Content-Type": "application/json" } });
+const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
+const stored = () => JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as { country?: string };
 const store = (couponCode: string | undefined, quantity = 1) =>
   page.win.localStorage.setItem(
     "checkout",
@@ -225,7 +228,6 @@ for (const name of ["Apple Pay", "Google Pay"] as const) {
 }
 
 describe("Apple Pay that cannot go on says so", () => {
-  const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
   for (const code of ["lato", undefined]) {
     it(`the question after the press fails, ${code ? "with" : "without"} a code`, async () => {
       store(code);
@@ -276,6 +278,30 @@ it("Apple Pay says nothing when the buyer closed the sheet before the answer cam
   assert.deepEqual([apple.states, said()], [["open"], ""]);
 });
 
+it("Apple Pay on a page pays for its own product: the cart becomes that, unless the product cannot be read", async () => {
+  const other = { products: [{ id: "line", productID: "prod2", quantity: 3 }], country: "PL" };
+  const lines = () =>
+    (JSON.parse(page.win.localStorage.getItem("checkout")!) as typeof other).products.map(({ productID, quantity }) => [productID, quantity]);
+  page.win.localStorage.setItem("checkout", JSON.stringify(other));
+  const { press, said } = await open("Apple Pay");
+  const works = globalThis.fetch;
+  let isDown = true;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    if (!String(input).includes("/public-commerce/products")) return works(input, init);
+    if (isDown) throw new Error("down");
+    // The shop has only the other product now.
+    return Response.json({ success: true, result: [{ ...product, id: "prod2" }] });
+  }) as typeof fetch;
+  await press();
+  assert.deepEqual([lines(), said()], [[["prod2", 3]], FAILED]);
+  isDown = false;
+  await press();
+  assert.deepEqual([lines(), said()], [[["prod2", 3]], FAILED]);
+  globalThis.fetch = works;
+  await press();
+  assert.deepEqual([lines(), said()], [[["prod1", 1]], ""]);
+});
+
 it("Apple Pay closes the sheet once when two questions of it fail", async () => {
   store(undefined);
   const { press, said } = await open("Apple Pay");
@@ -319,6 +345,25 @@ describe("without a code", () => {
     });
     assert.equal(said?.error?.reason, "OTHER_ERROR");
   });
+
+  const abroad = { shippingAddress: { countryCode: "DE", postalCode: "10115" }, shippingOptionData: { id: "dhl" } };
+  for (const [how, close, text] of [
+    ["the buyer closes it", () => closeGoogle.leave({ statusCode: "CANCELED" }), ""],
+    ["it breaks", () => closeGoogle.leave({ statusCode: "INTERNAL_ERROR" }), FAILED],
+    ["the payment is refused", () => closeGoogle.pay({ paymentMethodData: { tokenizationData: { token: "t" } } }), FAILED],
+  ] as const) {
+    it(`Google Pay leaves the cart its delivery when ${how}`, async () => {
+      store("LATO");
+      const { press, said } = await open("Google Pay");
+      const before = stored();
+      await press();
+      await React.act(async () => void (await google.paymentDataCallbacks!.onPaymentDataChanged!(abroad)));
+      assert.equal(stored().country, "DE");
+      await React.act(async () => close());
+      await settle();
+      assert.deepEqual([stored(), said()], [before, text]);
+    });
+  }
 });
 
 process.on("exit", teardownReactPage);

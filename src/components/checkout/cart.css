@@ -809,7 +809,7 @@
 /* Nothing to show yet (or ever): the block takes no row of the options grid.
  * "Something" is a real express button (the list is the one of the "or"
  * divider below), a status line or the wallets note. */
-[data-bitsnap-checkout] .bsc-express:where(:not(:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty), .bsc-express-status, .bsc-wallets-note))) {
+[data-bitsnap-checkout] .bsc-express:where(:not(:has(apple-pay-button:defined, .google-pay-button-container:not(.not-ready):not(:empty), inpost-izi-button:defined, [data-bitsnap-express="revolutPay"] > :first-child:not(:empty), .bsc-express-status, .bsc-wallets-note, [data-bitsnap-checkout-part="wallet-busy"]:not(:empty)))) {
     margin-bottom: -16px;
 }
 
