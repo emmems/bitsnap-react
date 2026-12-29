@@ -483,6 +483,21 @@ describe("the footer of a cart with a coupon code", () => {
     assert.equal(say(priceOf([code], [], { withoutCode: { totalMinor: 6000, deliveryMinor: 1500, isFrom: false } })).shown, "");
   });
 
+  it('says "from" and "free delivery" about this cart, not about what the shop has for another one', () => {
+    const said = (delivery: CartDelivery, isFrom: boolean) => {
+      const price = priceOf([code], [], { deliveryMinor: delivery.amount, totalMinor: 4500 + delivery.amount, isFrom });
+      const money = moneyOf({}, { coupon: fresh<CartCoupon>(works), delivery: fresh<CartDeliveryAnswer>({ delivery, price }) });
+      return [money.delivery?.from, money.delivery?.free, money.whole?.isFrom];
+    };
+    const free = { ...courier, amount: 0, free: true };
+    // Every way to deliver costs this cart the same: a heavier tier with another price changes nothing.
+    assert.deepEqual(said({ ...courier, from: true }, false), [false, false, false]);
+    assert.deepEqual(said({ ...free, from: true }, false), [false, true, false]);
+    // One courier is free and another is not: the total is "from", so the delivery is not promised free.
+    assert.deepEqual(said({ ...free, from: true }, true), [true, false, true]);
+    assert.deepEqual(said(free, false), [false, true, false]);
+  });
+
   it("without the word of the server there is no total with a code, and no express button", () => {
     const say = (value: CartDeliveryAnswer | null, coupon: CartCoupon = works) =>
       footer({}, { coupon: fresh(coupon), delivery: fresh<CartDeliveryAnswer>(value) });

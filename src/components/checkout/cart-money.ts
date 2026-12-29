@@ -13,13 +13,11 @@ import type { CheckoutTextKey } from "./texts";
 /**
  * What the footer may say about money while a coupon code is in the cart.
  *
- * The total is put together from three answers of the server: what the code does, the discounts of a signed-in buyer
- * and the price of the delivery. Each one comes on its own time, so each carries the cart it was asked about, and only
- * answers about the cart on screen, none of them being asked again, make an amount. Else the footer has the products at
- * their own prices ("Produkty") and one sentence that says what is going on.
+ * Three answers of the server make the total: the code, the discounts of a signed-in buyer and the delivery. Each carries
+ * the cart it was asked about, and only fresh answers about the cart on screen make an amount. Else the footer has the
+ * products at their own prices and one sentence.
  *
- * Two steps, because the delivery depends on the code ("free over X" counts the products after it): `priceProducts`
- * says which delivery to ask for (`deliveryKey`), `addDelivery` puts its answer in.
+ * The delivery depends on the code: `priceProducts` says which one to ask for (`deliveryKey`), `addDelivery` puts it in.
  */
 
 /** An answer of the server, with the cart it is about. */
@@ -96,7 +94,7 @@ export type CartMoney = {
   isUnsure: boolean;
   /** Somebody knows what the code does to the whole price before the payment. */
   isPriceKnown: boolean;
-  /** The code works for this buyer alone, so the express buttons, which do not know them, charge the price without it. */
+  /** The code works for this buyer alone, whom the express buttons do not know. */
   isOnlyForBuyer: boolean;
   /** The buyer confirms their e-mail at checkout to keep the price; `undefined`: the price with the delivery does not say. */
   confirmsEmail?: boolean;
@@ -295,7 +293,6 @@ export function addDelivery(
       isOnlyForBuyer: false,
     };
   }
-  const known = state === "fresh" && delivery?.currency === cart.currency ? delivery : null;
   const { coupon, productsMinor } = money;
   // The server adds up what depends on the code: which discount wins with the delivery in the price, what the delivery
   // costs then, and what the buyer would pay without the code. A code that waits can work once the delivery is paid for.
@@ -303,14 +300,16 @@ export function addDelivery(
   const afterDiscounts = cart.totalMinor - off;
   const isOfThisCart = price != null && price.totalMinor === afterDiscounts + price.deliveryMinor;
   const certain = state === "fresh" && isOfThisCart ? price : undefined;
+  // About this cart: a tier for a heavier one is not "from", and a delivery that can cost more is not free.
+  const named = state === "fresh" && delivery?.currency === cart.currency ? delivery : null;
+  const known = named && certain ? { ...named, from: named.from && certain.isFrom, free: named.free && !certain.isFrom } : named;
   const hasCode = knowsCoupon(certain?.outcome);
   if (coupon == null || coupon.status === "refused" || certain == null || !hasCode) {
     const isTaken = coupon?.status === "applied" || coupon?.status === "listed";
     const canStillApply =
       coupon?.status === "waiting" && (coupon.reason === "delivery" || (coupon.reason === "minimum" && coupon.deliveryCounts));
-    // Nobody was asked: there is nothing to send. No price in the answer: the server does not know it, or is an older one
-    // that names the delivery alone: only a code that does nothing in any case leaves the usual price then, and not for goods
-    // the server names no delivery for. A price that does not agree with what was said about the code promises nothing.
+    // Nobody was asked: there is nothing to send. No price in the answer (not known, or an older server): only a code that
+    // does nothing leaves the usual price, and not for goods without a delivery. Answers that disagree promise nothing.
     const isPriceKnown =
       coupon == null ||
       state === "none" ||
@@ -367,9 +366,8 @@ export function addDelivery(
 }
 
 /**
- * The express buttons charge a price of their own, and the server that counts it knows the cart and its code, not the
- * buyer. They are `open` only when the footer names that price or says how it differs. `inert`: something it depends on
- * is being asked again. `held`: it is not known, or they would charge more than the footer says.
+ * The express buttons charge a price that knows the cart and its code, not the buyer. `open`: the footer names it or says
+ * how it differs. `inert`: something is being asked again. `held`: not known, or more than the footer says.
  */
 export function expressButtons(
   cart: CartOnScreen,
@@ -431,9 +429,8 @@ export function walletsSentence(
 }
 
 /**
- * The sentence of the code. `shown` is on screen and read out; `spoken` is only read out: the lines above and below say
- * it to the eye. One sentence for one state of the price, so a screen reader hears each change once. `parts`: `shown` when it
- * is about money, to stand out.
+ * The sentence of the code, one for one state of the price. `shown` is on screen and read out; `spoken` is only read out:
+ * the lines around say it to the eye. `parts`: `shown` when it is about money, to stand out.
  */
 export function cartMoneySentence(
   money: CartMoney,

@@ -44,6 +44,13 @@ export const walletButton = ({ code, answeredCode, isWaiting, isAnswered }: {
   isAnswered: boolean;
 }): "ready" | "waiting" | "off" => (!code && !answeredCode) || (isAnswered && !isWaiting) ? "ready" : isWaiting ? "waiting" : "off";
 
+/**
+ * Around a wallet button. While it waits nothing in it can be used, and it keeps its place, dimmed like the cart's own row.
+ * The wrapper is dimmed and not the button: Apple's component ignores an opacity it is given.
+ */
+export const waitingPlace = (button: "ready" | "waiting" | "off") =>
+  button === "waiting" ? { inert: true, style: { display: "grid", opacity: 0.5 } } : { style: { display: "contents" } };
+
 /** Goods that no delivery method of the shop can bring to this buyer. */
 export const CANNOT_DELIVER = "incorrect_delivery_method";
 

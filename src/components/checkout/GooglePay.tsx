@@ -10,7 +10,7 @@ import {
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutStore } from "./state";
 import { useCheckoutText } from "./texts.context";
-import { isPriceChanged, shownTotal, walletButton, type WalletShown } from "./wallet-shown";
+import { isPriceChanged, shownTotal, waitingPlace, walletButton, type WalletShown } from "./wallet-shown";
 import { WalletStatus, type WalletFailure } from "./WalletStatus";
 import {
   InstrumentProvider,
@@ -147,99 +147,101 @@ function GooglePayButtonComponent({
   const GooglePayButton = googlePayButtonComponent();
   return (
     <React.Suspense fallback={null}>
-      <GooglePayButton
-        buttonSizeMode={buttonSizeMode}
-        buttonColor={buttonColor}
-        style={button === "ready" ? style : { ...style, visibility: "hidden" }}
-        existingPaymentMethodRequired={true}
-        onClick={() => {
-          setFailure(undefined);
-          setIsSheetOpen(true);
-          shown.current = shownIn(googlePayConfiguration.config);
-          instrument.track("payment_method_selected", {
-            gateway: "google_pay",
-            method: "google_pay",
-          });
-        }}
-        onCancel={() => setIsSheetOpen(false)}
-        onError={() => setIsSheetOpen(false)}
-        environment={test === true ? "TEST" : "PRODUCTION"}
-        onPaymentDataChanged={async (paymentData) => {
-          sendAnalyticEvent({
-            event: "initiateCheckout",
-            items: items.map((el) => ({
-              id: el.id,
-              name: el.name,
-              price: el.price,
-              quantity: el.quantity,
-              currency: "PLN",
-            })),
-          });
-          reportCheckoutStarted({
-            currency:
-              googlePayConfiguration.config.transactionInfo.currencyCode,
-            items: walletEventItems(items),
-          });
-          console.log("payment data changed", paymentData);
-          if (paymentData.shippingAddress?.postalCode != null) {
-            await setPostalCode(paymentData.shippingAddress?.postalCode);
-          }
-          if (paymentData.shippingAddress?.countryCode != null) {
-            await setCountry(paymentData.shippingAddress?.countryCode);
-          }
-          if (paymentData.shippingOptionData?.id != null) {
-            await setDeliveryMethod(paymentData.shippingOptionData.id);
-          }
-
-          const config = await getGooglePayConfiguration({ items: [] });
-          console.log("PAYMENT DATA CHANGED CONFIG", config);
-          if (config.isAvailable) {
-            shown.current = shownIn(config.config);
-            return {
-              error: undefined,
-              newShippingOptionParameters:
-                config.config.shippingOptionParameters,
-              newTransactionInfo: config.config.transactionInfo,
-            };
-          }
-
-          // Nobody knows the total for this address: the sheet may not go on with the last one.
-          return {
-            error: { reason: "OTHER_ERROR", intent: "SHIPPING_ADDRESS", message: failedText },
-          };
-        }}
-        paymentRequest={googlePayConfiguration.config}
-        onLoadPaymentData={async (paymentRequest) => {
-          instrument.track("payment_submitted", {
-            gateway: "google_pay",
-            method: "google_pay",
-          });
-          try {
-            const result = await completeGooglePayPaymentAsync({
-              paymentData: paymentRequest,
-              shown: shown.current,
+      <span {...waitingPlace(button)}>
+        <GooglePayButton
+          buttonSizeMode={buttonSizeMode}
+          buttonColor={buttonColor}
+          style={style}
+          existingPaymentMethodRequired={true}
+          onClick={() => {
+            setFailure(undefined);
+            setIsSheetOpen(true);
+            shown.current = shownIn(googlePayConfiguration.config);
+            instrument.track("payment_method_selected", {
+              gateway: "google_pay",
+              method: "google_pay",
             });
-            if (isErr(result)) {
-              console.log("google pay error", result);
-              setFailure(isPriceChanged(result) ? "price" : "failed");
-              if (isPriceChanged(result)) {
-                void queryClient.invalidateQueries({ queryKey: ["get-google-pay-configuration"] });
-                useCheckoutStore.setState((state) => ({ walletPriceChanges: state.walletPriceChanges + 1 }));
-              }
-              return;
+          }}
+          onCancel={() => setIsSheetOpen(false)}
+          onError={() => setIsSheetOpen(false)}
+          environment={test === true ? "TEST" : "PRODUCTION"}
+          onPaymentDataChanged={async (paymentData) => {
+            sendAnalyticEvent({
+              event: "initiateCheckout",
+              items: items.map((el) => ({
+                id: el.id,
+                name: el.name,
+                price: el.price,
+                quantity: el.quantity,
+                currency: "PLN",
+              })),
+            });
+            reportCheckoutStarted({
+              currency:
+                googlePayConfiguration.config.transactionInfo.currencyCode,
+              items: walletEventItems(items),
+            });
+            console.log("payment data changed", paymentData);
+            if (paymentData.shippingAddress?.postalCode != null) {
+              await setPostalCode(paymentData.shippingAddress?.postalCode);
+            }
+            if (paymentData.shippingAddress?.countryCode != null) {
+              await setCountry(paymentData.shippingAddress?.countryCode);
+            }
+            if (paymentData.shippingOptionData?.id != null) {
+              await setDeliveryMethod(paymentData.shippingOptionData.id);
             }
 
-            if (result.isSuccess) void clearPaidCart(clearCart);
-            if (result.redirectURL) {
-              open(result.redirectURL, "_self");
+            const config = await getGooglePayConfiguration({ items: [] });
+            console.log("PAYMENT DATA CHANGED CONFIG", config);
+            if (config.isAvailable) {
+              shown.current = shownIn(config.config);
+              return {
+                error: undefined,
+                newShippingOptionParameters:
+                  config.config.shippingOptionParameters,
+                newTransactionInfo: config.config.transactionInfo,
+              };
             }
-          } catch (e) {
-            console.warn("error completing google pay payment", e);
-          } finally {
-            setIsSheetOpen(false);
-          }
-        }}
-      />
+
+            // Nobody knows the total for this address: the sheet may not go on with the last one.
+            return {
+              error: { reason: "OTHER_ERROR", intent: "SHIPPING_ADDRESS", message: failedText },
+            };
+          }}
+          paymentRequest={googlePayConfiguration.config}
+          onLoadPaymentData={async (paymentRequest) => {
+            instrument.track("payment_submitted", {
+              gateway: "google_pay",
+              method: "google_pay",
+            });
+            try {
+              const result = await completeGooglePayPaymentAsync({
+                paymentData: paymentRequest,
+                shown: shown.current,
+              });
+              if (isErr(result)) {
+                console.log("google pay error", result);
+                setFailure(isPriceChanged(result) ? "price" : "failed");
+                if (isPriceChanged(result)) {
+                  void queryClient.invalidateQueries({ queryKey: ["get-google-pay-configuration"] });
+                  useCheckoutStore.setState((state) => ({ walletPriceChanges: state.walletPriceChanges + 1 }));
+                }
+                return;
+              }
+
+              if (result.isSuccess) void clearPaidCart(clearCart);
+              if (result.redirectURL) {
+                open(result.redirectURL, "_self");
+              }
+            } catch (e) {
+              console.warn("error completing google pay payment", e);
+            } finally {
+              setIsSheetOpen(false);
+            }
+          }}
+        />
+      </span>
       <WalletStatus busy={isPending} failure={failure} />
     </React.Suspense>
   );

@@ -132,18 +132,20 @@ async function open(name: keyof typeof buttons) {
     await settle();
   };
   await render();
-  /** The button a buyer can see. */
+  /** The button a buyer can use. */
   const button = () =>
-    [...container.querySelectorAll<HTMLElement>("button, apple-pay-button")].find((element) => {
-      for (let at: HTMLElement | null = element; at != null; at = at.parentElement) if (at.style.visibility === "hidden") return false;
-      return true;
-    });
+    [...container.querySelectorAll<HTMLElement>("button, apple-pay-button")].find((element) => element.closest("[inert]") == null);
+  /** It keeps its place while the total is asked, dimmed. */
+  const isDimmed = () =>
+    [...container.querySelectorAll<HTMLElement>("[inert]")].some(
+      (place) => place.style.opacity === "0.5" && place.querySelector("button, apple-pay-button") != null,
+    );
   const press = async () => {
     await React.act(async () => button()!.click());
     await settle();
   };
   // Yes or no: a failed assertion about an element would print the whole page.
-  return { render, isShown: () => button() != null, press };
+  return { render, isShown: () => button() != null, isDimmed, press };
 }
 
 for (const name of ["Apple Pay", "Google Pay"] as const) {
@@ -159,14 +161,17 @@ for (const name of ["Apple Pay", "Google Pay"] as const) {
       let tell: (total: number) => void = () => {};
       answer = () => new Promise((resolve) => (tell = resolve));
       store("lato");
-      const { isShown, render, press } = await open(name);
+      const { isShown, isDimmed, render, press } = await open(name);
       assert.equal(isShown(), false);
+      // Google's first answer also says whether there is a button at all.
+      assert.equal(isDimmed(), name === "Apple Pay");
       tell(2250);
       await settle();
-      assert.equal(isShown(), true);
+      assert.deepEqual([isShown(), isDimmed()], [true, false]);
       store("lato", 2);
       await render(2);
       assert.equal(isShown(), false, "the total of one piece is not the total of two");
+      assert.equal(isDimmed(), true);
       tell(4500);
       await settle();
       await press();
@@ -176,8 +181,8 @@ for (const name of ["Apple Pay", "Google Pay"] as const) {
     it("is not there when the total cannot be had, and comes back with the next cart", async () => {
       answer = () => "failed";
       store("lato");
-      const { isShown, render } = await open(name);
-      assert.equal(isShown(), false);
+      const { isShown, isDimmed, render } = await open(name);
+      assert.deepEqual([isShown(), isDimmed()], [false, false]);
       answer = () => 4500;
       store("lato", 2);
       await render(2);

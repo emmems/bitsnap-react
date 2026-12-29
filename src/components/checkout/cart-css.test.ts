@@ -1015,7 +1015,7 @@ describe("cart.css express divider (N1, N2, N6)", () => {
   it("gives a wallet that will not show no room in the row, so Apple Pay takes the row (step 20)", () => {
     const { window } = new JSDOM(`<div data-bitsnap-checkout="root"><div class="bsc-wallets">
       <div id="apple" data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn"><apple-pay-button></apple-pay-button></div>
-      <div id="waiting" data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn">${GOOGLE_NOT_READY}<span data-bitsnap-checkout-part="wallet-busy" role="status"></span></div>
+      <div id="waiting" data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn"><span style="display: contents">${GOOGLE_NOT_READY}</span><span data-bitsnap-checkout-part="wallet-busy" role="status"></span></div>
       <div id="google" data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn"><div class="google-pay-button-container"><button type="button"></button></div></div>
       <div data-bitsnap-checkout-slot="paymentButtons" class="bsc-express-btn bsc-express-wide">
         <div data-bitsnap-express="inpostPay"><inpost-izi-button id="unloaded"></inpost-izi-button></div>

@@ -19,7 +19,7 @@ import {
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutText } from "./texts.context";
 import { useCheckoutStore } from "./state";
-import { CANNOT_DELIVER, isPriceChanged, shownTotal, walletButton } from "./wallet-shown";
+import { CANNOT_DELIVER, isPriceChanged, shownTotal, waitingPlace, walletButton } from "./wallet-shown";
 import { WalletStatus, type WalletFailure } from "./WalletStatus";
 import {
   InstrumentProvider,
@@ -419,8 +419,7 @@ function ApplePayButtonComponent({
   const ApplePayButton = appleButtonComponent();
   return (
     <>
-      {/* Its place is kept while the total is asked. */}
-      <span style={{ display: "contents", visibility: button === "waiting" ? "hidden" : undefined }}>
+      <span {...waitingPlace(button)}>
         <ApplePayButton
           style={style}
           buttonStyle={colorType}

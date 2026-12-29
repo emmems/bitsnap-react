@@ -82,6 +82,7 @@ function footer(cell: Omit<Cell, "page" | "walletMinor">, isShipped = true) {
     products: priced.productsMinor,
     whole: priced.whole?.minor,
     isFrom: priced.whole?.isFrom,
+    isDeliveryFree: priced.delivery?.free === true,
     isPriceKnown: priced.isPriceKnown,
     dearer: priced.dearer,
     shown: clean(shown),
@@ -197,6 +198,9 @@ describe("the footer, the express buttons and the order page name one amount", (
     if (!cart.isShipped) check("the products", said.products, page.totalMinor);
     else if (said.whole != null) {
       check(said.isFrom ? "the total (from)" : "the total", said.whole, said.isFrom ? Math.min(...totals) : page.totalMinor);
+      // "From" is said only when the buyer has a choice, and "free" only when the page starts with it.
+      if (said.isFrom) check("'from' without a choice", new Set(totals).size > 1, true);
+      if (said.isDeliveryFree) check("the free delivery", page.deliveryMinor, 0);
     } else if (said.isPriceKnown && page.isPayable) wrong.push("no total, and the drawer takes it for known");
     if (said.wallets === "open") {
       if (!page.isPayable) wrong.push("a wallet for goods nobody can deliver");

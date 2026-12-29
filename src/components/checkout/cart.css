@@ -823,7 +823,7 @@
 /* A wallet that is not available renders nothing: no gap for it. Google Pay
  * keeps `.not-ready` when it will not show (no saved card): Apple Pay then
  * takes the row instead of half of it. */
-[data-bitsnap-checkout] .bsc-express-btn:where(:empty, :has(> .not-ready)) {
+[data-bitsnap-checkout] .bsc-express-btn:where(:empty, :has(.not-ready)) {
     display: none;
 }
 

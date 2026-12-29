@@ -1113,12 +1113,10 @@
     "price": {
       "totalMinor": 10800,
       "deliveryMinor": 1500,
-      "from": true,
       "deliveryDiscountMinor": 150,
       "withoutCode": {
         "totalMinor": 9975,
-        "deliveryMinor": 0,
-        "from": true
+        "deliveryMinor": 0
       },
       "canCostMore": true,
       "discounts": {
@@ -1192,12 +1190,10 @@
     "price": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
-      "from": true,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
-        "deliveryMinor": 0,
-        "from": true
+        "deliveryMinor": 0
       },
       "canCostMore": true,
       "discounts": {
@@ -1266,12 +1262,10 @@
     "price": {
       "totalMinor": 11499,
       "deliveryMinor": 1500,
-      "from": true,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 11110,
-        "deliveryMinor": 0,
-        "from": true
+        "deliveryMinor": 0
       },
       "canCostMore": true,
       "discounts": {
@@ -1338,12 +1332,10 @@
     "price": {
       "totalMinor": 10950,
       "deliveryMinor": 1500,
-      "from": true,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
-        "deliveryMinor": 0,
-        "from": true
+        "deliveryMinor": 0
       },
       "canCostMore": true,
       "discounts": {
@@ -2457,12 +2449,10 @@
     "price": {
       "totalMinor": 12999,
       "deliveryMinor": 3000,
-      "from": true,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 14110,
-        "deliveryMinor": 3000,
-        "from": true
+        "deliveryMinor": 3000
       },
       "discounts": {
         "applied": [
@@ -2547,12 +2537,10 @@
     "price": {
       "totalMinor": 12999,
       "deliveryMinor": 3000,
-      "from": true,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 11110,
-        "deliveryMinor": 0,
-        "from": true
+        "deliveryMinor": 0
       },
       "canCostMore": true,
       "discounts": {

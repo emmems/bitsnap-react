@@ -77,18 +77,16 @@ defaults, overridable through `texts`).
 
 ## 1.62.0
 
-- **Coupon links.** A link to your site with `?coupon=CODE` puts the code in the cart. The drawer shows what it takes off
-  this cart and the total after the discount, or why it does not work yet and how much is missing. The buyer can remove
-  the code, bring it back and ask again after a failed check, and the checkout gets the same code. The code leaves the
-  cart after a paid order and, when nothing was bought, a day after the last link. A code your site sets itself stays, and
-  `couponLinks={false}` turns reading the address off. See [Coupon links](#coupon-links-since-1620).
+- **Coupon links.** A link to your site with `?coupon=CODE` puts the code in the cart. The drawer shows what it takes off,
+  or why it does not work yet and how much is missing, and the buyer can remove it. The code leaves the cart after a paid
+  order or a day after the last link. See [Coupon links](#coupon-links-since-1620).
 - **Changed: a code for chosen products in Apple Pay and Google Pay.** The discount needs a cart with nothing but those
   products, as on the order page. Before, such a code took the discount off the whole cart, also off other products.
 - **Changed: `couponCode` always gives a real discount.** The checkout then opens the Bitsnap order page, also in a shop
   that goes straight to the page of its payment gateway without a code.
-- **Changed: Apple Pay and Google Pay with a code** open only with the server's total of this cart and code. Until it is there,
-  and when it cannot be had, there is no button and the checkout works. Goods that no delivery method of the shop can bring
-  have no wallet button, with a code or without one: the server refuses such a payment.
+- **Changed: Apple Pay and Google Pay with a code** open only with the server's total of this cart and code. Until then the
+  button is dimmed; without a total there is none, and the checkout works. Goods that no delivery method of the shop can
+  bring have no wallet button, also without a code: the server refuses such a payment.
 - **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
 
 ## 1.61.0
@@ -1254,9 +1252,8 @@ under the total. On any failure the footer stays as before.
 #### Coupon links (since 1.62.0)
 
 `https://your-shop.example/?coupon=CODE` works on every page with `<BitsnapCheckout>`; the seller copies such links in the
-Bitsnap dashboard. The server decides what the code does to exactly this cart (`GET .../coupons/public/check`), the same
-way it decides it when the payment starts, so the drawer never shows a discount the order does not have. A code that does
-not work never stops a purchase: the buyer pays the regular price.
+Bitsnap dashboard. The server decides what the code does to this cart (`GET .../coupons/public/check`), as it does when the
+payment starts. A code that does not work never stops a purchase: the buyer pays the regular price.
 
 While a code is in the cart, the total is labelled "Products" or "Products after the discount" (`products`,
 `productsAfterDiscount`), and the total with the delivery stands under it, larger, when the price of the delivery is known
@@ -1277,9 +1274,8 @@ texts are the `coupon...` keys of `texts`.
   payment. `[data-bitsnap-checkout-notice="wallets-without-coupon"]` says so above them, with both prices when they are known
   (`couponWalletPrices`), else in general words (`couponNotInWallets`).
 - **The express buttons show only when the cart knows what they charge.** A buyer signed in to the customer panel gets them
-  after an answer about their own discounts, and not when it cannot be had or a discount of theirs applies. With a code in
-  the cart they wait, inert, while it is checked, and are left out when the total with the delivery is not known. For
-  anybody else, without a code, nothing changes: they wait for no answer.
+  after an answer about their own discounts, and not when it cannot be had or a discount of theirs applies. With a code
+  they wait, inert, while it is checked. For anybody else nothing changes.
 - **Apple Pay and Google Pay charge only the amount of their sheet.** When the price changed since, the backend charges
   nothing, and the text under the button says so (`walletPriceChanged`).
 - **The Bitsnap API must know coupon links first.** Against an older API the cart cannot show what the code gives: it says
