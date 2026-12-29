@@ -472,6 +472,16 @@ for (const wallet of WALLETS) {
 }
 
 describe("Apple Pay", () => {
+  it("a code that gives nothing is not in the sheet's own field: it would look as if it worked", async () => {
+    store({ couponCode: "koniec" });
+    const { press, pay } = await show("Apple Pay");
+    await press();
+    const { total, couponCode, supportsCouponCode } = apple.request;
+    assert.deepEqual([total.amount, couponCode, supportsCouponCode], ["50.00", undefined, true]);
+    await pay();
+    assert.equal(charges[0]?.order?.couponCode, "koniec", "the server still hears of it, and the total was agreed on without it");
+  });
+
   it("names the days of a delivery only when the shop has set them", () => {
     const daysOf = (days: { minDays?: number; maxDays?: number }) => {
       const quote = { asked: {}, totalMinor: 6500, currency: "PLN", country: "PL", goods: [], methods: [{ ...COURIER, ...days }] };

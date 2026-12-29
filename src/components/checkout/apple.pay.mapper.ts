@@ -35,7 +35,8 @@ export function applePayRequest(quote: WalletQuote, text: Text): ApplePayJS.Appl
     merchantCapabilities: ["supports3DS", "supportsCredit", "supportsDebit"],
     supportedNetworks: ["visa", "masterCard"],
     supportsCouponCode: true,
-    ...(quote.asked.code != null ? { couponCode: quote.asked.code } : {}),
+    // Only one that takes something off: in the sheet's field any other looks as if it worked.
+    ...(quote.couponMinor ? { couponCode: quote.asked.code } : {}),
     ...sheet,
     ...(shippingMethods.length > 0
       ? { shippingMethods, requiredBillingContactFields: address, requiredShippingContactFields: address }
