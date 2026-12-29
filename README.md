@@ -1257,7 +1257,9 @@ not work never stops a purchase: the buyer pays the regular price.
 
 While a code is in the cart, the total is labelled "Products" or "Products after the discount" (`products`,
 `productsAfterDiscount`), and the total with the delivery stands under it, larger, when the price of the delivery is known
-(`[data-bitsnap-checkout-part="total-with-delivery"]`; the smaller value has `data-bitsnap-checkout-secondary`). The code is
+(`[data-bitsnap-checkout-part="total-with-delivery"]`; the smaller value has `data-bitsnap-checkout-secondary`). The server
+adds it up, also for a code that lowers the delivery, and says what the cart costs without the code: when that is less, the
+cart names both (`couponDearer`). The code is
 checked again when the buyer comes back to the tab, changes the cart, brings the code back, and at the moment it ends; no
 saving is shown meanwhile. The block is `[data-bitsnap-checkout-part="coupon"]` with
 `data-bitsnap-checkout-coupon="applied" | "waiting" | "refused" | "checking" | "unchecked" | "removed" | "listed"`; its
@@ -1268,7 +1270,12 @@ texts are the `coupon...` keys of `texts`.
 - **Your site sets a code itself** (`setCouponCodeIfPossible`), or the buyer types one in the Apple Pay sheet: a link never
   replaces it, and it stays after a purchase.
 - **Codes for chosen e-mails and club members** do not work with the express buttons, which learn the e-mail with the
-  payment. `[data-bitsnap-checkout-notice="wallets-without-coupon"]` says so above them (`couponNotInWallets`).
+  payment. `[data-bitsnap-checkout-notice="wallets-without-coupon"]` says so above them, with both prices when they are known
+  (`couponWalletPrices`), else in general words (`couponNotInWallets`).
+- **The express buttons show only when the cart knows what they charge.** A buyer signed in to the customer panel gets them
+  after an answer about their own discounts, and not when it cannot be had or a discount of theirs applies. With a code in
+  the cart they wait, inert, while it is checked, and are left out when the total with the delivery is not known. For
+  anybody else, without a code, nothing changes: they wait for no answer.
 - **Apple Pay and Google Pay charge only the amount of their sheet.** When the price changed since, the backend charges
   nothing, and the text under the button says so (`walletPriceChanged`).
 - **The Bitsnap API must know coupon links first.** Against an older API the cart cannot show what the code gives: it says
