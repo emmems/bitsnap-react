@@ -317,6 +317,7 @@ describe("no delivery to tell", () => {
     await openCart();
     assert.deepEqual(note(), NOBODY_HERE);
     assert.equal(noteElement().getAttribute("aria-live"), "polite");
+    assert.equal(noteElement().className, "bsc-discount-note", "a landscape phone hides .bsc-note, and nothing else says why");
   });
 
   it("with a code says that the delivery could not be checked, and checks it again on demand", async () => {
@@ -324,7 +325,9 @@ describe("no delivery to tell", () => {
     withCode();
     await openCart();
     assert.match(note()[0]!, new RegExp(`^${UNCHECKED}`));
+    assert.equal(noteElement().className, "bsc-discount-note");
     const button = noteElement().querySelector("button")!;
+    assert.equal(button.parentElement!.className, "bsc-coupon-actions", "on its own line, not against the full stop");
     button.focus();
     const asked = deliveryBodies.length;
     deliveryAnswer = answerOf();
@@ -333,6 +336,7 @@ describe("no delivery to tell", () => {
     await settle();
     assert.equal(deliveryBodies.length, asked + 1);
     assert.equal(note()[0], "Dostawa 12,99 zł, 2–3 dni robocze");
+    assert.equal(noteElement().className, "bsc-note");
     assert.equal(doc().activeElement === noteElement(), true, "the focus stays in the cart");
   });
 

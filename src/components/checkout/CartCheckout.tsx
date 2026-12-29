@@ -380,24 +380,27 @@ export function CartFooter({
           tabIndex={-1}
           data-bitsnap-checkout-slot="summaryNote"
           aria-live={isWithCode && problem == null ? undefined : "polite"}
-          className={cx("bsc-note", summaryNote.className)}
+          // A landscape phone hides the note for room, but not the reason why nothing can be delivered.
+          className={cx(problem != null ? "bsc-discount-note" : "bsc-note", summaryNote.className)}
           style={summaryNote.style}
         >
           {problem != null ? (
             <div data-bitsnap-checkout-part="delivery-problem" data-bitsnap-checkout-delivery={unavailable}>
               {text(problem)}
               {unavailable === "failed" && (
-                <button
-                  type="button"
-                  className="bsc-coupon-action"
-                  onClick={() => {
-                    // The button goes while it is checked.
-                    noteRef.current?.focus();
-                    retryCoupon();
-                  }}
-                >
-                  {text("couponRetry")}
-                </button>
+                <div className="bsc-coupon-actions">
+                  <button
+                    type="button"
+                    className="bsc-coupon-action"
+                    onClick={() => {
+                      // The button goes while it is checked.
+                      noteRef.current?.focus();
+                      retryCoupon();
+                    }}
+                  >
+                    {text("couponRetry")}
+                  </button>
+                </div>
               )}
             </div>
           ) : deliveryNote == null ? (
