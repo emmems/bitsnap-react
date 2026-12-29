@@ -3372,6 +3372,93 @@
       "walletMinor": 10000
     }
   },
+  "light / a courier, then pickup / 100% / 10000 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 10000,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "delivery"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 10000
+      }
+    },
+    "price": {
+      "totalMinor": 1500,
+      "deliveryMinor": 1500,
+      "from": true,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10000,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 10000,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "page": {
+      "totalMinor": 1500,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 0,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      1500,
+      10000
+    ],
+    "without": [
+      10000,
+      10000
+    ],
+    "walletMinor": 1500,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10000
+    }
+  },
   "light / no method / 100% / 10000 / guest": {
     "buyer": "guest",
     "code": "some",
@@ -3432,7 +3519,7 @@
       "cart": {
         "status": "applied",
         "code": "lato",
-        "couponId": "25",
+        "couponId": "xv",
         "type": "fixed",
         "amount": 2000,
         "currency": "PLN",

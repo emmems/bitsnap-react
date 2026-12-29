@@ -276,6 +276,19 @@ it("Apple Pay says nothing when the buyer closed the sheet before the answer cam
   assert.deepEqual([apple.states, said()], [["open"], ""]);
 });
 
+it("Apple Pay closes the sheet once when two questions of it fail", async () => {
+  store(undefined);
+  const { press, said } = await open("Apple Pay");
+  await press();
+  answer = () => "failed";
+  await React.act(async () => {
+    const delivery = apple.onshippingmethodselected({ shippingMethod: { identifier: "dm_1" } });
+    await Promise.all([delivery, apple.oncouponcodechanged({ couponCode: "zima" })]);
+  });
+  await settle();
+  assert.deepEqual([apple.states, said() === ""], [["open", "closed"], false]);
+});
+
 describe("without a code", () => {
   it("Apple Pay starts with the products while the total is asked and when it cannot be had, as before", async () => {
     const silence = new Promise<number>(() => {});

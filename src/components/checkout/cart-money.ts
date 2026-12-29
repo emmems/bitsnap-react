@@ -300,12 +300,13 @@ export function addDelivery(
   const afterDiscounts = cart.totalMinor - off;
   const isOfThisCart = price != null && price.totalMinor === afterDiscounts + price.deliveryMinor;
   const certain = state === "fresh" && isOfThisCart ? price : undefined;
-  // About this cart: a tier for a heavier one is not "from", and a delivery that can cost more is not free.
+  // About this cart: a tier for a heavier one is not "from", and couriers that can cost more are not free.
   const named = state === "fresh" && delivery?.currency === cart.currency ? delivery : null;
   const inTotal = certain
     ? { amount: certain.deliveryMinor, from: certain.isFrom }
     : (named?.inTotal ?? named);
-  const known = named && inTotal && { ...named, from: named.from && inTotal.from, free: named.free && !inTotal.from };
+  const isFromHere = named != null && named.from && inTotal!.from;
+  const known = named && { ...named, from: isFromHere, free: named.free && !isFromHere };
   const hasCode = knowsCoupon(certain?.outcome);
   if (coupon == null || coupon.status === "refused" || certain == null || !hasCode) {
     const isTaken = coupon?.status === "applied" || coupon?.status === "listed";

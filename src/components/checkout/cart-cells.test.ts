@@ -202,6 +202,7 @@ describe("the footer, the express buttons and the order page name one amount", (
       check(said.isFrom ? "the total (from)" : "the total", said.whole, said.isFrom ? Math.min(...totals) : page.totalMinor);
       // "From" is said only when the buyer has a choice, and "free" only when the page starts with it.
       if (said.isFrom) check("'from' without a choice", new Set(totals).size > 1, true);
+      else check("no 'from', and another way costs more", totals.some((total) => total > totals[0]), false);
       if (said.isDeliveryFree) check("the free delivery", page.deliveryMinor, 0);
     } else if (said.isPriceKnown && page.isPayable) wrong.push("no total, and the drawer takes it for known");
     if (said.wallets === "open") {
@@ -237,6 +238,7 @@ describe("the footer, the express buttons and the order page name one amount", (
     else if (said.whole != null) {
       check(said.isFrom ? "the total (from)" : "the total", said.whole, said.isFrom ? Math.min(...without) : without[0]);
       if (said.isFrom) check("'from' without a choice", new Set(without).size > 1, true);
+      else check("no 'from', and another way costs more", without.some((total) => total > without[0]), false);
       if (said.isDeliveryFree) check("the free delivery", without[0], said.products);
     } else if (removed.delivery != null) wrong.push("code taken off, no total");
     if (said.wallets === "open") check("the wallets", removed.walletMinor, without[0]);

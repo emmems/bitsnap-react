@@ -496,6 +496,17 @@ describe("the footer of a cart with a coupon code", () => {
     // One courier is free and another is not: the total is "from", so the delivery is not promised free.
     assert.deepEqual(said({ ...free, from: true }, true), [true, false, true]);
     assert.deepEqual(said(free, false), [false, true, false]);
+
+    // The code taken off: `inTotal` has the word about this cart, and the summary the one about every way to deliver.
+    const after = (delivery: CartDelivery) => {
+      const money = moneyOf({ code: undefined, removed: "lato" }, { delivery: fresh<CartDeliveryAnswer>({ delivery }) });
+      return [money.delivery?.from, money.delivery?.free, money.whole];
+    };
+    assert.deepEqual(after(courier), [false, false, { minor: 6500, isFrom: false }]);
+    assert.deepEqual(after({ ...courier, from: true, inTotal: { amount: 1500, from: false } }), [false, false, { minor: 6500, isFrom: false }]);
+    assert.deepEqual(after({ ...courier, inTotal: { amount: 0, from: true } }), [false, false, { minor: 5000, isFrom: true }]);
+    // Every courier is free and a pickup is paid.
+    assert.deepEqual(after({ ...free, inTotal: { amount: 0, from: true } }), [false, true, { minor: 5000, isFrom: true }]);
   });
 
   it("without the word of the server there is no total with a code, and no express button", () => {
@@ -531,6 +542,10 @@ describe("the footer of a cart with a coupon code", () => {
     };
     for (const coupon of [minimum, { status: "waiting", reason: "delivery" }] as CartCoupon[]) {
       const say = (value: CartDeliveryAnswer | null) => footer({}, { coupon: fresh(coupon), delivery: fresh(value) });
+      if (coupon.status === "waiting" && coupon.reason === "delivery") {
+        const why = "Po zniżce zostałoby za mało do zapłaty. Kod LATO odejmiemy, gdy wybierzesz płatną dostawę.";
+        assert.equal(say(null).shown, why);
+      }
       const said = say({ delivery: courier, price: priceOf([code]) });
       assert.deepEqual([said.status, said.products, said.whole, said.express], ["applied", 4500, 6000, "open"]);
       const buyer = footer({ isSignedIn: true }, {
