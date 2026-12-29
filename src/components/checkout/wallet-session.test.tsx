@@ -138,7 +138,7 @@ const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kw
 const CART = "Koszyk się zmienił, więc nic nie pobraliśmy. Sprawdź go i zapłać jeszcze raz.";
 const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
 const METHOD = "Ta dostawa nie jest już dostępna, więc nic nie pobraliśmy. Wybierz inną i zapłać jeszcze raz.";
-const FREE = "Nie ma nic do zapłaty, więc dokończ zamówienie w kasie.";
+const FREE = "Te produkty są teraz za darmo, więc nic nie pobraliśmy. Żeby je zamówić, napisz do sprzedawcy.";
 const BUSY = "Trwa już inna płatność. Poczekaj, aż się skończy, zanim zapłacisz.";
 const CONFIRMING = "Potwierdzamy płatność…";
 const ACCEPTED = "Płatność została przyjęta, ale bank musi ją jeszcze potwierdzić. Nie płać drugi raz. Gdy ją potwierdzi, dostaniesz e-mail.";
@@ -640,18 +640,20 @@ for (const wallet of WALLETS) {
       assert.deepEqual([isUsable(), said() ?? ""], [false, ""]);
     });
 
-    it("the goods become free while the sheet is open: nothing is taken, and the text sends the buyer to the checkout", async () => {
+    it("the goods become free while the sheet is open: nothing is taken, the text says so and the cart asks for the price", async () => {
       store();
       const before = stored();
       const { press, pay, said, leave } = await show(wallet);
       await press();
+      const { priceRound } = useCheckoutStore.getState();
       isGivenAway = true;
       await pay();
       if (wallet === "Google Pay") await leave();
+      assert.equal(useCheckoutStore.getState().priceRound, priceRound + 1);
       assert.deepEqual([said(), stored(), pending(), lookUps], [FREE, before, null, 0]);
     });
 
-    it("the goods become free before the delivery is picked in the sheet: the text sends the buyer to the checkout", async () => {
+    it("the goods become free before the delivery is picked in the sheet: the text says so and the cart asks for the price", async () => {
       isSent = true;
       store();
       const before = stored();

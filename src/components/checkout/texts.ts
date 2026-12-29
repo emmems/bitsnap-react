@@ -268,7 +268,7 @@ export type CheckoutTexts = {
   walletCartChanged: string;
   /** The shop does not send these goods to the address picked in the sheet of Apple Pay or Google Pay. */
   walletNoDelivery: string;
-  /** The goods became free while the sheet was open: a wallet takes no payment of nothing, the checkout does. */
+  /** The goods became free while the sheet was open: nobody takes a payment of nothing, and a cart of 0 has no checkout. */
   walletFree: string;
   /** No answer came to the payment: it is being looked up. */
   walletChecking: string;
@@ -450,7 +450,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletPriceChanged: "The price has changed, so we didn't charge you. Check the new total and pay again.",
     walletCartChanged: "Your cart has changed, so we didn't charge you. Check it and pay again.",
     walletNoDelivery: "We don't deliver to this address. Choose another address or go to checkout.",
-    walletFree: "There's nothing to pay, so finish the order at checkout.",
+    walletFree: "These products are free now, so we didn't charge you. To order them, contact the seller.",
     walletChecking: "We don't know yet if the payment went through. We're checking it, so don't pay again now.",
     walletUnchecked: "We don't know if the payment went through. Before you pay again, check if you got an order confirmation by e-mail.",
     walletCodeInvalid: "This code doesn't work for this cart.",
@@ -617,7 +617,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletPriceChanged: "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.",
     walletCartChanged: "Koszyk się zmienił, więc nic nie pobraliśmy. Sprawdź go i zapłać jeszcze raz.",
     walletNoDelivery: "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.",
-    walletFree: "Nie ma nic do zapłaty, więc dokończ zamówienie w kasie.",
+    walletFree: "Te produkty są teraz za darmo, więc nic nie pobraliśmy. Żeby je zamówić, napisz do sprzedawcy.",
     walletChecking: "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.",
     walletUnchecked: "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.",
     walletCodeInvalid: "Ten kod nie działa dla tego koszyka.",

@@ -68,7 +68,7 @@ export function useWallet(
       if (why === "unknown" && session != null) return follow(session, why);
       // The payment that is open says so itself, for as long as it is.
       setFailure(why === "busy" ? undefined : why);
-      if (why === "price" || why === "cart" || why === "method") useCheckoutStore.getState().askPricesAgain();
+      if (why === "price" || why === "cart" || why === "method" || why === "free") useCheckoutStore.getState().askPricesAgain();
       return "failed";
     },
   } as const;
