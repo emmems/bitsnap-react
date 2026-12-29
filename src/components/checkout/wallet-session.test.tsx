@@ -496,12 +496,23 @@ describe("Apple Pay", () => {
     assert.deepEqual([apple.updates.at(-1)!.newTotal.amount, apple.updates.at(-1)!.errors], ["40.00", undefined]);
     await leave();
     assert.deepEqual([stored(), said()], [before, ""]);
-    // Paid with the typed code; the one of the cart was not used, so it stays.
     await press();
     await React.act(() => apple.oncouponcodechanged({ couponCode: "zima" }));
     await pay();
     assert.deepEqual([charges[0]?.order?.couponCode, charges[0]?.shownTotalMinor], ["zima", 4000]);
     assert.deepEqual([stored().products, stored().couponCode], [[], "lato"]);
+  });
+
+  it("paid with a typed code: the code of the link was not used, so it waits for the next cart", async () => {
+    page.win.history.replaceState(null, "", "/?coupon=lato");
+    store({ couponCode: undefined });
+    const { adoptLinkCoupon } = await import("./link-coupon.ts");
+    adoptLinkCoupon(TEST_KEY, cart.storedCoupon);
+    const { press, pay } = await show("Apple Pay");
+    await press();
+    await React.act(() => apple.oncouponcodechanged({ couponCode: "zima" }));
+    await pay();
+    assert.deepEqual([charges[0]?.order?.couponCode, stored().products, stored().couponCode], ["zima", [], "lato"]);
   });
 
   it("a code that leaves nothing to pay: the sheet says where it works and goes on with the one from before", async () => {

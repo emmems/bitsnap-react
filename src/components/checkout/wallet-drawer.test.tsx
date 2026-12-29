@@ -69,6 +69,8 @@ const proto = <T extends DescMessage>(schema: T, init: MessageInitShape<T>) =>
 let askedCountry: string | undefined;
 /** The answer to a payment is lost, and the order is paid. */
 let isAnswerLost = false;
+/** What the mug costs from now on. */
+let mugMinor = 2500;
 /** What stops working after the cart is open. */
 let down: "total" | "products" | "delivery" | undefined;
 let root: { unmount: () => void } | undefined;
@@ -76,6 +78,7 @@ const original = { log: console.log, error: console.error, warn: console.warn };
 
 beforeEach(() => {
   down = undefined;
+  mugMinor = 2500;
   isAnswerLost = false;
   page.win.localStorage.clear();
   page.win.sessionStorage.clear();
@@ -94,7 +97,7 @@ beforeEach(() => {
     if (url.endsWith("/AuthorizeOneClickPayment")) return json({ code: "failed_precondition", message: "price_changed" }, 400);
     if (url.includes("/public-commerce/products")) {
       if (down === "products") throw new Error("down");
-      return json({ success: true, result: [product] });
+      return json({ success: true, result: [{ ...product, price: mugMinor, variants: product.variants.map((one) => ({ ...one, price: mugMinor })) }] });
     }
     if (url.includes("/coupons/public/check")) return json({ isValid: true, cart: { status: "applied", discountMinor: 500 } });
     if (url.includes("/public-commerce/delivery")) {
@@ -198,9 +201,12 @@ describe("Apple Pay in the cart", () => {
     it(`the price changed before the payment, ${kind}: the text says that nothing was charged`, async () => {
       await openCart(code);
       await press();
+      mugMinor = 3100;
       await React.act(async () => sheet.onpaymentauthorized({ payment: { token: { paymentData: {} } } }));
       await settle(1200);
       assert.equal(said(), PRICE);
+      // "Check the new total": the lines have it as well.
+      assert.match(page.win.document.body.textContent ?? "", /62,00/);
     });
   }
 
