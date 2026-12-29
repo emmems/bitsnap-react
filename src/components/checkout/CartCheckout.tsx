@@ -279,6 +279,7 @@ export function CartFooter({
       confirmsEmail,
       money,
       countries,
+      lines,
       retryCoupon,
     },
     shown,
@@ -323,6 +324,7 @@ export function CartFooter({
     : unavailable === "nobody"
       ? countries != null && countries.length > 1 ? "deliveryNobodyHere" : "deliveryNobody"
       : unavailable === "failed" && isWithCode && !hasOwnNote ? "deliveryUnchecked" : undefined;
+  const isNothingSent = isWithCode && !hasOwnNote && lines.every(({ details }) => details?.isDeliverable === false);
   const deliveryNote =
     hasOwnNote
       ? null
@@ -403,15 +405,17 @@ export function CartFooter({
                 </div>
               )}
             </div>
-          ) : deliveryNote == null ? (
+          ) : deliveryNote == null && !isNothingSent ? (
             text(showsDiscounts ? "shippingTaxesNext" : "extrasCalculatedNext")
           ) : (
             <>
-              <div data-bitsnap-checkout-part="delivery">
-                {deliveryNote.pickup != null && `${deliveryNote.pickup} · `}
-                {deliveryNote.cost}
-              </div>
-              {deliveryNote.missing != null && (
+              {deliveryNote != null && (
+                <div data-bitsnap-checkout-part="delivery">
+                  {deliveryNote.pickup != null && `${deliveryNote.pickup} · `}
+                  {deliveryNote.cost}
+                </div>
+              )}
+              {deliveryNote?.missing != null && (
                 <div data-bitsnap-checkout-part="free-delivery">{deliveryNote.missing}</div>
               )}
               <div>{text(showsDiscounts ? "taxesNext" : "discountsTaxesNext")}</div>

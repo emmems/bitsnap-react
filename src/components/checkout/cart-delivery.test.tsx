@@ -400,6 +400,18 @@ describe("the request", () => {
     assert.deepEqual(note(), PLAIN_PL);
   });
 
+  it("with a code, says nothing of a delivery when there is nothing to ship", async () => {
+    deliverable = false;
+    page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], couponCode: "LATO" }));
+    await openCart();
+    assert.deepEqual(note(), ["Podatki w następnym kroku"]);
+    await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    doc().body.innerHTML = "";
+    page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], couponCode: "LATO" }));
+    await openCart({ texts: { shippingTaxesNext: "Versand im nächsten Schritt" } });
+    assert.deepEqual(note(), ["Versand im nächsten Schritt"], "the shop's own note stays");
+  });
+
   it("asks once for quick quantity changes and keeps the last answer until the new one", async () => {
     await openCart();
     let answer!: (response: Response) => void;
