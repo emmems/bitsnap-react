@@ -54,10 +54,11 @@ export type WalletQuote = {
 };
 
 /**
- * Why a payment did not go through. `price`, `cart`, `delivery`: nothing was charged, and the buyer can act on it.
+ * Why a payment did not go through. `price`, `cart`, `delivery`, `free` (nothing is left to pay, and no wallet takes that):
+ * nothing was charged, and the buyer can act on it.
  * `unknown`: no answer came, so nobody knows; it is being checked. `unchecked`: and could not be found out.
  */
-export type WalletFailure = "price" | "cart" | "delivery" | "failed" | "unknown" | "unchecked";
+export type WalletFailure = "price" | "cart" | "delivery" | "free" | "failed" | "unknown" | "unchecked";
 
 class WalletProblem extends Error {
   constructor(readonly why: WalletFailure, options?: ErrorOptions) {
@@ -111,6 +112,7 @@ export async function quoteWallet(
     );
     if (isErr(products) || products.length !== items.length) throw new Error("the products cannot be read");
     if (answer.totalAmount == null || answer.currency === "") throw new Error("there is no total");
+    if (answer.totalAmount === 0) throw new WalletProblem("free");
     return {
       asked,
       totalMinor: answer.totalAmount,
@@ -127,7 +129,7 @@ export async function quoteWallet(
     };
   } catch (error) {
     console.warn("no total for the wallet", error);
-    throw new WalletProblem(reasonOf(error) === "incorrect_delivery_method" ? "delivery" : "failed", { cause: error });
+    throw new WalletProblem(reasonOf(error) === "incorrect_delivery_method" ? "delivery" : failureOf(error), { cause: error });
   }
 }
 
@@ -248,13 +250,19 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, em
       if (now.totalMinor !== totalMinor || now.currency !== currency) throw new WalletProblem("price");
     },
 
-    /** The code typed in the sheet; `false`, and the code from before stays, for one that does not work for this cart. */
-    async tryCode(typed: string): Promise<boolean> {
+    /** The code typed in the sheet. The code from before stays for one that does nothing for this cart, or takes everything off. */
+    async tryCode(typed: string): Promise<"works" | "invalid" | "free"> {
       const { code } = choice;
       const next = typed.trim() || undefined;
-      if ((await choose({ code: next })).couponMinor != null || next == null) return true;
+      let isFree = false;
+      try {
+        if ((await choose({ code: next })).couponMinor != null || next == null) return "works";
+      } catch (error) {
+        if (failureOf(error) !== "free") throw error;
+        isFree = true;
+      }
       await choose({ code });
-      return false;
+      return isFree ? "free" : "invalid";
     },
 
     /**

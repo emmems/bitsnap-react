@@ -111,6 +111,7 @@ const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
 const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
 const CART = "Koszyk się zmienił, więc nic nie pobraliśmy. Sprawdź go i zapłać jeszcze raz.";
 const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
+const FREE = "Nie ma nic do zapłaty, więc dokończ zamówienie w kasie.";
 const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
 const UNCHECKED = "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.";
 const PAID = "Płatność potwierdzona. Dziękujemy!";
@@ -118,8 +119,8 @@ const PAID = "Płatność potwierdzona. Dziękujemy!";
 const product = (id: string, name: string) => ({
   id, ownerID: "o", name, description: null, price: 2500, currency: "PLN", metadata: {}, image_url: null,
 });
-/** LATO takes 10% off and ZIMA 20%; any other code does nothing. */
-const PERCENT: Record<string, number> = { LATO: 10, ZIMA: 20 };
+/** LATO takes 10% off, ZIMA 20% and GRATIS everything but the delivery; any other code does nothing. */
+const PERCENT: Record<string, number> = { LATO: 10, ZIMA: 20, GRATIS: 100 };
 const COURIER = { id: "dm_1", name: "Kurier", amount: 1500 };
 const PICKUP = { id: "dm_2", name: "Odbiór osobisty", amount: 0 };
 /** Whether the goods are sent; nobody takes them to Germany. */
@@ -424,6 +425,31 @@ for (const wallet of WALLETS) {
       });
     }
 
+    it("nothing is left to pay: no button, because no wallet takes a payment of 0 zł", async () => {
+      store({ couponCode: "gratis" });
+      const { isUsable, said } = await show(wallet);
+      assert.deepEqual([isUsable(), said() ?? ""], [false, ""]);
+    });
+
+    it("nothing is left to pay with the delivery picked in the sheet: the text sends the buyer to the checkout", async () => {
+      isSent = true;
+      store({ couponCode: "gratis" });
+      const before = stored();
+      const { press, said, isUsable, leave } = await show(wallet);
+      await press();
+      if (wallet === "Apple Pay") {
+        assert.equal(apple.request.total.amount, "15.00");
+        await React.act(() => apple.onshippingmethodselected({ shippingMethod: { identifier: "dm_2" } }));
+        assert.deepEqual(apple.states, ["open", "closed"]);
+      } else {
+        let answer!: GoogleAnswer;
+        await React.act(async () => void (answer = await google_.change({ shippingOptionData: { id: "dm_2" } })));
+        assert.equal(answer.error?.message, FREE);
+        await leave();
+      }
+      assert.deepEqual([said(), stored(), isUsable()], [FREE, before, true]);
+    });
+
     it("goods without a delivery: the first sheet has the discount, the exact total and asks for the e-mail", async () => {
       store({ products: [{ ...MUGS, productID: "book", quantity: 1 }] });
       const { press } = await show(wallet, [{ id: "book", name: "E-book", price: 2500, quantity: 1 }]);
@@ -476,6 +502,17 @@ describe("Apple Pay", () => {
     await pay();
     assert.deepEqual([charges[0]?.order?.couponCode, charges[0]?.shownTotalMinor], ["zima", 4000]);
     assert.deepEqual([stored().products, stored().couponCode], [[], "lato"]);
+  });
+
+  it("a code that leaves nothing to pay: the sheet says where it works and goes on with the one from before", async () => {
+    store();
+    const { press, pay } = await show("Apple Pay");
+    await press();
+    await React.act(() => apple.oncouponcodechanged({ couponCode: "gratis" }));
+    const { errors, newTotal } = apple.updates.at(-1)!;
+    assert.deepEqual([errors?.map(({ code, message }) => [code, message]), newTotal.amount], [[["couponCodeInvalid", FREE]], "45.00"]);
+    await pay();
+    assert.deepEqual([charges[0]?.order?.couponCode, charges[0]?.shownTotalMinor], ["lato", 4500]);
   });
 
   it("the buyer takes the code out of the sheet's field: the usual price", async () => {

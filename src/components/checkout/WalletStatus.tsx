@@ -20,10 +20,12 @@ export function useWalletFailure(wallet: keyof Failures) {
   ] as const;
 }
 
-const TEXTS: Record<WalletNews, CheckoutTextKey> = {
+/** What the buyer reads, under the button and in the sheet. */
+export const WALLET_TEXTS: Record<WalletNews, CheckoutTextKey> = {
   price: "walletPriceChanged",
   cart: "walletCartChanged",
   delivery: "walletNoDelivery",
+  free: "walletFree",
   failed: "expressFailed",
   unknown: "walletChecking",
   unchecked: "walletUnchecked",
@@ -40,7 +42,7 @@ export function WalletStatus({ busy = false, failure }: { busy?: boolean; failur
   return (
     <span role="status" data-bitsnap-checkout-part="wallet-busy">
       {busy || failure === "unknown" ? <span className="bsc-spinner" aria-hidden="true" /> : null}
-      {busy ? <span data-bitsnap-checkout-part="sr">{text("expressPending")}</span> : failure != null ? text(TEXTS[failure]) : null}
+      {busy ? <span data-bitsnap-checkout-part="sr">{text("expressPending")}</span> : failure != null ? text(WALLET_TEXTS[failure]) : null}
     </span>
   );
 }

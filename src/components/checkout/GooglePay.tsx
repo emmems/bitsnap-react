@@ -16,7 +16,7 @@ import { googlePayment, googlePayRequest, googlePaySheet } from "./google.pay.ma
 import { currentProjectID } from "./project-id";
 import { useWallet, waitingPlace } from "./use-wallet";
 import { failureOf, type WalletSession } from "./wallet-session";
-import { WalletStatus } from "./WalletStatus";
+import { WALLET_TEXTS, WalletStatus } from "./WalletStatus";
 
 export type Props = {
   test?: boolean;
@@ -134,13 +134,13 @@ function GooglePayButtonComponent({
             } catch (error) {
               console.warn("no total for the choice in the Google Pay sheet", error);
               // The sheet may not go on with the last total. The buyer can pick again in it, and reads the same when they leave it.
-              const isUnserviceable = failureOf(error) === "delivery";
-              if (isUnserviceable) setFailure("delivery");
+              const why = failureOf(error);
+              setFailure(why === "failed" ? undefined : why);
               return {
                 error: {
-                  reason: isUnserviceable ? "SHIPPING_ADDRESS_UNSERVICEABLE" : "OTHER_ERROR",
+                  reason: why === "delivery" ? "SHIPPING_ADDRESS_UNSERVICEABLE" : "OTHER_ERROR",
                   intent: "SHIPPING_ADDRESS",
-                  message: text(isUnserviceable ? "walletNoDelivery" : "expressFailed"),
+                  message: text(WALLET_TEXTS[why]),
                 },
               };
             }

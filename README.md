@@ -99,7 +99,7 @@ defaults, overridable through `texts`).
 - **Fixed: the text under the button says why** nothing was paid: the price changed, the cart changed, no delivery to this
   address, or it did not work. It stays when the button goes away. When no answer comes to the payment, the cart does not
   say that it failed: it asks about the order and then says what happened. New keys of `texts`: `walletCartChanged`,
-  `walletNoDelivery`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`, `walletOtherDiscount`.
+  `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`, `walletOtherDiscount`.
 - **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
   buyer's language; both sheets add up to their total.
 - **Fixed: your statistics** get no false "removed from cart" and "added to cart" from a press on Apple Pay any more.

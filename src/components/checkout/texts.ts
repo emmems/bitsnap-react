@@ -264,6 +264,8 @@ export type CheckoutTexts = {
   walletCartChanged: string;
   /** The shop does not send these goods to the address picked in the sheet of Apple Pay or Google Pay. */
   walletNoDelivery: string;
+  /** A code or a delivery picked in the sheet leaves nothing to pay, and a wallet cannot take that. */
+  walletFree: string;
   /** No answer came to the payment: it is being looked up. */
   walletChecking: string;
   /** And it could not be found out. */
@@ -437,6 +439,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletPriceChanged: "The price has changed, so we didn't charge you. Check the new total and pay again.",
     walletCartChanged: "Your cart has changed, so we didn't charge you. Check it and pay again.",
     walletNoDelivery: "We don't deliver to this address. Choose another address or go to checkout.",
+    walletFree: "There's nothing to pay, so finish the order at checkout.",
     walletChecking: "We don't know yet if the payment went through. We're checking it, so don't pay again now.",
     walletUnchecked: "We don't know if the payment went through. Before you pay again, check if you got an order confirmation by e-mail.",
     walletCodeInvalid: "This code doesn't work for this cart.",
@@ -599,6 +602,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletPriceChanged: "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.",
     walletCartChanged: "Koszyk się zmienił, więc nic nie pobraliśmy. Sprawdź go i zapłać jeszcze raz.",
     walletNoDelivery: "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.",
+    walletFree: "Nie ma nic do zapłaty, więc dokończ zamówienie w kasie.",
     walletChecking: "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.",
     walletUnchecked: "Nie wiemy, czy płatność przeszła. Zanim zapłacisz jeszcze raz, sprawdź, czy masz e-mail z potwierdzeniem zamówienia.",
     walletCodeInvalid: "Ten kod nie działa dla tego koszyka.",
