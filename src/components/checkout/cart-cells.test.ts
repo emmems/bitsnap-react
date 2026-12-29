@@ -116,7 +116,7 @@ describe("the footer, the express buttons and the order page name one amount", (
   const withMinimum = Object.entries(minimums as unknown as Record<string, Cell>);
 
   it("has every minimum, free delivery, cover of the code and kind of buyer, and a cart with nothing to send", () => {
-    assert.equal(withMinimum.length, 34);
+    assert.equal(withMinimum.length, 35);
   });
 
   for (const [name, cell] of withMinimum) {
