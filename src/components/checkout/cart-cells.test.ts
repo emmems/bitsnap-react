@@ -41,6 +41,8 @@ type GridCart = Omit<Cell, "walletMinor" | "page"> & {
   totals: number[];
   without: number[];
   walletMinor: number | null;
+  /** What the server says when the buyer has taken the code off. */
+  removed?: Pick<Cell, "context" | "delivery"> & { walletMinor: number | null };
 };
 
 const NOW = 1_800_000_000_000;
@@ -222,6 +224,25 @@ describe("the footer, the express buttons and the order page name one amount", (
     return wrong;
   }
 
+  /** The code taken off in the drawer: the total is the one the order page starts with without it, or the lowest with "od". */
+  function afterRemoval(cart: GridCart): string[] {
+    const { removed, without, page, isShipped } = cart;
+    if (removed == null || !page.isPayable) return [];
+    const wrong: string[] = [];
+    const check = (kind: string, said: unknown, truth: unknown) => {
+      if (said !== truth) wrong.push(`code taken off, ${kind}: ${said}, not ${truth}`);
+    };
+    const said = footer({ ...cart, ...removed, code: "removed", check: undefined, price: undefined }, isShipped);
+    if (!isShipped) check("the products", said.products, without[0]);
+    else if (said.whole != null) {
+      check(said.isFrom ? "the total (from)" : "the total", said.whole, said.isFrom ? Math.min(...without) : without[0]);
+      if (said.isFrom) check("'from' without a choice", new Set(without).size > 1, true);
+      if (said.isDeliveryFree) check("the free delivery", without[0], said.products);
+    } else if (removed.delivery != null) wrong.push("code taken off, no total");
+    if (said.wallets === "open") check("the wallets", removed.walletMinor, without[0]);
+    return wrong;
+  }
+
   const folder = process.env.COUPON_CARTS;
   it("in the carts of the grid", () => {
     const all = folder
@@ -229,7 +250,7 @@ describe("the footer, the express buttons and the order page name one amount", (
           .filter((name) => /^\d+\.json$/.test(name))
           .flatMap((name) => Object.entries(JSON.parse(readFileSync(join(folder, name), "utf8")) as Record<string, GridCart>))
       : Object.entries(carts as unknown as Record<string, GridCart>);
-    const wrong = all.flatMap(([name, cart]) => disagreements(cart).map((kind) => `${name} => ${kind}`));
+    const wrong = all.flatMap(([name, cart]) => [...disagreements(cart), ...afterRemoval(cart)].map((kind) => `${name} => ${kind}`));
     const count = (is: (said: ReturnType<typeof footer>) => boolean) =>
       all.filter(([, cart]) => cart.code !== "none" && is(footer(cart, cart.isShipped))).length;
     if (folder) {

@@ -42,7 +42,12 @@
     "without": [
       11110
     ],
-    "walletMinor": null
+    "walletMinor": null,
+    "removed": {
+      "context": {},
+      "delivery": null,
+      "walletMinor": null
+    }
   },
   "light / no method / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -85,7 +90,12 @@
     "without": [
       10500
     ],
-    "walletMinor": null
+    "walletMinor": null,
+    "removed": {
+      "context": {},
+      "delivery": null,
+      "walletMinor": null
+    }
   },
   "light / a method that is off / 10% with the delivery / 10500 / guest": {
     "buyer": "guest",
@@ -130,7 +140,12 @@
     "without": [
       10500
     ],
-    "walletMinor": null
+    "walletMinor": null,
+    "removed": {
+      "context": {},
+      "delivery": null,
+      "walletMinor": null
+    }
   },
   "light / a method that is off / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -173,7 +188,12 @@
     "without": [
       10500
     ],
-    "walletMinor": null
+    "walletMinor": null,
+    "removed": {
+      "context": {},
+      "delivery": null,
+      "walletMinor": null
+    }
   },
   "light / one courier / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -249,7 +269,23 @@
     "without": [
       11110
     ],
-    "walletMinor": 11499
+    "walletMinor": 11499,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 11110
+    }
   },
   "light / one courier / 10% from 110 zł / 10500 / smaller own discount": {
     "buyer": "signed in",
@@ -354,7 +390,40 @@
     "without": [
       9975
     ],
-    "walletMinor": 10950
+    "walletMinor": 10950,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "1",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / two of one price, the second free from 100 / 10% with the delivery / 10500 / smaller own discount": {
     "buyer": "signed in",
@@ -467,7 +536,40 @@
       11475,
       9975
     ],
-    "walletMinor": 10800
+    "walletMinor": 10800,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "2",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 12000
+    }
   },
   "light / two of one price, the second free from 100 / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -544,7 +646,23 @@
       12000,
       10500
     ],
-    "walletMinor": 10950
+    "walletMinor": 10950,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 12000
+    }
   },
   "light / two of one price, the first free from 100 / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -623,7 +741,23 @@
       11110,
       12610
     ],
-    "walletMinor": 11499
+    "walletMinor": 11499,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 11110
+    }
   },
   "light / two of one price, the first free from 100 / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -700,7 +834,23 @@
       10500,
       12000
     ],
-    "walletMinor": 10950
+    "walletMinor": 10950,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / two of one price, free from 100 and 200 / 10% with the delivery / 10500 / guest": {
     "buyer": "guest",
@@ -779,7 +929,23 @@
       12000,
       10500
     ],
-    "walletMinor": 10800
+    "walletMinor": 10800,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 12000
+    }
   },
   "light / two of one price, free from 100 and 200 / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -856,7 +1022,23 @@
       12000,
       10500
     ],
-    "walletMinor": 10950
+    "walletMinor": 10950,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 12000
+    }
   },
   "light / dearer first / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -936,7 +1118,23 @@
       11110,
       12610
     ],
-    "walletMinor": 11999
+    "walletMinor": 11999,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 11110
+    }
   },
   "light / dearer first / 10% from 110 zł / 10500 / smaller own discount": {
     "buyer": "signed in",
@@ -1045,7 +1243,40 @@
       9975,
       11475
     ],
-    "walletMinor": 11450
+    "walletMinor": 11450,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "3",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / heavy tier never free / 10% with the delivery / 10500 / smaller own discount": {
     "buyer": "signed in",
@@ -1151,7 +1382,40 @@
     "without": [
       9975
     ],
-    "walletMinor": 10800
+    "walletMinor": 10800,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "4",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / heavy tier never free / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -1221,7 +1485,23 @@
     "without": [
       10500
     ],
-    "walletMinor": 10950
+    "walletMinor": 10950,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / light tier never free / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -1293,7 +1573,23 @@
     "without": [
       11110
     ],
-    "walletMinor": 11499
+    "walletMinor": 11499,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        }
+      },
+      "walletMinor": 11110
+    }
   },
   "light / light tier never free / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -1363,7 +1659,23 @@
     "without": [
       10500
     ],
-    "walletMinor": 10950
+    "walletMinor": 10950,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / always free / 10% with the delivery / 10500 / guest": {
     "buyer": "guest",
@@ -1434,7 +1746,19 @@
     "without": [
       10500
     ],
-    "walletMinor": 9450
+    "walletMinor": 9450,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false
+      },
+      "walletMinor": 10500
+    }
   },
   "light / always free / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -1497,7 +1821,19 @@
     "without": [
       10500
     ],
-    "walletMinor": 10500
+    "walletMinor": 10500,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false
+      },
+      "walletMinor": 10500
+    }
   },
   "light / pickup only / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -1568,7 +1904,19 @@
     "without": [
       11110
     ],
-    "walletMinor": 9999
+    "walletMinor": 9999,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": true
+      },
+      "walletMinor": 11110
+    }
   },
   "light / pickup only / 10% from 110 zł / 10500 / smaller own discount": {
     "buyer": "signed in",
@@ -1662,7 +2010,36 @@
     "without": [
       9975
     ],
-    "walletMinor": 10500
+    "walletMinor": 10500,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "5",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": true
+      },
+      "walletMinor": 10500
+    }
   },
   "light / pickup, then a courier / 10% with the delivery / 10500 / smaller own discount": {
     "buyer": "signed in",
@@ -1775,7 +2152,40 @@
       9975,
       9975
     ],
-    "walletMinor": 9450
+    "walletMinor": 9450,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "6",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / pickup, then a courier / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -1846,7 +2256,23 @@
       10500,
       10500
     ],
-    "walletMinor": 10500
+    "walletMinor": 10500,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / a courier, then pickup / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -1924,7 +2350,23 @@
       11110,
       11110
     ],
-    "walletMinor": 11499
+    "walletMinor": 11499,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 11110
+    }
   },
   "light / a courier, then pickup / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -2000,7 +2442,23 @@
       10500,
       10500
     ],
-    "walletMinor": 10950
+    "walletMinor": 10950,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / a locker, then a courier / 10% with the delivery / 10500 / guest": {
     "buyer": "guest",
@@ -2080,7 +2538,23 @@
       10500,
       12000
     ],
-    "walletMinor": 10530
+    "walletMinor": 10530,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / a locker, then a courier / 10% from 110 zł / 10500 / guest": {
     "buyer": "guest",
@@ -2158,7 +2632,23 @@
       10500,
       12000
     ],
-    "walletMinor": 10650
+    "walletMinor": 10650,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10500
+    }
   },
   "light / a courier in euro / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -2190,19 +2680,24 @@
     "context": {},
     "delivery": null,
     "page": {
-      "totalMinor": 9999,
-      "deliveryMinor": 0,
+      "totalMinor": 11599,
+      "deliveryMinor": 1600,
       "countedForDeliveryMinor": 9999,
-      "dearerMinor": 0,
+      "dearerMinor": 489,
       "isPayable": true
     },
     "totals": [
-      9999
+      11599
     ],
     "without": [
       11110
     ],
-    "walletMinor": 9999
+    "walletMinor": 11599,
+    "removed": {
+      "context": {},
+      "delivery": null,
+      "walletMinor": 11110
+    }
   },
   "light / a courier in euro / 10% from 110 zł / 10500 / smaller own discount": {
     "buyer": "signed in",
@@ -2268,7 +2763,29 @@
     "without": [
       9975
     ],
-    "walletMinor": 11050
+    "walletMinor": 11050,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "7",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": null,
+      "walletMinor": 10500
+    }
   },
   "e-book / one courier / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -2332,7 +2849,12 @@
     "without": [
       11110
     ],
-    "walletMinor": 9999
+    "walletMinor": 9999,
+    "removed": {
+      "context": {},
+      "delivery": null,
+      "walletMinor": 11110
+    }
   },
   "mixed / one courier / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -2408,7 +2930,23 @@
     "without": [
       11110
     ],
-    "walletMinor": 11499
+    "walletMinor": 11499,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 11110
+    }
   },
   "heavy / heavy tier never free / 10% / 11110 / guest": {
     "buyer": "guest",
@@ -2479,7 +3017,23 @@
     "without": [
       14110
     ],
-    "walletMinor": 12999
+    "walletMinor": 12999,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 3000,
+        "currency": "PLN",
+        "from": true,
+        "free": false,
+        "pickupOnly": false,
+        "inTotal": {
+          "amount": 3000,
+          "from": false
+        }
+      },
+      "walletMinor": 14110
+    }
   },
   "heavy / light tier never free / 10% / 11110 / member": {
     "buyer": "signed in",
@@ -2568,7 +3122,25 @@
     "without": [
       11110
     ],
-    "walletMinor": 12999
+    "walletMinor": 12999,
+    "removed": {
+      "context": {
+        "authenticated": true
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        }
+      },
+      "walletMinor": 11110
+    }
   },
   "light / no method / no code / 10000 / guest": {
     "buyer": "guest",
@@ -2593,6 +3165,128 @@
       10000
     ],
     "walletMinor": null
+  },
+  "light / a courier in euro / no code / 9999 / guest": {
+    "buyer": "guest",
+    "code": "none",
+    "itemsMinor": 9999,
+    "lines": 1,
+    "isShipped": true,
+    "context": {},
+    "delivery": null,
+    "page": {
+      "totalMinor": 11599,
+      "deliveryMinor": 1600,
+      "countedForDeliveryMinor": 9999,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      11599
+    ],
+    "without": [
+      11599
+    ],
+    "walletMinor": 11599
+  },
+  "light / pickup, then a courier / 10% / 9999 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 9999,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "Xw",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1000,
+        "itemsMinor": 9999,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 1001
+      }
+    },
+    "price": {
+      "totalMinor": 8999,
+      "deliveryMinor": 0,
+      "from": true,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 9999,
+        "deliveryMinor": 0,
+        "from": true
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1000,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "page": {
+      "totalMinor": 8999,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 8999,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      8999,
+      10499
+    ],
+    "without": [
+      9999,
+      11499
+    ],
+    "walletMinor": 8999,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 1500,
+        "currency": "PLN",
+        "from": false,
+        "free": false,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 1
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        }
+      },
+      "walletMinor": 9999
+    }
   },
   "light / one courier / 100% / 10000 / guest": {
     "buyer": "guest",
@@ -2660,7 +3354,23 @@
     "without": [
       10000
     ],
-    "walletMinor": 1500
+    "walletMinor": 1500,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 10000
+    }
   },
   "light / no method / 100% / 10000 / guest": {
     "buyer": "guest",
@@ -2698,7 +3408,12 @@
     "without": [
       10000
     ],
-    "walletMinor": null
+    "walletMinor": null,
+    "removed": {
+      "context": {},
+      "delivery": null,
+      "walletMinor": null
+    }
   },
   "light / one courier / 20 zł / 11999 / bigger own discount": {
     "buyer": "signed in",
@@ -2717,7 +3432,7 @@
       "cart": {
         "status": "applied",
         "code": "lato",
-        "couponId": "MV",
+        "couponId": "25",
         "type": "fixed",
         "amount": 2000,
         "currency": "PLN",
@@ -2807,7 +3522,40 @@
     "without": [
       9600
     ],
-    "walletMinor": 11499
+    "walletMinor": 11499,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "11999",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "2399",
+              "id": "8",
+              "bp": 2000
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9600"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 11999
+    }
   },
   "light / one courier / 10% / 11110 / club member": {
     "buyer": "signed in",
@@ -2889,7 +3637,28 @@
     "without": [
       11110
     ],
-    "walletMinor": 11110
+    "walletMinor": 11110,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "11110",
+        "authenticated": true,
+        "productsAfterDiscountsMinor": "11110"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 11110
+    }
   },
   "light / two of one price, the second free from 100 / 10% / 11110 / club member": {
     "buyer": "signed in",
@@ -2974,6 +3743,27 @@
       12610,
       11110
     ],
-    "walletMinor": 12610
+    "walletMinor": 12610,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "11110",
+        "authenticated": true,
+        "productsAfterDiscountsMinor": "11110"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        }
+      },
+      "walletMinor": 12610
+    }
   }
 }

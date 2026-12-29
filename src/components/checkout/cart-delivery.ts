@@ -40,6 +40,8 @@ export type CartDelivery = {
    * after the code, unless a better discount of the buyer pushes it out.
    */
   freeOver?: { amount: number; missing: number };
+  /** What it adds to the total without a code, when that is not `amount` and `from`: the checkout starts with a pickup. */
+  inTotal?: { amount: number; from: boolean };
 };
 
 /** What the buyer pays with the code of the cart, the delivery included, and without it. Minor units. */
@@ -73,7 +75,7 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
   if (typeof delivery !== "object" || delivery == null) {
     return null;
   }
-  const { amount, currency, from, free, pickupOnly, minDays, maxDays, freeOver } =
+  const { amount, currency, from, free, pickupOnly, minDays, maxDays, freeOver, inTotal } =
     delivery as Record<string, unknown>;
   if (
     !isAmount(amount) ||
@@ -85,6 +87,7 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
     return null;
   }
   const threshold = (freeOver ?? {}) as { amount?: unknown; missing?: unknown };
+  const added = inTotal as { amount: unknown; from: unknown } | undefined;
   return {
     amount,
     currency,
@@ -97,6 +100,7 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
     ...(isAmount(threshold.amount) && isAmount(threshold.missing)
       ? { freeOver: { amount: threshold.amount, missing: threshold.missing } }
       : {}),
+    ...(isAmount(added?.amount) ? { inTotal: { amount: added.amount, from: added.from === true } } : {}),
   };
 }
 

@@ -302,7 +302,10 @@ export function addDelivery(
   const certain = state === "fresh" && isOfThisCart ? price : undefined;
   // About this cart: a tier for a heavier one is not "from", and a delivery that can cost more is not free.
   const named = state === "fresh" && delivery?.currency === cart.currency ? delivery : null;
-  const known = named && certain ? { ...named, from: named.from && certain.isFrom, free: named.free && !certain.isFrom } : named;
+  const inTotal = certain
+    ? { amount: certain.deliveryMinor, from: certain.isFrom }
+    : (named?.inTotal ?? named);
+  const known = named && inTotal && { ...named, from: named.from && inTotal.from, free: named.free && !inTotal.from };
   const hasCode = knowsCoupon(certain?.outcome);
   if (coupon == null || coupon.status === "refused" || certain == null || !hasCode) {
     const isTaken = coupon?.status === "applied" || coupon?.status === "listed";
@@ -319,7 +322,7 @@ export function addDelivery(
       delivery: known,
       isPriceKnown,
       ...(isPriceKnown && known != null && productsMinor != null && isShown
-        ? { whole: { minor: certain?.totalMinor ?? productsMinor + known.amount, isFrom: (certain ?? { isFrom: known.from }).isFrom } }
+        ? { whole: { minor: certain?.totalMinor ?? productsMinor + inTotal!.amount, isFrom: inTotal!.from } }
         : {}),
       confirmsEmail: isPriceKnown ? certain?.confirmsEmail : undefined,
     };
