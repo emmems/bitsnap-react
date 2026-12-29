@@ -254,116 +254,98 @@ function ApplePayButtonComponent({
           }
         : {}),
     });
-    await onClick?.();
-    const apRequest = await getApplePayPaymentRequest({ expectedItems });
-    if (isErr(apRequest)) {
-      console.error("Error creating ApplePaySession:", apRequest.error);
+    /** The total of the cart as it is now; throws when it cannot be had. */
+    const ask = async () => {
+      const request = await getApplePayPaymentRequest({ expectedItems });
+      if (isErr(request)) throw request.error;
+      return request;
+    };
+    const fail = (error: unknown) => {
+      console.error("Apple Pay cannot go on:", error);
       report("fail");
-      return;
+      setFailure("failed");
+    };
+    await onClick?.();
+    try {
+      await ask();
+    } catch (error) {
+      return fail(error);
     }
 
+    let isClosed = false;
     session.oncancel = (event) => {
       console.log("ApplePaySession cancelled", event);
+      isClosed = true;
       report("cancel");
     };
-
-    session.onvalidatemerchant = async (event) => {
-      try {
-        const result = await PublicApiClient.get(HOST).applePayValidateMerchant(
-          {
-            validationUrl: event.validationURL,
-            projectId: getProjectID(),
-          }
-        );
-        console.log("merchantSession", result.merchantSession);
-        if (result.merchantSession.length > 0) {
-          console.log("completing merchant session");
-          session.completeMerchantValidation(
-            JSON.parse(result.merchantSession)
-          );
-        } else {
+    /** A question of the open sheet. Without an answer the sheet closes, and the text under the button says so. */
+    const answering =
+      <E,>(answer: (event: E) => Promise<void>) =>
+      async (event: E) => {
+        try {
+          await answer(event);
+        } catch (error) {
+          if (isClosed) return;
+          isClosed = true;
+          fail(error);
           session.abort();
         }
-      } catch (error) {
-        session.abort();
-      }
-    };
+      };
 
-    session.onshippingmethodselected = async (event) => {
-      console.log("shipping method selected", event);
+    session.onvalidatemerchant = answering(async (event) => {
+      const { merchantSession } = await PublicApiClient.get(HOST).applePayValidateMerchant({
+        validationUrl: event.validationURL,
+        projectId: getProjectID(),
+      });
+      session.completeMerchantValidation(JSON.parse(merchantSession));
+    });
+
+    session.onshippingmethodselected = answering(async (event) => {
       instrument.track("delivery_method_selected", {
         method: event.shippingMethod.identifier,
       });
       await setDeliveryMethod(event.shippingMethod.identifier);
-      const apRequest = await getApplePayPaymentRequest({ expectedItems });
-      console.log("apRequest", apRequest);
-      if (isErr(apRequest)) {
-        session.abort();
-        throw new Error("Failed to get Apple Pay payment request");
-      }
-
+      const apRequest = await ask();
       show(apRequest);
       session.completeShippingMethodSelection({
         newTotal: apRequest.total,
         newLineItems: apRequest.lineItems,
         newShippingMethods: apRequest.shippingMethods,
       });
-    };
-    session.onshippingcontactselected = async (event) => {
-      try {
-        if (event.shippingContact.countryCode != null) {
-          await setCountry(event.shippingContact.countryCode);
-        }
-        if (event.shippingContact.postalCode != null) {
-          await setPostalCode(event.shippingContact.postalCode);
-        }
-        if (event.shippingContact.phoneNumber != null) {
-          await setEmail(event.shippingContact.emailAddress);
-        }
-        const apRequest = await getApplePayPaymentRequest({ expectedItems });
-        if (isErr(apRequest)) {
-          session.abort();
-          throw new Error("Failed to get Apple Pay payment request");
-        }
+    });
 
-        console.log("apRequest", apRequest);
-        show(apRequest);
-        session.completeShippingContactSelection({
-          newLineItems: apRequest.lineItems,
-          newTotal: apRequest.total,
-          newShippingMethods: apRequest.shippingMethods,
-        });
-      } catch (error) {
-        console.log("shipping contact selected error", error);
-        session.abort();
+    session.onshippingcontactselected = answering(async (event) => {
+      if (event.shippingContact.countryCode != null) {
+        await setCountry(event.shippingContact.countryCode);
       }
-    };
-
-    session.oncouponcodechanged = async (event) => {
-      try {
-        console.log("coupon code changed", event);
-        const result = await setCouponCodeIfPossible(event.couponCode);
-        const apRequest = await getApplePayPaymentRequest({ expectedItems });
-        console.log("apRequest", apRequest);
-        if (isErr(apRequest)) {
-          session.abort();
-          throw new Error("Failed to get Apple Pay payment request");
-        }
-
-        show(apRequest);
-        session.completeCouponCodeChange({
-          errors: isErr(result)
-            ? [new ApplePayError("couponCodeInvalid")]
-            : undefined,
-          newTotal: apRequest.total,
-          newLineItems: apRequest.lineItems,
-          newShippingMethods: apRequest.shippingMethods,
-        });
-      } catch (error) {
-        console.log("coupon code changed error", error);
-        session.abort();
+      if (event.shippingContact.postalCode != null) {
+        await setPostalCode(event.shippingContact.postalCode);
       }
-    };
+      if (event.shippingContact.phoneNumber != null) {
+        await setEmail(event.shippingContact.emailAddress);
+      }
+      const apRequest = await ask();
+      show(apRequest);
+      session.completeShippingContactSelection({
+        newLineItems: apRequest.lineItems,
+        newTotal: apRequest.total,
+        newShippingMethods: apRequest.shippingMethods,
+      });
+    });
+
+    session.oncouponcodechanged = answering(async (event) => {
+      const result = await setCouponCodeIfPossible(event.couponCode);
+      const apRequest = await ask();
+      show(apRequest);
+      session.completeCouponCodeChange({
+        errors: isErr(result)
+          ? [new ApplePayError("couponCodeInvalid")]
+          : undefined,
+        newTotal: apRequest.total,
+        newLineItems: apRequest.lineItems,
+        newShippingMethods: apRequest.shippingMethods,
+      });
+    });
 
     session.onpaymentauthorized = async (event) => {
       instrument.track("payment_submitted", {
@@ -405,7 +387,7 @@ function ApplePayButtonComponent({
 
         if (result.isSuccess) void clearPaidCart(clearCart);
       } catch (e) {
-        report("fail");
+        fail(e);
         session.completePayment({
           status: ApplePaySession.STATUS_FAILURE,
         });

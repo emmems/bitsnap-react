@@ -18,14 +18,25 @@ const page = setupReactPage();
 const win = page.win as unknown as Record<string, unknown> & typeof page.win;
 
 let sheets: string[] = [];
+type Handler = (event: object) => Promise<void>;
+/** The last sheet of Apple Pay: `states` has what was done with it. */
+let apple: { states: string[] } & Record<"oncancel" | "onvalidatemerchant" | "onshippingcontactselected" | "onshippingmethodselected" | "oncouponcodechanged", Handler>;
 class FakeApplePaySession {
   static STATUS_SUCCESS = 0;
   static STATUS_FAILURE = 1;
   constructor(_version: number, request: { total: { amount: string } }) {
     sheets.push(request.total.amount);
+    apple = this as unknown as typeof apple;
   }
-  begin() {}
-  abort() {}
+  states: string[] = [];
+  begin() {
+    this.states.push("open");
+  }
+  /** As in Safari: only a sheet that is open can be closed. */
+  abort() {
+    if (this.states.at(-1) !== "open") throw new Error("InvalidAccessError");
+    this.states.push("closed");
+  }
 }
 type GoogleOptions = { paymentDataCallbacks?: { onPaymentDataChanged?: (data: unknown) => Promise<{ error?: { reason: string } }> } };
 let google: GoogleOptions;
@@ -145,7 +156,7 @@ async function open(name: keyof typeof buttons) {
     await settle();
   };
   // Yes or no: a failed assertion about an element would print the whole page.
-  return { render, isShown: () => button() != null, isDimmed, press };
+  return { render, isShown: () => button() != null, isDimmed, press, said: () => container.querySelector("[role=status]")?.textContent };
 }
 
 for (const name of ["Apple Pay", "Google Pay"] as const) {
@@ -212,6 +223,58 @@ for (const name of ["Apple Pay", "Google Pay"] as const) {
     });
   });
 }
+
+describe("Apple Pay that cannot go on says so", () => {
+  const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
+  for (const code of ["lato", undefined]) {
+    it(`the question after the press fails, ${code ? "with" : "without"} a code`, async () => {
+      store(code);
+      const { press, said, isShown } = await open("Apple Pay");
+      assert.equal(said(), "");
+      answer = () => "failed";
+      await press();
+      assert.deepEqual([apple.states, said(), isShown()], [[], FAILED, true]);
+      // The next press starts anew.
+      answer = () => 2250;
+      await press();
+      assert.deepEqual([apple.states, said()], [["open"], ""]);
+    });
+  }
+
+  const steps = {
+    "the merchant is not confirmed": ["onvalidatemerchant", { validationURL: "https://apple.example" }],
+    "no total for the address": ["onshippingcontactselected", { shippingContact: { countryCode: "DE", postalCode: "10115" } }],
+    "no total for the delivery": ["onshippingmethodselected", { shippingMethod: { identifier: "dm_1" } }],
+    "no total for another code": ["oncouponcodechanged", { couponCode: "zima" }],
+  } as const;
+  for (const [name, [step, event]] of Object.entries(steps)) {
+    it(`${name}: the sheet closes once`, async () => {
+      store(undefined);
+      const { press, said } = await open("Apple Pay");
+      await press();
+      answer = () => "failed";
+      await React.act(async () => apple[step](event));
+      await settle();
+      assert.deepEqual([apple.states, said()], [["open", "closed"], FAILED]);
+    });
+  }
+});
+
+it("Apple Pay says nothing when the buyer closed the sheet before the answer came", async () => {
+  store(undefined);
+  const { press, said } = await open("Apple Pay");
+  await press();
+  let refuse = () => {};
+  answer = () => new Promise((_, reject) => (refuse = () => reject(new Error("down"))));
+  await React.act(async () => {
+    void apple.onshippingmethodselected({ shippingMethod: { identifier: "dm_1" } });
+    await new Promise((r) => setTimeout(r, 5));
+    apple.oncancel({});
+    refuse();
+  });
+  await settle();
+  assert.deepEqual([apple.states, said()], [["open"], ""]);
+});
 
 describe("without a code", () => {
   it("Apple Pay starts with the products while the total is asked and when it cannot be had, as before", async () => {

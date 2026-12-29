@@ -1278,6 +1278,8 @@ texts are the `coupon...` keys of `texts`.
   they wait, inert, while it is checked. For anybody else nothing changes.
 - **Apple Pay and Google Pay charge only the amount of their sheet.** When the price changed since, the backend charges
   nothing, and the text under the button says so (`walletPriceChanged`).
+- **An Apple Pay sheet that cannot go on closes.** When the shop does not answer after the press or while the sheet is
+  open, the text under the button says that the payment failed (`expressFailed`), with a code and without one.
 - **The Bitsnap API must know coupon links first.** Against an older API the cart cannot show what the code gives: it says
   that the code is checked at the payment.
 
