@@ -408,13 +408,52 @@ describe("what the buyer reads and may do", () => {
     shop.canEnd = false;
     await here.pay();
     await pass(100, 50);
+    const { ask } = shop;
+    let answer = () => {};
+    shop.ask = async (...args) => (await new Promise<void>((resolve) => (answer = resolve)), ask(...args));
     const asking = there.purchase.check();
-    here.purchase.payAnotherWay();
+    shop.ask = ask;
+    await here.purchase.payAnotherWay();
+    await pass(100, 50);
+    assert.equal(here.news(), "warned");
     assert.deepEqual([there.news(), there.isOpen(), there.purchase.accepted(), there.purchase.isHeldFor("google_pay")], ["asking", true, [], true]);
     assert.deepEqual([there.openSheet(), there.buy()], [undefined, undefined]);
+    answer();
     await asking;
-    await pass(100, 50);
-    assert.deepEqual([there.news(), there.purchase.accepted().length], ["warned", 1]);
+    assert.deepEqual([there.news(), there.isOpen(), there.purchase.accepted().length], ["warned", false, 1]);
+  });
+
+  for (const [name, end, said] of [["ended", State.ENDED, undefined], ["failed", State.REFUSED, undefined], ["paid", State.PAID, "paid"]] as const) {
+    it(`why the last press charged nothing, after a payment that ${name}: it takes the place of any end but "paid"`, async () => {
+      const { here, shop } = world();
+      await REACH.accepted!({ here, shop } as World);
+      only(shop.live()).state = end;
+      await here.purchase.look();
+      here.purchase.say("price");
+      assert.deepEqual([here.news(), here.purchase.view().refusal], [said, "price"]);
+    });
+  }
+
+  it("an answer to an earlier question that comes last changes nothing", async () => {
+    const { here, shop } = world();
+    await REACH.accepted!({ here, shop } as World);
+    const { ask } = shop;
+    let answer = () => {};
+    shop.ask = async (...args) => {
+      const early = await ask(...args);
+      await new Promise<void>((resolve) => (answer = resolve));
+      return early;
+    };
+    const asking = here.purchase.look();
+    await quiet();
+    shop.ask = ask;
+    only(shop.live()).state = State.PAID;
+    await pass(1000);
+    await here.purchase.look();
+    assert.equal(here.news(), "paid");
+    answer();
+    await asking;
+    assert.deepEqual([here.news(), here.isOpen(), lines()], ["paid", false, []]);
   });
 
   it("paid, and the other payment is charged as well, but nobody hears of it for more than a day: it is still said", async () => {
