@@ -101,7 +101,9 @@ defaults, overridable through `texts`).
   say that it failed: it asks about the order and then says what happened. New keys of `texts`: `walletCartChanged`,
   `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`, `walletOtherDiscount`.
 - **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
-  buyer's language; both sheets add up to their total.
+  buyer's language; both sheets add up to their total. Apple Pay names the days of a delivery only when the shop has set
+  them; before, it was told -1 days.
+- **Fixed: a phone on its side** shows why the goods cannot be delivered, with "Check again" when that was not known.
 - **Fixed: your statistics** get no false "removed from cart" and "added to cart" from a press on Apple Pay any more.
 - **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
 
