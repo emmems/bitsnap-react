@@ -39,6 +39,7 @@
     "context": {},
     "price": {
       "totalMinor": 11700,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 13000,
@@ -104,11 +105,13 @@
     "context": {},
     "price": {
       "totalMinor": 10950,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
+      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -169,6 +172,7 @@
     "context": {},
     "price": {
       "totalMinor": 8550,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 150,
       "withoutCode": {
         "totalMinor": 9500,
@@ -234,11 +238,13 @@
     "context": {},
     "price": {
       "totalMinor": 10800,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 150,
       "withoutCode": {
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
+      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -297,6 +303,7 @@
     "context": {},
     "price": {
       "totalMinor": 13000,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 13000,
@@ -354,6 +361,7 @@
     "context": {},
     "price": {
       "totalMinor": 10500,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
@@ -411,6 +419,7 @@
     "context": {},
     "price": {
       "totalMinor": 9500,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9500,
@@ -468,6 +477,7 @@
     "context": {},
     "price": {
       "totalMinor": 10500,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
@@ -521,6 +531,7 @@
     "context": {},
     "price": {
       "totalMinor": 13000,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 13000,
@@ -574,6 +585,7 @@
     "context": {},
     "price": {
       "totalMinor": 10500,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
@@ -627,6 +639,7 @@
     "context": {},
     "price": {
       "totalMinor": 9500,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9500,
@@ -680,6 +693,7 @@
     "context": {},
     "price": {
       "totalMinor": 10500,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
@@ -856,6 +870,7 @@
     },
     "price": {
       "totalMinor": 11700,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 13000,
@@ -938,11 +953,13 @@
     },
     "price": {
       "totalMinor": 10950,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
+      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1021,6 +1038,7 @@
     },
     "price": {
       "totalMinor": 8550,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 150,
       "withoutCode": {
         "totalMinor": 9500,
@@ -1104,11 +1122,13 @@
     },
     "price": {
       "totalMinor": 10800,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 150,
       "withoutCode": {
         "totalMinor": 10500,
         "deliveryMinor": 0
       },
+      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -1180,6 +1200,7 @@
     },
     "price": {
       "totalMinor": 13000,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 13000,
@@ -1250,6 +1271,7 @@
     },
     "price": {
       "totalMinor": 10500,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
@@ -1321,6 +1343,7 @@
     },
     "price": {
       "totalMinor": 9500,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9500,
@@ -1392,6 +1415,7 @@
     },
     "price": {
       "totalMinor": 10500,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
@@ -1455,6 +1479,7 @@
     },
     "price": {
       "totalMinor": 13000,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 13000,
@@ -1518,6 +1543,7 @@
     },
     "price": {
       "totalMinor": 10500,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
@@ -1582,6 +1608,7 @@
     },
     "price": {
       "totalMinor": 9500,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9500,
@@ -1646,6 +1673,7 @@
     },
     "price": {
       "totalMinor": 10500,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10500,
@@ -1836,6 +1864,7 @@
     },
     "price": {
       "totalMinor": 11115,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 12350,
@@ -1930,11 +1959,13 @@
     },
     "price": {
       "totalMinor": 10477,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
+      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2025,6 +2056,7 @@
     },
     "price": {
       "totalMinor": 8190,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 150,
       "withoutCode": {
         "totalMinor": 9100,
@@ -2120,11 +2152,13 @@
     },
     "price": {
       "totalMinor": 10327,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 150,
       "withoutCode": {
         "totalMinor": 9975,
         "deliveryMinor": 0
       },
+      "canCostMore": true,
       "discounts": {
         "applied": [
           {
@@ -2224,6 +2258,7 @@
     },
     "price": {
       "totalMinor": 10400,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 10400,
@@ -2335,6 +2370,7 @@
     },
     "price": {
       "totalMinor": 8400,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 8400,
@@ -2447,6 +2483,7 @@
     },
     "price": {
       "totalMinor": 7900,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 7900,
@@ -2559,6 +2596,7 @@
     },
     "price": {
       "totalMinor": 8400,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 8400,
@@ -2657,6 +2695,7 @@
     },
     "price": {
       "totalMinor": 12350,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 12350,
@@ -2743,6 +2782,7 @@
     },
     "price": {
       "totalMinor": 9975,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9975,
@@ -2830,6 +2870,7 @@
     },
     "price": {
       "totalMinor": 9100,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9100,
@@ -2917,6 +2958,7 @@
     },
     "price": {
       "totalMinor": 9975,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9975,
@@ -2996,6 +3038,7 @@
     },
     "price": {
       "totalMinor": 12350,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 12350,
@@ -3075,6 +3118,7 @@
     },
     "price": {
       "totalMinor": 9975,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9975,
@@ -3155,6 +3199,7 @@
     },
     "price": {
       "totalMinor": 9100,
+      "deliveryMinor": 1500,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9100,
@@ -3235,6 +3280,7 @@
     },
     "price": {
       "totalMinor": 9975,
+      "deliveryMinor": 0,
       "deliveryDiscountMinor": 0,
       "withoutCode": {
         "totalMinor": 9975,

@@ -45,9 +45,15 @@ export type CartDelivery = {
 /** What the buyer pays with the code of the cart, the delivery included, and without it. Minor units. */
 export type CartPrice = {
   totalMinor: number;
+  /** The delivery in it, before the code. */
+  deliveryMinor: number;
+  /** The ways to deliver cost different totals, and this is the lowest: say "from". */
+  isFrom: boolean;
   /** The part of the code that lowers the delivery. */
   deliveryDiscountMinor: number;
-  withoutCode: { totalMinor: number; deliveryMinor: number };
+  withoutCode: { totalMinor: number; deliveryMinor: number; isFrom: boolean };
+  /** With one of the ways to deliver the buyer pays more with the code than without it. */
+  canCostMore: boolean;
   /** Which discounts apply once the delivery is in the price. */
   outcome: CartDiscountOutcome;
   /** One of them is for this buyer alone, and the checkout has to learn who they are. */
@@ -95,19 +101,24 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
 }
 
 function parsePrice(body: unknown): CartPrice | undefined {
-  const { totalMinor, deliveryDiscountMinor, withoutCode, discounts, confirmsEmail } = ((body as { price?: unknown } | null)?.price ??
-    {}) as Record<string, unknown>;
+  const { totalMinor, deliveryMinor, deliveryDiscountMinor, withoutCode, discounts, from, canCostMore, confirmsEmail } = ((
+    body as { price?: unknown } | null
+  )?.price ?? {}) as Record<string, unknown>;
   const without = (withoutCode ?? {}) as Record<string, unknown>;
   const outcome = discounts == null ? undefined : parseOutcome(discounts);
   return isAmount(totalMinor) &&
+    isAmount(deliveryMinor) &&
     isAmount(deliveryDiscountMinor) &&
     isAmount(without.totalMinor) &&
     isAmount(without.deliveryMinor) &&
     outcome != null
     ? {
         totalMinor,
+        deliveryMinor,
+        isFrom: from === true,
         deliveryDiscountMinor,
-        withoutCode: { totalMinor: without.totalMinor, deliveryMinor: without.deliveryMinor },
+        withoutCode: { totalMinor: without.totalMinor, deliveryMinor: without.deliveryMinor, isFrom: without.from === true },
+        canCostMore: canCostMore === true,
         outcome,
         confirmsEmail: confirmsEmail === true,
       }

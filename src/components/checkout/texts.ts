@@ -207,6 +207,8 @@ export type CheckoutTexts = {
   couponMoreNames: string;
   /** With the coupon code the delivery stops being free, and the whole costs `{amount}` more than `{total}`, the price without it. */
   couponDearer: string;
+  /** The same when the ways to deliver differ, so only some of them make the order dearer: `{total}` is the price without the code. */
+  couponCanBeDearer: string;
   /** Read out: the better discount of a signed-in buyer applies instead of the coupon code, `{code}`. */
   couponLost: string;
   /** The discounts of a signed-in buyer in a sentence: their names `{discounts}` and `{amount}`. */
@@ -377,6 +379,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponTwoNames: "“{first}” and “{second}”",
     couponMoreNames: "“{first}”, “{second}” and {count} more",
     couponDearer: "Without the code you pay {amount} less: {total}.",
+    couponCanBeDearer: "You may pay less without the code: {total}.",
     couponLost: "The code {code} doesn't combine with this discount.",
     discountsSaved: "{discounts}: you save {amount}.",
     discountNotApplied: "not applied",
@@ -524,6 +527,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponTwoNames: "„{first}” i „{second}”",
     couponMoreNames: "„{first}”, „{second}” i jeszcze {count}",
     couponDearer: "Bez kodu zapłacisz o {amount} mniej: {total}.",
+    couponCanBeDearer: "Bez kodu możesz zapłacić mniej: {total}.",
     couponLost: "Kod {code} nie łączy się z tym rabatem.",
     discountsSaved: "{discounts}: oszczędzasz {amount}.",
     discountNotApplied: "nie naliczono",

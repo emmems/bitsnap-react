@@ -156,6 +156,7 @@ const english = {
   couponTwoNames: "“{first}” and “{second}”",
   couponMoreNames: "“{first}”, “{second}” and {count} more",
   couponDearer: "Without the code you pay {amount} less: {total}.",
+  couponCanBeDearer: "You may pay less without the code: {total}.",
   couponLost: "The code {code} doesn't combine with this discount.",
   discountsSaved: "{discounts}: you save {amount}.",
 };
@@ -312,6 +313,7 @@ const polish = {
   couponTwoNames: "„{first}” i „{second}”",
   couponMoreNames: "„{first}”, „{second}” i jeszcze {count}",
   couponDearer: "Bez kodu zapłacisz o {amount} mniej: {total}.",
+  couponCanBeDearer: "Bez kodu możesz zapłacić mniej: {total}.",
   couponLost: "Kod {code} nie łączy się z tym rabatem.",
   discountsSaved: "{discounts}: oszczędzasz {amount}.",
 };

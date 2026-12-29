@@ -9,7 +9,8 @@ import {
 } from "@/src/analytics/shop-tools";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutStore } from "./state";
-import { isPriceChanged, shownTotal, type WalletShown } from "./wallet-shown";
+import { useCheckoutText } from "./texts.context";
+import { isPriceChanged, shownTotal, walletButton, type WalletShown } from "./wallet-shown";
 import { WalletStatus, type WalletFailure } from "./WalletStatus";
 import {
   InstrumentProvider,
@@ -87,6 +88,7 @@ function GooglePayButtonComponent({
   } = useCartProvider();
 
   const instrument = useInstrumentContext();
+  const failedText = useCheckoutText("expressFailed");
   const queryClient = useQueryClient();
   const [failure, setFailure] = React.useState<WalletFailure>();
   const [isSheetOpen, setIsSheetOpen] = React.useState(false);
@@ -105,17 +107,19 @@ function GooglePayButtonComponent({
   if (!isSheetOpen) {
     askedKey.current = cartKey;
   }
-  const { data: googlePayConfiguration } = useQuery({
+  const { data: googlePayConfiguration, isPlaceholderData, isFetching } = useQuery({
     queryKey: ["get-google-pay-configuration", askedKey.current],
     placeholderData: keepPreviousData,
-    queryFn: () =>
-      getGooglePayConfiguration({
+    queryFn: async () => ({
+      code: selection.couponCode,
+      ...(await getGooglePayConfiguration({
         items: items.map((el) => ({
           ...el,
           id: undefined,
           productID: el.id,
         })),
-      }),
+      })),
+    }),
   });
 
   const { mutateAsync: completeGooglePayPaymentAsync, isPending } = useMutation(
@@ -134,13 +138,19 @@ function GooglePayButtonComponent({
     return null;
   }
 
+  const button = walletButton({
+    code: selection.couponCode,
+    answeredCode: googlePayConfiguration.code,
+    isWaiting: isPlaceholderData || (failure === "price" && isFetching),
+    isAnswered: true,
+  });
   const GooglePayButton = googlePayButtonComponent();
   return (
     <React.Suspense fallback={null}>
       <GooglePayButton
         buttonSizeMode={buttonSizeMode}
         buttonColor={buttonColor}
-        style={style}
+        style={button === "ready" ? style : { ...style, visibility: "hidden" }}
         existingPaymentMethodRequired={true}
         onClick={() => {
           setFailure(undefined);
@@ -193,8 +203,9 @@ function GooglePayButtonComponent({
             };
           }
 
+          // Nobody knows the total for this address: the sheet may not go on with the last one.
           return {
-            error: undefined,
+            error: { reason: "OTHER_ERROR", intent: "SHIPPING_ADDRESS", message: failedText },
           };
         }}
         paymentRequest={googlePayConfiguration.config}

@@ -55,8 +55,11 @@ const club = { kind: "club", minor: 250, name: "VIP" } as const;
 /** What the server adds up for a code it takes: 50,00 zł of products, the delivery, and the discounts that apply then. */
 const priceOf = (applied: CartDiscountLine[], struck: CartDiscountLine[] = [], rest: Partial<CartPrice> = {}): CartPrice => ({
   totalMinor: 6500 - applied.reduce((sum, line) => sum + line.minor, 0),
+  deliveryMinor: 1500,
+  isFrom: false,
   deliveryDiscountMinor: 0,
-  withoutCode: { totalMinor: 6500, deliveryMinor: 1500 },
+  withoutCode: { totalMinor: 6500, deliveryMinor: 1500, isFrom: false },
+  canCostMore: false,
   outcome: { applied, struck, customerWon: applied.some((line) => line.kind === "customer") },
   confirmsEmail: false,
   ...rest,
@@ -450,24 +453,34 @@ describe("the footer of a cart with a coupon code", () => {
   });
 
   it("says both totals when the cart is cheaper without the code, and nothing about a saving", () => {
-    const say = (price: CartPrice, delivery: Partial<CartDelivery> = {}, isSignedIn = false) =>
+    const say = (price: CartPrice, isSignedIn = false) =>
       footer({ isSignedIn }, {
         coupon: fresh<CartCoupon>(works),
         discounts: isSignedIn ? fresh(about(works, context([club, code]))) : undefined,
-        delivery: fresh<CartDeliveryAnswer>({ delivery: { ...courier, ...delivery }, price }),
+        delivery: fresh<CartDeliveryAnswer>({ delivery: courier, price }),
       });
     // 45 + 15 with the code, 50 with a free delivery without it.
-    const withoutCode = { totalMinor: 5000, deliveryMinor: 0 };
+    const withoutCode = { totalMinor: 5000, deliveryMinor: 0, isFrom: false };
     const guest = say(priceOf([code], [], { withoutCode }));
     assert.equal(guest.shown, "Bez kodu zapłacisz o 10,00 zł mniej: 50,00 zł.");
     assert.equal(guest.spoken, "Razem z dostawą: 60,00 zł");
     assert.equal(guest.express, "open");
-    const member = say(priceOf([club, code], [], { withoutCode: { totalMinor: 4750, deliveryMinor: 0 } }), {}, true);
+    const member = say(priceOf([club, code], [], { withoutCode: { totalMinor: 4750, deliveryMinor: 0, isFrom: false } }), true);
     assert.equal(member.shown, "Bez kodu zapłacisz o 10,00 zł mniej: 47,50 zł.");
     assert.equal(member.spoken, "Razem z dostawą: 57,50 zł");
-    assert.equal(say(priceOf([code], [], { withoutCode }), { from: true }).shown, "Bez kodu zapłacisz o 10,00 zł mniej: od 50,00 zł.");
+    // The ways to deliver differ, with the code or without it: by how much it is dearer depends on the one that is chosen.
+    const anyOf = { ...withoutCode, isFrom: true };
+    const may = "Bez kodu możesz zapłacić mniej: od 50,00 zł.";
+    for (const rest of [{ withoutCode: anyOf }, { isFrom: true, withoutCode: anyOf }])
+      assert.equal(say(priceOf([code], [], { ...rest, canCostMore: true })).shown, may);
+    assert.equal(
+      say(priceOf([code], [], { isFrom: true, withoutCode, canCostMore: true })).shown,
+      "Bez kodu możesz zapłacić mniej: 50,00 zł.",
+    );
+    // The lowest total is lower without the code, but no way to deliver costs more with it.
+    assert.equal(say(priceOf([code], [], { withoutCode: anyOf })).shown, "");
     assert.equal(say(priceOf([code])).shown, "");
-    assert.equal(say(priceOf([code], [], { withoutCode: { totalMinor: 6000, deliveryMinor: 1500 } })).shown, "");
+    assert.equal(say(priceOf([code], [], { withoutCode: { totalMinor: 6000, deliveryMinor: 1500, isFrom: false } })).shown, "");
   });
 
   it("without the word of the server there is no total with a code, and no express button", () => {
@@ -484,13 +497,14 @@ describe("the footer of a cart with a coupon code", () => {
       const said = say(value);
       assert.deepEqual([said.status, said.products, said.whole, said.shown, said.express], ["applied", 4500, undefined, "", "held"]);
     }
-    // A shop without a delivery method: the products are the whole.
-    const noMethod = say({ delivery: null, price: priceOf([code], [], { totalMinor: 4500 }) });
-    assert.deepEqual([noMethod.products, noMethod.whole, noMethod.express], [4500, undefined, "open"]);
+    // The server counted it and nothing is sent: the products are the whole.
+    const products = say({ delivery: null, price: priceOf([code], [], { totalMinor: 4500, deliveryMinor: 0 }) });
+    assert.deepEqual([products.products, products.whole, products.express], [4500, undefined, "open"]);
     // A cart that is not sent asks nothing about the delivery.
     assert.equal(footer({}, { coupon: fresh<CartCoupon>(works) }).express, "open");
-    // A code that takes nothing off changes no price.
-    for (const value of [null, { delivery: null }]) assert.equal(say(value, { status: "refused" }).express, "open");
+    // A code that takes nothing off changes no price. Goods the server names no delivery for have none.
+    for (const value of [null, { delivery: courier }]) assert.equal(say(value, { status: "refused" }).express, "open");
+    assert.equal(say({ delivery: null }, { status: "refused" }).express, "held");
     // Two answers that do not agree: one refuses the code, the other takes it.
     const torn = say({ delivery: courier, price: priceOf([code]) }, { status: "refused" });
     assert.deepEqual([torn.status, torn.products, torn.whole, torn.express], ["refused", 5000, undefined, "held"]);
@@ -530,7 +544,7 @@ describe("the footer of a cart with a coupon code", () => {
     const minors = { [works.status]: 500, waiting: 0 };
     for (const coupon of [works, waiting]) {
       const off = minors[coupon.status];
-      const price = priceOf(off ? [code] : [], [], { totalMinor: 5000 - off });
+      const price = priceOf(off ? [code] : [], [], { totalMinor: 5000 - off, deliveryMinor: 0 });
       for (const delivery of [undefined, fresh<CartDeliveryAnswer>({ delivery: null, price })]) {
         const said = footer({}, { coupon: fresh(coupon), delivery });
         assert.deepEqual([said.products, said.whole, said.express], [5000 - off, undefined, "open"]);
@@ -595,14 +609,14 @@ describe("the footer of a cart with a coupon code", () => {
     };
     assert.equal(say(undefined, ["Apple Pay"]), "Apple Pay bez kodu: [50,00 zł]. Z kodem w kasie: [45,00 zł].");
     // Without the code the buyer's own discount would come back, and the wallet does not know it: the full price.
-    const price = priceOf([code], [], { withoutCode: { totalMinor: 4700, deliveryMinor: 0 } });
+    const price = priceOf([code], [], { withoutCode: { totalMinor: 4700, deliveryMinor: 0, isFrom: false } });
     assert.equal(
       say({ delivery: courier, price }, ["Apple Pay", "Google Pay", "Revolut Pay"]),
       "Apple Pay, Google Pay i Revolut Pay bez kodu: [50,00 zł]. Z kodem w kasie: [60,00 zł].",
     );
     assert.equal(
-      say({ delivery: { ...courier, from: true }, price: priceOf([code]) }, []),
-      "Te przyciski bez kodu: [od 65,00 zł]. Z kodem w kasie: [od 60,00 zł].",
+      say({ delivery: courier, price: priceOf([code], [], { withoutCode: { totalMinor: 6500, deliveryMinor: 1500, isFrom: true } }) }, []),
+      "Te przyciski bez kodu: [od 65,00 zł]. Z kodem w kasie: [60,00 zł].",
     );
     assert.equal(
       say(undefined, ["Apple Pay", "Google Pay"], "en"),

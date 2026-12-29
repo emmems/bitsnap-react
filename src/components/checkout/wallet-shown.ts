@@ -32,6 +32,21 @@ export const paidDelivery = (
   countryCode: shown == null ? country : shown.country,
 });
 
+/**
+ * Whether a wallet button may open its sheet. A code changes the total, so with one in the cart, or in the older answer
+ * that stands in for this cart's, only the server's own total of this cart will do. `waiting`: it is being asked.
+ * `off`: it cannot be had, and the checkout works. Without a code the button is as it was.
+ */
+export const walletButton = ({ code, answeredCode, isWaiting, isAnswered }: {
+  code: string | undefined;
+  answeredCode?: string;
+  isWaiting: boolean;
+  isAnswered: boolean;
+}): "ready" | "waiting" | "off" => (!code && !answeredCode) || (isAnswered && !isWaiting) ? "ready" : isWaiting ? "waiting" : "off";
+
+/** Goods that no delivery method of the shop can bring to this buyer. */
+export const CANNOT_DELIVER = "incorrect_delivery_method";
+
 const PRICE_CHANGED = "price_changed";
 
 /** The error of a wallet payment, with the one reason the buyer can act on kept. */

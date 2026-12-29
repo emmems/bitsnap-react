@@ -114,6 +114,8 @@ beforeEach(() => {
       const amount = delivery?.amount ?? 0;
       const price = taken && {
         totalMinor: 5000 + amount - taken.reduce((sum, { minor }) => sum + minor, 0),
+        deliveryMinor: amount,
+        from: delivery?.from,
         deliveryDiscountMinor: 0,
         withoutCode: withoutCode ?? { totalMinor: 5000 + amount, deliveryMinor: amount },
         discounts: { applied: taken, struck, customerWon: taken.some(({ kind }) => kind === "customer") },
@@ -745,6 +747,7 @@ describe("a coupon link and the cart", () => {
           delivery,
           price: {
             totalMinor: 5625,
+            deliveryMinor: 1500,
             deliveryDiscountMinor: 150,
             withoutCode: { totalMinor: 6250, deliveryMinor: 1500 },
             discounts: { applied: [{ ...club, minor: 250 }, lato(625)], struck: [], customerWon: false },
@@ -807,6 +810,7 @@ describe("a coupon link and the cart", () => {
             delivery: { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false },
             price: {
               totalMinor: 6000,
+              deliveryMinor: 1500,
               deliveryDiscountMinor: 0,
               withoutCode: { totalMinor: 6500, deliveryMinor: 1500 },
               discounts: { applied: [lato(500)], struck: [], customerWon: false },

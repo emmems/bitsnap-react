@@ -19,7 +19,7 @@ import {
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { useCheckoutText } from "./texts.context";
 import { useCheckoutStore } from "./state";
-import { isPriceChanged, shownTotal } from "./wallet-shown";
+import { CANNOT_DELIVER, isPriceChanged, shownTotal, walletButton } from "./wallet-shown";
 import { WalletStatus, type WalletFailure } from "./WalletStatus";
 import {
   InstrumentProvider,
@@ -118,7 +118,7 @@ function ApplePayButtonComponent({
   });
   const itemsKey = items.map((el) => `${el.id}:${el.quantity}`).join(",");
   const selection = getCheckoutSelection();
-  const { data: preview } = useQuery({
+  const { data: preview, isFetching } = useQuery({
     queryKey: [
       "apple-pay-preview",
       itemsKey,
@@ -140,10 +140,20 @@ function ApplePayButtonComponent({
   if (isApplePayAvailable != true) {
     return null;
   }
-  // The backend's answer when it is there; else the cart's own currency and
+  const isAnswered = preview != null && !isErr(preview);
+  const button = walletButton({
+    code: selection.couponCode,
+    // After a refused payment the last answer is known to be old.
+    isWaiting: preview === undefined || (failure === "price" && isFetching),
+    isAnswered,
+  });
+  if (button === "off" || (isErr(preview) && preview.error === CANNOT_DELIVER)) {
+    return failure == null ? null : <WalletStatus failure={failure} />;
+  }
+  // The backend's answer when it is there; else, without a code, the cart's own currency and
   // total, with no delivery in it (it is added once the buyer picks a method).
   const loadedPreview =
-    preview != null && !isErr(preview)
+    isAnswered
       ? preview
       : {
           countryCode: selection.country || "PL",
@@ -409,12 +419,15 @@ function ApplePayButtonComponent({
   const ApplePayButton = appleButtonComponent();
   return (
     <>
-      <ApplePayButton
-        style={style}
-        buttonStyle={colorType}
-        type={buttonType}
-        onClick={beginSession}
-      />
+      {/* Its place is kept while the total is asked. */}
+      <span style={{ display: "contents", visibility: button === "waiting" ? "hidden" : undefined }}>
+        <ApplePayButton
+          style={style}
+          buttonStyle={colorType}
+          type={buttonType}
+          onClick={beginSession}
+        />
+      </span>
       <WalletStatus failure={failure} />
     </>
   );

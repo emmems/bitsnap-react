@@ -27,7 +27,7 @@ import { withClientParam } from "@/src/lib/client-header";
 import { HOST, setCustomHost } from "./constants";
 import { sendAnalyticEvent } from "./frontent.analytics";
 import { mapGooglePayConfiguration } from "./google.pay.mapper";
-import { paidDelivery, walletPaymentError, type WalletShown } from "./wallet-shown";
+import { CANNOT_DELIVER, paidDelivery, walletPaymentError, type WalletShown } from "./wallet-shown";
 import { requestPaymentURL } from "./buy-request";
 import { buildURL } from "./helper.methods";
 import { Err, isErr } from "./lib/err";
@@ -1481,7 +1481,7 @@ export const getCheckoutMethods: (
         };
       } catch (e) {
         console.warn("cannot load the Apple Pay preview", e);
-        return Err("pre-order-unavailable", "internal");
+        return Err((e as { rawMessage?: string } | null)?.rawMessage === CANNOT_DELIVER ? CANNOT_DELIVER : "pre-order-unavailable", "internal");
       }
     },
 
