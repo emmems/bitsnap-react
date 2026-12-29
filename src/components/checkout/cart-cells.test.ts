@@ -53,7 +53,7 @@ type GridCart = Omit<Cell, "walletMinor" | "page"> & {
 };
 
 /** What the order page shows with this way to deliver chosen. */
-type Way = { name: string | null; isPickup: boolean; deliveryMinor: number; hasCode: boolean };
+type Way = { name: string | null; isPickup: boolean; isPoint?: true; deliveryMinor: number; hasCode: boolean };
 
 const NOW = 1_800_000_000_000;
 const money = (minor: number) => formatCurrency(minor, "PLN", "pl-PL").replace(/\u00a0/g, " ");
@@ -222,6 +222,9 @@ describe("the footer, the express buttons and the order page name one amount", (
     print("signed in, club / applied, none / discount answer failed", `${money(13_000)} za produkty`, said, "ukryte", money(club.page.totalMinor));
   });
 
+  /** The total with the first way to deliver a wallet offers: it has no map for the points of some networks. */
+  const ofWallets = (ways: Way[], totals: number[]) => totals[Math.max(0, ways.findIndex(({ isPoint }) => !isPoint))];
+
   /** What the drawer says of one cart, against the order page with every way to deliver. */
   function disagreements(cart: GridCart): string[] {
     const wrong: string[] = [];
@@ -243,8 +246,8 @@ describe("the footer, the express buttons and the order page name one amount", (
     } else if (said.isPriceKnown && page.isPayable) wrong.push("no total, and the drawer takes it for known");
     if (said.wallets === "open") {
       if (!page.isPayable) wrong.push("a wallet for goods nobody can deliver");
-      else if (said.walletsSaid == null) check("the wallets", cart.walletMinor, page.totalMinor);
-      else if (said.walletsSaid === "without the code") check("the wallets without the code, no amount named", cart.walletMinor, without[0]);
+      else if (said.walletsSaid == null) check("the wallets", cart.walletMinor, ofWallets(cart.ways, totals));
+      else if (said.walletsSaid === "without the code") check("the wallets without the code, no amount named", cart.walletMinor, ofWallets(cart.waysWithout, without));
       else {
         const { minor, withCodeMinor, isFrom, isWithCodeFrom } = said.walletsSaid;
         check(isFrom ? "the wallets without the code (from)" : "the wallets without the code", minor, isFrom ? Math.min(...without) : cart.walletMinor);
@@ -270,7 +273,7 @@ describe("the footer, the express buttons and the order page name one amount", (
       else check("no 'from', and another way costs more", without.some((total) => total > without[0]), false);
       if (said.isDeliveryFree) check("the free delivery", without[0], said.products);
     } else if (removed.delivery != null) wrong.push("code taken off, no total");
-    if (said.wallets === "open") check("the wallets", removed.walletMinor, without[0]);
+    if (said.wallets === "open") check("the wallets", removed.walletMinor, ofWallets(cart.waysWithout, without));
     return wrong;
   }
 
