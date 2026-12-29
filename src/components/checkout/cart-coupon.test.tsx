@@ -701,6 +701,8 @@ describe("a coupon link and the cart", () => {
       const inert = () => $("[data-bitsnap-checkout-wallets]")?.getAttribute("aria-disabled");
       assert.equal(inert(), null);
       await comeBack();
+      // The answer is held, so this state stays until `release`.
+      await wait(60);
       assert.deepEqual([status(), inert(), note()], ["checking", "true", `Google Pay${prices}`]);
       await React.act(async () => release());
       await wait(60);
