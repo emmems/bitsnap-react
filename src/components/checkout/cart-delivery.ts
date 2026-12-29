@@ -69,6 +69,8 @@ export type CartPrice = {
   withoutCode: { totalMinor: number; deliveryMinor: number; isFrom: boolean };
   /** The code waits for its minimum: goods for so much more are enough, whichever way they are delivered. */
   missingMinor?: number;
+  /** With so much more the buyer can pay more with the code than without it: by `extraMinor` with every way, when known. */
+  dearerThen?: { extraMinor?: number };
   /** Which discounts apply once the delivery is in the price. */
   outcome: CartDiscountOutcome;
   /** One of them is for this buyer alone, and the checkout has to learn who they are. */
@@ -151,8 +153,12 @@ export function ofThisCart(delivery: CartDelivery): CartDelivery {
   };
 }
 
+function ofAmounts({ extraMinor }: { extraMinor?: unknown }): CartPrice["dearerThen"] {
+  return isAmount(extraMinor) ? { extraMinor } : {};
+}
+
 function parsePrice(body: unknown): CartPrice | undefined {
-  const { totalMinor, deliveryMinor, deliveryDiscountMinor, withoutCode, discounts, from, missingMinor, confirmsEmail } = ((
+  const { totalMinor, deliveryMinor, deliveryDiscountMinor, withoutCode, discounts, from, missingMinor, dearerThen, confirmsEmail } = ((
     body as { price?: unknown } | null
   )?.price ?? {}) as Record<string, unknown>;
   const without = (withoutCode ?? {}) as Record<string, unknown>;
@@ -170,6 +176,7 @@ function parsePrice(body: unknown): CartPrice | undefined {
         deliveryDiscountMinor,
         withoutCode: { totalMinor: without.totalMinor, deliveryMinor: without.deliveryMinor, isFrom: without.from === true },
         ...(isAmount(missingMinor) ? { missingMinor } : {}),
+        ...(dearerThen != null ? { dearerThen: ofAmounts(dearerThen) } : {}),
         outcome,
         confirmsEmail: confirmsEmail === true,
       }

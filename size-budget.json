@@ -9,7 +9,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 194.9
+      "jsGzipKB": 196.5
     },
     "cart-main-ns": {
       "forbidStatic": [
@@ -17,7 +17,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 388.0
+      "jsGzipKB": 389.6
     },
     "cart-subpath": {
       "forbidStatic": [
@@ -31,7 +31,7 @@
         "node_modules/react-phone-number-input/",
         "node_modules/input-otp/"
       ],
-      "jsGzipKB": 138.0
+      "jsGzipKB": 139.6
     },
     "catalog": {
       "jsGzipKB": 34.4
@@ -94,5 +94,5 @@
     "dist/google-reviews.css": 1.5
   },
   "maxDependencies": 28,
-  "tarballBytes": 2623200
+  "tarballBytes": 2640100
 }

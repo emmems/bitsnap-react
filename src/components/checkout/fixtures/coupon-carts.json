@@ -31,6 +31,7 @@
     "unavailable": "nobody",
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": null,
@@ -100,6 +101,7 @@
     "unavailable": "nobody",
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": null,
@@ -171,6 +173,7 @@
     "unavailable": "nobody",
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": null,
@@ -240,6 +243,7 @@
     "unavailable": "nobody",
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": null,
@@ -354,6 +358,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -517,6 +522,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -710,6 +716,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "DPD",
@@ -885,6 +892,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "DPD",
@@ -1045,6 +1053,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "GLS",
@@ -1203,6 +1212,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "GLS",
@@ -1363,6 +1373,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "GLS",
@@ -1521,6 +1532,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "GLS",
@@ -1682,6 +1694,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "DPD",
@@ -1872,6 +1885,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "DPD",
@@ -2071,6 +2085,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -2212,6 +2227,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -2338,6 +2354,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -2462,6 +2479,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -2588,6 +2606,7 @@
     },
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -2704,6 +2723,9 @@
     },
     "toFree": null,
     "toCode": 500,
+    "toCodeExtras": [
+      -1100
+    ],
     "ways": [
       {
         "name": "Kurier",
@@ -2831,6 +2853,7 @@
     },
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Odbiór",
@@ -2980,6 +3003,9 @@
     },
     "toFree": null,
     "toCode": 500,
+    "toCodeExtras": [
+      -550
+    ],
     "ways": [
       {
         "name": "Odbiór",
@@ -3171,6 +3197,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Odbiór",
@@ -3339,6 +3366,10 @@
     },
     "toFree": 611,
     "toCode": 500,
+    "toCodeExtras": [
+      -1100,
+      400
+    ],
     "ways": [
       {
         "name": "Odbiór",
@@ -3500,6 +3531,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -3656,6 +3688,10 @@
     },
     "toFree": 611,
     "toCode": 500,
+    "toCodeExtras": [
+      400,
+      -1100
+    ],
     "ways": [
       {
         "name": "Kurier",
@@ -3818,6 +3854,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "InPost",
@@ -3977,6 +4014,7 @@
     },
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "InPost",
@@ -4054,7 +4092,7 @@
       "walletMinor": 10500
     }
   },
-  "light / a courier in euro / 10% / 11110 / guest": {
+  "light / two of one name and price, one free from 100 / 10% / 11110 / guest": {
     "buyer": "guest",
     "code": "some",
     "itemsMinor": 11110,
@@ -4082,18 +4120,83 @@
       }
     },
     "context": {},
-    "delivery": null,
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": true,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 1
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1111
+          }
+        },
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 389
+          }
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 11499,
+      "deliveryMinor": 1500,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 11110,
+        "deliveryMinor": 0,
+        "from": true
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1111,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
         "isPickup": false,
-        "deliveryMinor": 1600,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
         "hasCode": true
       }
     ],
     "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
       {
         "name": "Kurier",
         "isPickup": false,
@@ -4102,28 +4205,55 @@
       }
     ],
     "page": {
-      "totalMinor": 11599,
-      "deliveryMinor": 1600,
+      "totalMinor": 11499,
+      "deliveryMinor": 1500,
       "countedForDeliveryMinor": 9999,
-      "dearerMinor": 489,
+      "dearerMinor": 0,
       "isPayable": true
     },
     "totals": [
-      11599
+      11499,
+      11499
     ],
     "without": [
+      12610,
       11110
     ],
-    "walletMinor": 11599,
+    "walletMinor": 11499,
     "removed": {
       "context": {},
-      "delivery": null,
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 1500
+          },
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
+      },
       "toFree": null,
       "toCode": null,
-      "walletMinor": 11110
+      "walletMinor": 12610
     }
   },
-  "light / a courier in euro / 10% from 110 zł / 10500 / smaller own discount": {
+  "light / two of one name and price, one free from 100 / 10% from 110 zł / 10500 / smaller own discount": {
     "buyer": "signed in",
     "code": "some",
     "itemsMinor": 10500,
@@ -4173,9 +4303,636 @@
         "deliveryCounts": true
       }
     },
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": true,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -525
+          }
+        },
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 975
+          }
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 10950,
+      "deliveryMinor": 1500,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 9975,
+        "deliveryMinor": 0,
+        "from": true
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1050,
+            "code": "lato"
+          }
+        ],
+        "struck": [
+          {
+            "kind": "customer",
+            "minor": 525,
+            "id": "7",
+            "bp": 500
+          }
+        ],
+        "customerWon": false
+      }
+    },
+    "toFree": 611,
+    "toCode": null,
+    "toCodeExtras": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 10950,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      10950,
+      10950
+    ],
+    "without": [
+      11475,
+      9975
+    ],
+    "walletMinor": 10950,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "7",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 1500
+          },
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 12000
+    }
+  },
+  "light / two of one name, the dearer free from 100 / 10% with the delivery / 10500 / smaller own discount": {
+    "buyer": "signed in",
+    "code": "some",
+    "itemsMinor": 10500,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "l8",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "customerDiscountsAvailable": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": "1050",
+            "code": "lato"
+          }
+        ],
+        "struck": [
+          {
+            "kind": "customer",
+            "minor": "525",
+            "id": "8",
+            "bp": 500
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9450",
+      "coupon": {
+        "status": "applied",
+        "includesDelivery": true
+      }
+    },
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": true,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -675
+          }
+        },
+        {
+          "name": "Kurier",
+          "amount": 2000,
+          "code": {
+            "extraMinor": 1275
+          }
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 10800,
+      "deliveryMinor": 1500,
+      "from": true,
+      "deliveryDiscountMinor": 150,
+      "withoutCode": {
+        "totalMinor": 9975,
+        "deliveryMinor": 0,
+        "from": true
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1200,
+            "code": "lato"
+          }
+        ],
+        "struck": [
+          {
+            "kind": "customer",
+            "minor": 525,
+            "id": "8",
+            "bp": 500
+          }
+        ],
+        "customerWon": false
+      }
+    },
+    "toFree": 611,
+    "toCode": null,
+    "toCodeExtras": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 2000,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 10800,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      10800,
+      11250
+    ],
+    "without": [
+      11475,
+      9975
+    ],
+    "walletMinor": 10800,
+    "removed": {
+      "context": {
+        "currency": "PLN",
+        "itemsSubtotalMinor": "10500",
+        "authenticated": true,
+        "customerDiscountsAvailable": true,
+        "discountOutcome": {
+          "applied": [
+            {
+              "kind": "customer",
+              "minor": "525",
+              "id": "8",
+              "bp": 500
+            }
+          ],
+          "customerWon": true
+        },
+        "productsAfterDiscountsMinor": "9975"
+      },
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 1500
+          },
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 12000
+    }
+  },
+  "light / two of one name, the dearer free from 100 / 10% from 110 zł / 10500 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 10500,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 11000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 11000,
+        "missingMinor": 500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": true,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": -1050
+          }
+        },
+        {
+          "name": "Kurier",
+          "amount": 2000,
+          "code": {
+            "extraMinor": 950
+          }
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 10950,
+      "deliveryMinor": 1500,
+      "from": true,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10500,
+        "deliveryMinor": 0,
+        "from": true
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1050,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "toFree": 611,
+    "toCode": null,
+    "toCodeExtras": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 2000,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      },
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 10950,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      10950,
+      11450
+    ],
+    "without": [
+      12000,
+      10500
+    ],
+    "walletMinor": 10950,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 1500
+          },
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 12000
+    }
+  },
+  "light / a courier in euro / 10% / 11110 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 11110,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "zK",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1111,
+        "itemsMinor": 11110,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": null,
+    "toFree": 1,
+    "toCode": null,
+    "toCodeExtras": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1600,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 11599,
+      "deliveryMinor": 1600,
+      "countedForDeliveryMinor": 9999,
+      "dearerMinor": 489,
+      "isPayable": true
+    },
+    "totals": [
+      11599
+    ],
+    "without": [
+      11110
+    ],
+    "walletMinor": 11599,
+    "removed": {
+      "context": {},
+      "delivery": null,
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 11110
+    }
+  },
+  "light / a courier in euro / 10% from 110 zł / 10500 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 10500,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 11000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 11000,
+        "missingMinor": 500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
     "delivery": null,
     "toFree": 611,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -4196,35 +4953,18 @@
       "totalMinor": 11050,
       "deliveryMinor": 1600,
       "countedForDeliveryMinor": 9450,
-      "dearerMinor": 1075,
+      "dearerMinor": 550,
       "isPayable": true
     },
     "totals": [
       11050
     ],
     "without": [
-      9975
+      10500
     ],
     "walletMinor": 11050,
     "removed": {
-      "context": {
-        "currency": "PLN",
-        "itemsSubtotalMinor": "10500",
-        "authenticated": true,
-        "customerDiscountsAvailable": true,
-        "discountOutcome": {
-          "applied": [
-            {
-              "kind": "customer",
-              "minor": "525",
-              "id": "7",
-              "bp": 500
-            }
-          ],
-          "customerWon": true
-        },
-        "productsAfterDiscountsMinor": "9975"
-      },
+      "context": {},
       "delivery": null,
       "toFree": null,
       "toCode": null,
@@ -4248,7 +4988,7 @@
       "cart": {
         "status": "applied",
         "code": "lato",
-        "couponId": "l8",
+        "couponId": "qL",
         "type": "percent",
         "amount": 0.1,
         "currency": null,
@@ -4282,6 +5022,7 @@
     },
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": null,
@@ -4337,7 +5078,7 @@
       "cart": {
         "status": "applied",
         "code": "lato",
-        "couponId": "Z3",
+        "couponId": "1b",
         "type": "percent",
         "amount": 0.1,
         "currency": null,
@@ -4395,6 +5136,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -4471,7 +5213,7 @@
       "cart": {
         "status": "applied",
         "code": "lato",
-        "couponId": "zK",
+        "couponId": "Xw",
         "type": "percent",
         "amount": 0.1,
         "currency": null,
@@ -4525,6 +5267,7 @@
     },
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -4597,7 +5340,7 @@
       "cart": {
         "status": "applied",
         "code": "lato",
-        "couponId": "eK",
+        "couponId": "MV",
         "type": "percent",
         "amount": 0.1,
         "currency": null,
@@ -4668,6 +5411,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -4736,6 +5480,7 @@
     "unavailable": "nobody",
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": null,
@@ -4777,6 +5522,7 @@
     "delivery": null,
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -4825,7 +5571,7 @@
       "cart": {
         "status": "applied",
         "code": "lato",
-        "couponId": "Xw",
+        "couponId": "xv",
         "type": "percent",
         "amount": 0.1,
         "currency": null,
@@ -4893,6 +5639,7 @@
     },
     "toFree": 1112,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Odbiór",
@@ -5035,6 +5782,7 @@
     },
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -5164,6 +5912,7 @@
     },
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -5267,6 +6016,7 @@
     "unavailable": "nobody",
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": null,
@@ -5323,7 +6073,7 @@
       "cart": {
         "status": "applied",
         "code": "lato",
-        "couponId": "xv",
+        "couponId": "bvv",
         "type": "fixed",
         "amount": 2000,
         "currency": "PLN",
@@ -5343,7 +6093,7 @@
           {
             "kind": "customer",
             "minor": "2399",
-            "id": "8",
+            "id": "9",
             "bp": 2000
           }
         ],
@@ -5396,7 +6146,7 @@
           {
             "kind": "customer",
             "minor": 2399,
-            "id": "8",
+            "id": "9",
             "bp": 2000
           }
         ],
@@ -5412,6 +6162,7 @@
     },
     "toFree": null,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -5453,7 +6204,7 @@
             {
               "kind": "customer",
               "minor": "2399",
-              "id": "8",
+              "id": "9",
               "bp": 2000
             }
           ],
@@ -5486,6 +6237,683 @@
       "toFree": null,
       "toCode": null,
       "walletMinor": 11999
+    }
+  },
+  "light / one courier / 10% from 122 zł / 10500 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 10500,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 12200,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 12200,
+        "missingMinor": 1700,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10500,
+        "deliveryMinor": 0
+      },
+      "missingMinor": 200,
+      "dearerThen": {
+        "extraMinor": 430
+      },
+      "discounts": {
+        "applied": [],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "toFree": null,
+    "toCode": 200,
+    "toCodeExtras": [
+      430
+    ],
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      10500
+    ],
+    "without": [
+      10500
+    ],
+    "walletMinor": 10500,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 10500
+    }
+  },
+  "light / one courier / 10% from 122 zł / 10700 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 10700,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 12200,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 12200,
+        "missingMinor": 1500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 411
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 1500,
+          "code": {
+            "extraMinor": 430
+          }
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 11130,
+      "deliveryMinor": 1500,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10700,
+        "deliveryMinor": 0
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1070,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "toFree": 411,
+    "toCode": null,
+    "toCodeExtras": null,
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": true
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 11130,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9630,
+      "dearerMinor": 430,
+      "isPayable": true
+    },
+    "totals": [
+      11130
+    ],
+    "without": [
+      10700
+    ],
+    "walletMinor": 11130,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 10700
+    }
+  },
+  "light / one courier / 10% from 122 zł / 11112 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 11112,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 12200,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 12200,
+        "missingMinor": 1088,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 11112,
+      "deliveryMinor": 0,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 11112,
+        "deliveryMinor": 0
+      },
+      "missingMinor": 1088,
+      "discounts": {
+        "applied": [],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "toFree": null,
+    "toCode": 1088,
+    "toCodeExtras": [
+      -1220
+    ],
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 11112,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 11112,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      11112
+    ],
+    "without": [
+      11112
+    ],
+    "walletMinor": 11112,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 11112
+    }
+  },
+  "light / one courier / 20 zł from 130 zł / 11000 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 11000,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 2000,
+      "discountCurrency": "PLN",
+      "discountType": "fixed",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 13000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 13000,
+        "missingMinor": 2000,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": false
+      },
+      "ways": [
+        {
+          "name": "Kurier",
+          "amount": 0
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 11000,
+      "deliveryMinor": 0,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 11000,
+        "deliveryMinor": 0
+      },
+      "missingMinor": 500,
+      "discounts": {
+        "applied": [],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "toFree": null,
+    "toCode": 500,
+    "toCodeExtras": [
+      -500
+    ],
+    "ways": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "Kurier",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 11000,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 11000,
+      "dearerMinor": 0,
+      "isPayable": true
+    },
+    "totals": [
+      11000
+    ],
+    "without": [
+      11000
+    ],
+    "walletMinor": 11000,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": false,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": false
+        },
+        "ways": [
+          {
+            "name": "Kurier",
+            "amount": 0
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 11000
+    }
+  },
+  "light / dearer first / 10% from 122 zł / 10500 / guest": {
+    "buyer": "guest",
+    "code": "some",
+    "itemsMinor": 10500,
+    "lines": 1,
+    "isShipped": true,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 12200,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 12200,
+        "missingMinor": 1700,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": true,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 611
+      },
+      "inTotal": {
+        "amount": 0,
+        "from": true
+      },
+      "ways": [
+        {
+          "name": "DPD",
+          "amount": 2000,
+          "code": {
+            "extraMinor": 950
+          }
+        },
+        {
+          "name": "GLS",
+          "amount": 1500
+        }
+      ]
+    },
+    "price": {
+      "totalMinor": 11450,
+      "deliveryMinor": 2000,
+      "from": true,
+      "deliveryDiscountMinor": 0,
+      "withoutCode": {
+        "totalMinor": 10500,
+        "deliveryMinor": 0,
+        "from": true
+      },
+      "discounts": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": 1050,
+            "code": "lato"
+          }
+        ],
+        "struck": [],
+        "customerWon": false
+      }
+    },
+    "toFree": 611,
+    "toCode": 200,
+    "toCodeExtras": [
+      930,
+      -1070
+    ],
+    "ways": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 2000,
+        "hasCode": true
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
+    "waysWithout": [
+      {
+        "name": "DPD",
+        "isPickup": false,
+        "deliveryMinor": 0,
+        "hasCode": false
+      },
+      {
+        "name": "GLS",
+        "isPickup": false,
+        "deliveryMinor": 1500,
+        "hasCode": false
+      }
+    ],
+    "page": {
+      "totalMinor": 11450,
+      "deliveryMinor": 2000,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 950,
+      "isPayable": true
+    },
+    "totals": [
+      11450,
+      12000
+    ],
+    "without": [
+      10500,
+      12000
+    ],
+    "walletMinor": 11450,
+    "removed": {
+      "context": {},
+      "delivery": {
+        "country": "PL",
+        "amount": 0,
+        "currency": "PLN",
+        "from": true,
+        "free": true,
+        "pickupOnly": false,
+        "freeOver": {
+          "amount": 10000,
+          "missing": 0
+        },
+        "inTotal": {
+          "amount": 0,
+          "from": true
+        },
+        "ways": [
+          {
+            "name": "DPD",
+            "amount": 0
+          },
+          {
+            "name": "GLS",
+            "amount": 1500
+          }
+        ]
+      },
+      "toFree": null,
+      "toCode": null,
+      "walletMinor": 10500
     }
   },
   "light / one courier / 10% / 11110 / club member": {
@@ -5569,6 +6997,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "Kurier",
@@ -5722,6 +7151,7 @@
     },
     "toFree": 1,
     "toCode": null,
+    "toCodeExtras": null,
     "ways": [
       {
         "name": "DPD",

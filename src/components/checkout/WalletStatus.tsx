@@ -32,7 +32,7 @@ export const WALLET_TEXTS: Record<WalletNews, CheckoutTextKey> = {
   unknown: "walletChecking",
   unchecked: "walletUnchecked",
   confirming: "expressPending",
-  accepted: "walletAccepted",
+  accepted: "expressPendingLong",
   paid: "expressConfirmed",
 };
 

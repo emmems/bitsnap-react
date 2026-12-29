@@ -48,6 +48,8 @@ type GridCart = Omit<Cell, "walletMinor" | "page"> & {
   /** How much more the products have to cost until some courier is free, and until the code works whichever way is chosen. */
   toFree: number | null;
   toCode: number | null;
+  /** When so much is added: how much more the buyer pays with the code than without it, with each way to deliver. */
+  toCodeExtras: number[] | null;
 };
 
 /** What the order page shows with this way to deliver chosen. */
@@ -119,7 +121,7 @@ function footer(cell: Omit<Cell, "page" | "walletMinor">, isShipped = true) {
     spoken: clean(spoken),
     wallets: expressButtons(cart, priced, discounts),
     /** Said next to the buttons of a code for this buyer alone: what they charge without it. */
-    walletsSaid: priced.isOnlyForBuyer ? priced.wallets : undefined,
+    walletsSaid: priced.isOnlyForBuyer ? (priced.wallets ?? "without the code") : undefined,
   };
 }
 
@@ -236,6 +238,7 @@ describe("the footer, the express buttons and the order page name one amount", (
     if (said.wallets === "open") {
       if (!page.isPayable) wrong.push("a wallet for goods nobody can deliver");
       else if (said.walletsSaid == null) check("the wallets", cart.walletMinor, page.totalMinor);
+      else if (said.walletsSaid === "without the code") check("the wallets without the code, no amount named", cart.walletMinor, without[0]);
       else {
         const { minor, withCodeMinor, isFrom, isWithCodeFrom } = said.walletsSaid;
         check(isFrom ? "the wallets without the code (from)" : "the wallets without the code", minor, isFrom ? Math.min(...without) : cart.walletMinor);
@@ -319,7 +322,6 @@ describe("the footer, the express buttons and the order page name one amount", (
     const wrong: string[] = [];
     const { ways, totals, without, toCode, itemsMinor } = cart;
     const words = `${said.shown} ${said.spoken}`;
-    const namesOf = (some: Way[]) => some.map(({ name }) => `„${name}”`).sort().join();
     const working = ways.filter(({ hasCode }) => hasCode);
     const idle = ways.filter(({ hasCode }) => !hasCode);
     const isMixed = working.length > 0 && idle.length > 0;
@@ -327,12 +329,26 @@ describe("the footer, the express buttons and the order page name one amount", (
     const dearer = ways.filter((_, i) => extras[i]! > 0);
     const kind = (what: string) =>
       wrong.push(`${what}: "${said.shown || said.spoken}", and the page: ${ways.map((way, i) => `${way.name} ${totals[i]}${way.hasCode ? " with the code" : ""}, ${without[i]} without`).join("; ")}`);
-    const listed = (after: RegExp) => after.exec(words)?.[1]?.match(/„[^”]+”/g)?.map((name) => name.replace(/, [\d\s]+,\d\d zł”/, "”")).sort().join();
+    const isSame = (one: Way, other: Way) => one.name === other.name && one.deliveryMinor === other.deliveryMinor;
+    /** The ways a list of names is about: exactly `some`. A name that fits another one too sends the buyer to the wrong one. */
+    const isAbout = (list: string, some: Way[]): boolean => {
+      if (list.includes("niektóre sposoby dostawy"))
+        return some.some((way) => ways.some((other) => !some.includes(other) && isSame(way, other)));
+      const more = /i jeszcze (\d+)/.exec(list)?.[1];
+      const named = [...list.matchAll(/„([^”]+?)(?:, ([\d\s]+,\d\d) zł)?”/g)].map(([, name, price]) =>
+        ways.filter((way) => way.name === name && (price == null || way.deliveryMinor === Number(price.replace(/\D/g, "")))),
+      );
+      const all = new Set(named.flat());
+      const labels = some.filter((way, i) => !some.slice(0, i).some((other) => isSame(way, other))).length;
+      return named.every((one) => one.length > 0) && [...all].every((way) => some.includes(way)) &&
+        (more == null ? all.size === some.length : named.length + Number(more) === labels);
+    };
+    const listed = (after: RegExp) => after.exec(words)?.[1];
 
     const onlyWith = listed(/działa tylko, gdy wybierzesz ([^.]+)\./);
     const notWith = listed(/nie działa, gdy wybierzesz ([^.]+)\./);
-    if (onlyWith != null && onlyWith !== namesOf(working)) kind("the code works with others");
-    if (notWith != null && notWith !== namesOf(idle)) kind("the code does nothing with others");
+    if (onlyWith != null && !isAbout(onlyWith, working)) kind("the code works with others");
+    if (notWith != null && !isAbout(notWith, idle)) kind("the code does nothing with others");
     if (isMixed && onlyWith == null && notWith == null && !/gdy wybierzesz płatną dostawę/.test(words))
       kind("the code works with some only, and nothing says so");
     if (/gdy wybierzesz płatną dostawę/.test(words)) {
@@ -351,14 +367,21 @@ describe("the footer, the express buttons and the order page name one amount", (
     const by = amountAfter(words, "(?:o|zapłacisz wtedy o)");
     const isPlain = /Bez kodu zapłacisz o/.test(words);
     const isThen = /Bez kodu zapłacisz wtedy|Bez kodu możesz wtedy zapłacić/.test(words);
+    /** About the cart with the missing amount added. */
+    const then = missing != null ? (cart.toCodeExtras ?? []) : undefined;
     const isPerhaps = /Bez kodu możesz zapłacić mniej/.test(words);
     const dearerWith = listed(/Gdy wybierzesz (.+?), bez kodu/);
+    if (then != null) {
+      const isDearerThen = then.some((extra) => extra > 0);
+      if (isDearerThen !== isThen) kind(`with ${missing} more the code makes it ${isDearerThen ? "" : "not "}dearer (${then.join(", ")})`);
+      if (isThen && by != null && then.some((extra) => extra !== by)) kind("then not with every delivery so much less");
+    }
     if (dearer.length > 0 && !isPlain && !isThen && !isPerhaps && dearerWith == null) kind("the code makes it dearer, and nothing says so");
-    if (dearer.length === 0 && (isPlain || isThen || isPerhaps || dearerWith != null)) kind("the code makes nothing dearer");
+    if (dearer.length === 0 && (isPlain || (isThen && then == null) || isPerhaps || dearerWith != null)) kind("the code makes nothing dearer");
     const isEvery = (some: Way[]) => ways.every((way, i) => !some.includes(way) || extras[i] === by);
     if (isPlain && !isEvery(ways)) kind("not with every delivery so much less");
-    if (isThen && by != null && !isEvery(working)) kind("not with every such delivery so much less");
-    if (dearerWith != null && (dearerWith !== namesOf(dearer) || (by != null && !isEvery(dearer)))) kind("others are dearer, or by another amount");
+    if (isThen && then == null && by != null && !isEvery(working)) kind("not with every such delivery so much less");
+    if (dearerWith != null && (!isAbout(dearerWith, dearer) || (by != null && !isEvery(dearer)))) kind("others are dearer, or by another amount");
     const other = amountAfter(words, "możesz zapłacić mniej:(?: od)?");
     if (other != null && !(other < (said.whole ?? said.products!))) kind("the total without the code is not lower");
     const saved = amountAfter(words, "(?:oszczędzasz|obniża cenę o)");
@@ -366,6 +389,19 @@ describe("the footer, the express buttons and the order page name one amount", (
       if (dearer.length === ways.length && working.length > 0) kind("nothing is saved");
       if (!ways.some((way, i) => itemsMinor + way.deliveryMinor - saved === totals[i])) kind(`${saved} is not what comes off`);
     }
+    return wrong;
+  }
+
+  /** Nobody delivers this cart: what the sentence of the code may not promise, ask for or count. */
+  function untrueUnsent({ shown, spoken }: ReturnType<typeof footer>): string[] {
+    const words = `${shown} ${spoken}`;
+    const wrong: string[] = [];
+    const kind = (what: string) => wrong.push(`nobody delivers it, and the code sentence ${what}: "${words.trim()}"`);
+    if (/koszt też się liczy|licząc z dostawą|dostaw/.test(words.replace(/Nie dostarcza[^.]*\./, ""))) kind("counts a delivery");
+    if (/brakuje/.test(words)) kind("asks to add goods");
+    if (/gdy wybierzesz/i.test(words)) kind("names a delivery");
+    if (/Bez kodu/.test(words)) kind("compares prices");
+    if (/Kupisz w zwykłej cenie/.test(words)) kind("says that it can be bought");
     return wrong;
   }
 
@@ -378,8 +414,10 @@ describe("the footer, the express buttons and the order page name one amount", (
     const wrong: string[] = [];
     if (isShipped && (isKnown || !isPayable)) wrong.push(...untrueNote(said, { ways, totals, toFree, isPayable, isWithCode: cart.code !== "none" }));
     if (cart.code !== "none" && isPayable && isKnown) wrong.push(...untrueSentence(said, cart));
+    if (cart.code !== "none" && !isPayable) wrong.push(...untrueUnsent(said));
     if (removed != null && isShipped) {
       const after = footer({ ...cart, ...removed, code: "removed", check: undefined, price: undefined });
+      if (!isPayable) wrong.push(...untrueUnsent(after).map((what) => `code taken off, ${what}`));
       if (after.whole != null || !isPayable)
         wrong.push(
           ...untrueNote(after, { ways: cart.waysWithout, totals: without, toFree: removed.toFree, isPayable, isWithCode: true }).map((what) => `code taken off, ${what}`),
@@ -403,14 +441,14 @@ describe("the footer, the express buttons and the order page name one amount", (
         `${all.length} carts; with a code: ${count(({ isFrom }) => isFrom === true)} "from", ${count(({ isPriceKnown }) => !isPriceKnown)} not known, ${count(({ wallets }) => wallets === "open")} with wallets; ${wrong.length} disagreements`,
       );
     }
-    assert.ok(all.length > 30);
-    assert.deepEqual(wrong.slice(0, 40), []);
     const words = all.flatMap(([name, cart]) => untrue(cart).map((kind) => `${name} => ${kind}`));
     if (folder) {
       const kinds = Map.groupBy(words, (line) => line.split(" => ")[1]!.split(": ")[0]!.replace(/\d+/g, "N"));
       console.log(`${words.length} untrue words in ${new Set(words.map((line) => line.split(" => ")[0])).size} carts`);
       for (const [kind, lines] of [...kinds].sort((a, b) => b[1].length - a[1].length)) console.log(`${lines.length} × ${kind}, first: ${lines[0]}`);
     }
+    assert.ok(all.length > 30);
+    assert.deepEqual(wrong.slice(0, 40), []);
     assert.deepEqual(words.slice(0, 40), []);
   });
 });

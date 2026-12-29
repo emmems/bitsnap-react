@@ -105,6 +105,8 @@ export type CartMoney = {
   withoutCode?: { minor: number; isFrom: boolean };
   /** What to add until the code works, whichever way is chosen; `null`: that does not help. `undefined`: nobody knows. */
   missingMinor?: number | null;
+  /** With so much added the buyer can pay more with the code than without it: by `extraMinor` with every way, when known. */
+  dearerThen?: { extraMinor?: number };
   /** With a code for this buyer alone: what the express buttons charge, and what the buyer pays at checkout. */
   wallets?: { minor: number; withCodeMinor: number; isFrom: boolean; isWithCodeFrom: boolean };
 };
@@ -311,6 +313,7 @@ export function addDelivery(
     unavailable,
     withoutCode: certain && { minor: certain.withoutCode.totalMinor, isFrom: certain.withoutCode.isFrom },
     missingMinor: certain && (certain.missingMinor ?? null),
+    dearerThen: certain?.dearerThen,
   };
   const hasCode = knowsCoupon(certain?.outcome);
   if (coupon == null || coupon.status === "refused" || certain == null || !hasCode) {
@@ -454,13 +457,19 @@ function waysSentence(
   const idle = ways.filter((way) => way.code == null);
   // With its price when the note does not say it, and to tell two of one name apart, as on the order page.
   const isPriceSaid = ({ amount }: CartDeliveryWay) => amount === delivery?.amount || amount === delivery?.pickupMinor;
+  const isAlike = (one: CartDeliveryWay, other: CartDeliveryWay) => one.name === other.name && one.amount === other.amount;
   const names = (some: readonly CartDeliveryWay[]) =>
-    namesText(
-      text,
-      some.map((way) =>
-        isPriceSaid(way) && !ways.some((other) => other !== way && other.name === way.name) ? way.name : `${way.name}, ${format(way.amount)}`,
-      ),
-    );
+    // One that looks the same is not among them: a name would send the buyer to the wrong one.
+    some.some((way) => ways.some((other) => !some.includes(other) && isAlike(way, other)))
+      ? text("couponSomeDeliveries")
+      : namesText(
+          text,
+          some
+            .filter((way, index) => !some.slice(0, index).some((other) => isAlike(way, other)))
+            .map((way) =>
+              isPriceSaid(way) && !ways.some((other) => other !== way && other.name === way.name) ? way.name : `${way.name}, ${format(way.amount)}`,
+            ),
+        );
   const isOnlyWith = idle.length > 0 && working.length <= idle.length;
   const only = idle.length > 0 && say(isOnlyWith ? "couponOnlyWith" : "couponNotWith").replace("{names}", () => names(isOnlyWith ? working : idle));
 
@@ -513,7 +522,9 @@ export function cartMoneySentence(
     text("discountsSaved")
       .replace("{discounts}", () => outcome.applied.map((line) => discountLabel(line, { text, locale })).join(", "))
       .replace("{amount}", () => format(sumOf(outcome.applied), currency));
-  const price = saved || (!money.isUnsure && say("couponRegularPrice"));
+  // Goods nobody delivers have no price, and nothing the buyer adds makes them come.
+  const isNobody = money.unavailable === "nobody";
+  const price = saved || (!money.isUnsure && !isNobody && say("couponRegularPrice"));
   const toPay =
     whole != null
       ? `${text(whole.isFrom ? "totalWithDeliveryFrom" : "totalWithDelivery")} ${format(whole.minor, currency)}`
@@ -559,7 +570,7 @@ export function cartMoneySentence(
     // Every way to deliver was tried, and it works with none of them.
     const isUseless = reason === "delivery" && money.missingMinor !== undefined;
     return {
-      shown: join(reason === "delivery" && text("couponTooLittle"), say(isUseless ? "couponRefused" : WAITING_TEXTS[reason]), saved),
+      shown: join(reason === "delivery" && text("couponTooLittle"), say(isUseless || (reason === "delivery" && isNobody) ? "couponRefused" : WAITING_TEXTS[reason]), saved),
       spoken: toPay,
     };
   }
@@ -567,6 +578,7 @@ export function cartMoneySentence(
   // The delivery counts to the minimum as well: with its price when the server knows it for every way, else in words.
   // Next to another discount the code can lose also when the minimum is there: then only the server's word counts.
   const { missingMinor = money.isDiscounted ? undefined : coupon.missingMinor } = money;
+  if (isNobody) return { shown: join(say("couponMinimum", format(coupon.minimumMinor, coupon.currency)), saved), spoken: toPay };
   const isWithDelivery = missingMinor != null && missingMinor < coupon.missingMinor;
   const costsNothing = money.delivery?.ways?.every((way) => way.amount === 0) === true;
   return {
@@ -576,6 +588,10 @@ export function cartMoneySentence(
         missingMinor > 0 &&
         say(isWithDelivery ? "couponMissingWithDelivery" : "couponMissing", format(missingMinor, coupon.currency)),
       coupon.deliveryCounts && missingMinor != null && !isWithDelivery && !costsNothing && say("couponDeliveryCounts"),
+      money.dearerThen != null &&
+        (money.dearerThen.extraMinor != null
+          ? say("couponDearerThen", format(money.dearerThen.extraMinor, currency))
+          : text("couponCanBeDearerThen")),
       saved,
     ),
     spoken: toPay,

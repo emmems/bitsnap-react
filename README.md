@@ -102,14 +102,16 @@ defaults, overridable through `texts`).
   and reads what may happen.
 - **Fixed: Google Pay takes the payment inside its sheet**, as Google asks for with a delivery (`PAYMENT_AUTHORIZATION`). A
   refused card, a changed price or a delivery that is gone is said there, and the buyer can try again.
+- **Fixed: Google Pay opens for goods that are not sent**, such as e-books and services. Google refused the request of 1.61
+  and older for them, so a press on the button ended with an error.
 - **Fixed: the text under the button says why** nothing was paid: the price changed, the cart changed, no delivery to this
   address, or it did not work. It stays when the button goes away. When no answer comes to the payment, the cart does not
   say that it failed: it asks about the order and then says what happened. New keys of `texts`: `walletCartChanged`,
   `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`,
-  `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletBusy`, `walletAccepted`.
+  `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletBusy`. New words: `expressPendingLong`.
 - **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
-  buyer's language; both sheets add up to their total, also when the page still has an older price. Apple Pay names the days of a delivery only when the shop has set
-  them; before, it was told -1 days.
+  buyer's language; both sheets add up to their total, also when the page still has an older price. Apple Pay names the days
+  of a delivery only when the shop has set them; before, it was told -1 days.
 - **Fixed: a phone on its side** shows why the goods cannot be delivered, with "Check again" when that was not known.
 - **Fixed: your statistics** get no false "removed from cart" and "added to cart" from a press on Apple Pay any more.
 - **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
@@ -1285,7 +1287,10 @@ While a code is in the cart, the total is labelled "Products" or "Products after
 (`[data-bitsnap-checkout-part="total-with-delivery"]`; the smaller value has `data-bitsnap-checkout-secondary`). The server
 adds it up, also for a code that lowers the delivery, and says what the cart costs without the code: when that is less, the
 cart names both (`couponDearer`). Ways to deliver that cost different totals give the lowest one with "from" (`totalWithDeliveryFrom`),
-and `couponCanBeDearer` when only some of them are cheaper without the code. The code is
+and `couponCanBeDearer` when only some of them are cheaper without the code. A code that waits for its minimum says the least
+amount to add (`couponMissing`), and that the order is then dearer with it when that is so (`couponDearerThen`, or
+`couponCanBeDearerThen` when it depends on the delivery). Deliveries that look the same are not named
+(`couponSomeDeliveries`). The code is
 checked again when the buyer comes back to the tab, changes the cart, brings the code back, and at the moment it ends; no
 saving is shown meanwhile. The block is `[data-bitsnap-checkout-part="coupon"]` with
 `data-bitsnap-checkout-coupon="applied" | "waiting" | "refused" | "checking" | "unchecked" | "removed" | "listed"`; its

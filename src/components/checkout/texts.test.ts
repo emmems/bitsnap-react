@@ -104,7 +104,7 @@ const english = {
   expressFailed: "The payment failed. Your cart is unchanged.",
   expressCancelled: "Payment cancelled. Your cart is unchanged.",
   expressPendingLong:
-    "We are still confirming your payment. We will check again when you come back to this page.",
+    "Your payment was accepted, and the bank still has to confirm it. Don't pay again: we'll e-mail you when it's done.",
   expressLoadFailed:
     "Could not load this payment button. Try again later or use the regular checkout.",
   expressCartUnavailable:
@@ -127,6 +127,8 @@ const english = {
   couponOnlyWith: "The code {code} works only if you choose {names}.",
   couponNotWith: "The code {code} doesn't work if you choose {names}.",
   couponDearerThen: "Without the code you then pay {amount} less.",
+  couponCanBeDearerThen: "You may then pay less without the code.",
+  couponSomeDeliveries: "certain delivery options",
   couponDearerWith: "If you choose {names}, you pay {amount} less without the code.",
   couponDearerWithSome: "If you choose {names}, you pay less without the code.",
   deliveryOrPickup: "Personal pickup {price}",
@@ -146,7 +148,6 @@ const english = {
   walletNewPrice: "The price has changed, so we didn't charge you. The new total is {amount}. Close this window and pay again.",
   walletMethodGone: "This delivery option is no longer available, so we didn't charge you. Choose another one and pay again.",
   walletBusy: "Another payment is in progress. Wait until it ends before you pay.",
-  walletAccepted: "Your payment was accepted, and the bank still has to confirm it. Don't pay again: we'll e-mail you when it's done.",
   walletSubtotal: "Subtotal",
   couponDelivery: "We'll take the code {code} off once you choose a paid delivery.",
   couponProducts: "The code {code} works for selected products only, and your cart has others too.",
@@ -279,7 +280,7 @@ const polish = {
   expressFailed: "Płatność się nie udała. Koszyk pozostał bez zmian.",
   expressCancelled: "Płatność została anulowana. Koszyk pozostał bez zmian.",
   expressPendingLong:
-    "Nadal potwierdzamy Twoją płatność. Sprawdzimy ponownie, gdy wrócisz na tę stronę.",
+    "Płatność została przyjęta, ale bank musi ją jeszcze potwierdzić. Nie płać drugi raz. Gdy ją potwierdzi, dostaniesz e-mail.",
   expressLoadFailed:
     "Nie udało się wczytać przycisku płatności. Spróbuj ponownie później lub skorzystaj ze zwykłego koszyka.",
   expressCartUnavailable:
@@ -302,6 +303,8 @@ const polish = {
   couponOnlyWith: "Kod {code} działa tylko, gdy wybierzesz {names}.",
   couponNotWith: "Kod {code} nie działa, gdy wybierzesz {names}.",
   couponDearerThen: "Bez kodu zapłacisz wtedy o {amount} mniej.",
+  couponCanBeDearerThen: "Bez kodu możesz wtedy zapłacić mniej.",
+  couponSomeDeliveries: "niektóre sposoby dostawy",
   couponDearerWith: "Gdy wybierzesz {names}, bez kodu zapłacisz o {amount} mniej.",
   couponDearerWithSome: "Gdy wybierzesz {names}, bez kodu zapłacisz mniej.",
   deliveryOrPickup: "Odbiór osobisty {price}",
@@ -321,7 +324,6 @@ const polish = {
   walletNewPrice: "Cena się zmieniła, więc nic nie pobraliśmy. Nowa kwota to {amount}. Zamknij to okno i zapłać jeszcze raz.",
   walletMethodGone: "Ta dostawa nie jest już dostępna, więc nic nie pobraliśmy. Wybierz inną i zapłać jeszcze raz.",
   walletBusy: "Trwa już inna płatność. Poczekaj, aż się skończy, zanim zapłacisz.",
-  walletAccepted: "Płatność została przyjęta, ale bank musi ją jeszcze potwierdzić. Nie płać drugi raz. Gdy ją potwierdzi, dostaniesz e-mail.",
   walletSubtotal: "Produkty razem",
   couponDelivery: "Kod {code} odejmiemy, gdy wybierzesz płatną dostawę.",
   couponProducts: "Kod {code} działa tylko na wybrane produkty, a w koszyku są też inne.",
