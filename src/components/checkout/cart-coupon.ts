@@ -26,29 +26,45 @@ export type CartCoupon = {
   | { status: "waiting"; reason: "email" | "club" | "delivery" }
   /**
    * `products`: the seller limited the code to products, and this cart has others. `sale`: a product has a sale price.
-   * `tooLow`: what is left is below the smallest payment of the shop.
+   * `tooLow`: what is left is below the smallest payment of the shop. `ownPrice`: below the lowest price the seller takes
+   * for a product whose price the buyer chooses. `notMember`: the signed-in buyer is in none of the clubs of the code.
    */
-  | { status: "refused"; reason?: RefusedReason }
+  | {
+      status: "refused";
+      reason?: RefusedReason;
+      /** The lines that stop the code, by the ids this cart sent; without them the code can work for the rest. */
+      productIds?: string[];
+      /** The code works from this quantity of the one product in the cart, or from this price of it. */
+      fromQuantity?: number;
+      fromPriceMinor?: number;
+    }
 );
 
-const REFUSED_REASONS = ["products", "sale", "subscription", "tooLow"] as const;
+const REFUSED_REASONS = ["products", "sale", "subscription", "tooLow", "ownPrice", "notMember"] as const;
 type RefusedReason = (typeof REFUSED_REASONS)[number];
 
 const isAmount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 /** `undefined` for an answer this version does not know: the cart then promises nothing. */
 export function parseCartCoupon(raw: unknown): CartCoupon | undefined {
-  const coupon = parseCart(raw);
-  const { expiresAt } = (raw ?? {}) as { expiresAt?: unknown };
+  const { cart, expiresAt } = (raw ?? {}) as { cart?: unknown; expiresAt?: unknown };
+  const coupon = parseCart(cart);
   return coupon != null && isAmount(expiresAt) && expiresAt > 0 ? { ...coupon, expiresAtMs: expiresAt * 1000 } : coupon;
 }
 
 function parseCart(raw: unknown): CartCoupon | undefined {
-  const cart = (raw as { cart?: Record<string, unknown> } | null)?.cart;
-  if (cart == null || typeof cart !== "object") return undefined;
+  if (raw == null || typeof raw !== "object") return undefined;
+  const cart = raw as Record<string, unknown>;
   if (cart.status === "refused") {
     const reason = REFUSED_REASONS.find((known) => known === cart.reason);
-    return reason != null ? { status: "refused", reason } : { status: "refused" };
+    const ids = Array.isArray(cart.productIds) ? cart.productIds.filter((id) => typeof id === "string") : [];
+    return {
+      status: "refused",
+      ...(reason != null ? { reason } : {}),
+      ...(ids.length > 0 ? { productIds: ids } : {}),
+      ...(isAmount(cart.fromQuantity) ? { fromQuantity: cart.fromQuantity } : {}),
+      ...(isAmount(cart.fromPriceMinor) ? { fromPriceMinor: cart.fromPriceMinor } : {}),
+    };
   }
   if (cart.status === "applied" && isAmount(cart.discountMinor)) {
     return {
@@ -73,6 +89,33 @@ function parseCart(raw: unknown): CartCoupon | undefined {
   return cart.reason === "email" || cart.reason === "club" || cart.reason === "delivery"
     ? { status: "waiting", reason: cart.reason }
     : undefined;
+}
+
+/** What the code does for a signed-in buyer: the server knows their e-mail and clubs, the public answer does not. */
+export type BuyerCoupon = {
+  coupon: CartCoupon;
+  includesDelivery: boolean;
+  /** For chosen e-mails or club members: the express buttons do not know the buyer. */
+  needsVerifiedBuyer: boolean;
+};
+
+/**
+ * The `coupon` of `GetCartDiscountContext`: the words of the public answer, with int64 as strings. What it takes off
+ * stands in the discount lines of the same answer (`discountMinor`).
+ */
+export function parseBuyerCoupon(raw: unknown, cart: { currency: string; discountMinor: number }): BuyerCoupon | undefined {
+  if (raw == null || typeof raw !== "object") return undefined;
+  const answer = Object.fromEntries(
+    Object.entries(raw).map(([key, value]) => [key, typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value]),
+  );
+  const coupon = parseCartCoupon({ cart: { ...answer, ...cart }, expiresAt: answer.expiresAt });
+  return coupon == null
+    ? undefined
+    : {
+        coupon,
+        includesDelivery: answer.includesDelivery === true,
+        needsVerifiedBuyer: answer.needsVerifiedBuyer === true,
+      };
 }
 
 export type CartCouponRequest = {

@@ -65,6 +65,7 @@ let deliveryAsked: (string | undefined)[] = [];
 /** The discounts of a signed-in buyer, and how often they were asked for. */
 let ownDiscounts: () => Response | Promise<Response> = () => new Response("{}", { status: 404 });
 let ownAsked = 0;
+let exchangedWith: RequestCredentials | undefined;
 const originalError = console.error;
 const originalWarn = console.warn;
 
@@ -98,6 +99,7 @@ beforeEach(() => {
       return json({ success: true, delivery });
     }
     if (url.endsWith("/ExchangePanelSession")) {
+      exchangedWith = init?.credentials;
       return json({ sessionToken: "own", expiresAt: String(Math.floor(Date.now() / 1000) + 3600), email: "a@b.pl" });
     }
     if (url.endsWith("/GetCartDiscountContext")) {
@@ -620,6 +622,70 @@ describe("a coupon link and the cart", () => {
     await wait(60);
     assert.equal(message(), "Kod LATO usunięty. Rabat dla Ciebie −10%: oszczędzasz 7,00 zł.");
     assert.equal(total(), "43,00 zł");
+  });
+
+  describe("a signed-in buyer whose answer has the code", () => {
+    const member = (coupon: object, applied: object[], after: number) =>
+      json({
+        currency: "PLN",
+        itemsSubtotalMinor: "5000",
+        authenticated: true,
+        discountOutcome: { applied },
+        productsAfterDiscountsMinor: String(after),
+        coupon,
+      });
+    const club = { kind: "club", minor: "250", name: "Herbaciarnia" };
+    const code = { kind: "coupon", minor: "475", code: "lato" };
+    const inSeconds = (seconds: number) => String(Math.ceil(Date.now() / 1000) + seconds);
+    const note = () => text('[data-bitsnap-checkout-notice="wallets-without-coupon"]');
+    beforeEach(() => {
+      page.win.localStorage.setItem(panelSessionKey(TEST_KEY, "https://bitsnap.pl"), "panel-access-token");
+      delivery = { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false };
+      // The public answer knows no buyer: whatever it says is not about them.
+      answer = () => json({ isValid: true, expiresAt: Number(inSeconds(0)), cart: { status: "waiting", reason: "club" } });
+    });
+
+    it("believes that answer alone, and tells that the express buttons do not know the buyer", async () => {
+      ownDiscounts = () => member({ status: "applied", needsVerifiedBuyer: true }, [club, code], 4275);
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.deepEqual([status(), total(), withDelivery()], ["listed", "42,75 zł", "Razem z dostawą: 57,75 zł"]);
+      assert.equal(note(), "Kod LATO nie działa z tymi przyciskami. Żeby z niego skorzystać, przejdź do kasy.");
+      assert.equal(checks.length, 0);
+      assert.equal(exchangedWith, "same-origin");
+    });
+
+    it("never says a total with the delivery that the code lowers as well", async () => {
+      ownDiscounts = () => member({ status: "applied", includesDelivery: true }, [club, code], 4275);
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.deepEqual([status(), total(), withDelivery(), note()], ["listed", "42,75 zł", null, null]);
+    });
+
+    it("asks again when the code ends, and then says that it does not work", async () => {
+      ownDiscounts = () => member({ status: "applied", expiresAt: inSeconds(0), needsVerifiedBuyer: true }, [code], 4525);
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.equal(status(), "listed");
+      ownDiscounts = () => member({ status: "refused" }, [], 5000);
+      await wait(2300);
+      assert.deepEqual([status(), total(), withDelivery(), note()], ["refused", "50,00 zł", "Razem z dostawą: 65,00 zł", null]);
+    });
+
+    it("names the product that stops the code", async () => {
+      ownDiscounts = () => member({ status: "refused", reason: "products", productIds: ["var1"] }, [], 5000);
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.match(message() ?? "", /^Kod LATO nie obejmuje produktu „.+”\. Usuń go z koszyka, żeby skorzystać ze zniżki\.$/);
+    });
+
+    it("asks the public check when the server is older and does not say", async () => {
+      ownDiscounts = () => json({ authenticated: true, itemsSubtotalMinor: "0", productsAfterDiscountsMinor: "0" });
+      answer = () => applied(500);
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.deepEqual([status(), total(), withDelivery()], ["applied", "45,00 zł", "Razem z dostawą: 60,00 zł"]);
+    });
   });
 
   it("says at once that it cannot check offline, and asks by itself when the network is back", async () => {

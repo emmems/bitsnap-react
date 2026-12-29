@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { CartCoupon } from "./cart-coupon";
+import type { BuyerCoupon, CartCoupon } from "./cart-coupon";
 import type { CartDelivery } from "./cart-delivery";
 import type { CartDiscountContext, CartDiscountLine } from "./cart-discounts";
 import {
   addDelivery,
+  answerInUse,
   cartMoneySentence,
   priceProducts,
   type CartAnswer,
@@ -39,6 +40,11 @@ const context = (applied: CartDiscountLine[], struck: CartDiscountLine[] = []): 
   customerDiscountsAvailable: true,
   outcome: { applied, struck, customerWon: applied.some((line) => line.kind === "customer") },
   productsAfterDiscountsMinor: 5000 - applied.reduce((sum, line) => sum + line.minor, 0),
+});
+/** The answer about a signed-in buyer, with what the server says about the code for them. */
+const about = (coupon: CartCoupon, discounts: CartDiscountContext, rest: Partial<BuyerCoupon> = {}): CartDiscountContext => ({
+  ...discounts,
+  coupon: { coupon, includesDelivery: false, needsVerifiedBuyer: false, ...rest },
 });
 const own = { kind: "customer", minor: 800, bp: 1600 } as const;
 const code = { kind: "coupon", minor: 500, code: "lato" } as const;
@@ -83,6 +89,7 @@ function footer(
     locale: "pl-PL",
     text,
     format: (minor, currency) => formatCurrency(minor, currency, "pl-PL"),
+    lines: ["Kubek", "Świeca sojowa", "Obrus $&", "Taca"].map((name, i) => ({ productID: `p${i}`, name })),
   });
   return {
     status: money.coupon?.status ?? "removed",
@@ -93,13 +100,14 @@ function footer(
     shown: plain(shown),
     spoken: plain(spoken),
     asksDelivery: money.deliveryKey,
+    isOnlyForBuyer: money.isOnlyForBuyer,
   };
 }
 
 const CHECKING = "Sprawdzamy kod LATO…";
 const UNCHECKED = "Nie udało się teraz sprawdzić kodu LATO. Sprawdzimy go przy płatności.";
 /** Nothing is promised: the products at their own prices, no discount line, no total with the delivery. */
-const nothingPromised = { label: "products", products: 5000, whole: undefined, lines: [], spoken: "" };
+const nothingPromised = { isOnlyForBuyer: false, label: "products", products: 5000, whole: undefined, lines: [], spoken: "" };
 
 /** What the code does in a row of the table, and what the footer says when every answer is fresh. */
 const SCENARIOS: {
@@ -215,7 +223,58 @@ const SCENARIOS: {
     cart: { isSignedIn: true },
     coupon: { status: "waiting", reason: "club" },
     discounts: context([code]),
-    expected: { status: "listed", products: 4500, whole: 6000 },
+    expected: { status: "listed", products: 4500, whole: 6000, isOnlyForBuyer: true },
+  },
+  {
+    name: "one answer about a signed-in buyer: it works for them alone",
+    cart: { isSignedIn: true },
+    discounts: about(works, context([code]), { needsVerifiedBuyer: true }),
+    expected: { status: "listed", products: 4500, whole: 6000, isOnlyForBuyer: true },
+  },
+  {
+    name: "one answer about a signed-in buyer: the club and the code, without a discount of their own",
+    cart: { isSignedIn: true },
+    discounts: about(works, context([club, code])),
+    expected: { status: "listed", products: 4250, whole: 5750, lines: ["club", "coupon"], isOnlyForBuyer: false },
+  },
+  {
+    name: "one answer about a signed-in buyer: it lowers the delivery and wins",
+    cart: { isSignedIn: true },
+    discounts: about(works, context([code]), { includesDelivery: true }),
+    expected: { status: "listed", products: 4500, whole: undefined, spoken: "Kod LATO: oszczędzasz 5,00 zł. Produkty po rabacie: 45,00 zł" },
+  },
+  {
+    name: "one answer about a signed-in buyer: it lowers the delivery and loses",
+    cart: { isSignedIn: true },
+    discounts: about(works, context([own], [code]), { includesDelivery: true }),
+    expected: { status: "listed", products: 4200, whole: undefined },
+  },
+  {
+    name: "one answer about a signed-in buyer: they are not in the club of the code",
+    cart: { isSignedIn: true },
+    discounts: about({ status: "refused", reason: "notMember" }, context([club]), { needsVerifiedBuyer: true }),
+    expected: {
+      status: "refused",
+      products: 4750,
+      whole: 6250,
+      lines: ["club"],
+      isOnlyForBuyer: false,
+      shown: "Kod LATO jest dla klubu, w którym nie ma Twojego adresu e-mail. Rabat klubowy · VIP: oszczędzasz 2,50 zł.",
+    },
+  },
+  {
+    name: "one answer about a signed-in buyer: the cart is below the minimum",
+    cart: { isSignedIn: true },
+    discounts: about(
+      { status: "waiting", reason: "minimum", minimumMinor: 9000, missingMinor: 4000, deliveryCounts: false, currency: "PLN" },
+      context([]),
+    ),
+    expected: {
+      status: "waiting",
+      products: 5000,
+      whole: 6500,
+      shown: "Kod LATO działa przy zamówieniu od 90,00 zł. Do rabatu brakuje 40,00 zł.",
+    },
   },
 ];
 
@@ -315,6 +374,8 @@ describe("the footer of a cart with a coupon code", () => {
       ["products", "Kod LATO działa tylko na wybrane produkty, a w koszyku są też inne."],
       ["sale", "Kod LATO nie działa na zamówienia z produktem w promocji."],
       ["subscription", "Kod LATO nie działa na subskrypcje."],
+      ["ownPrice", "Z kodem LATO cena byłaby niższa niż najniższa, jaką przyjmuje sprzedawca."],
+      ["notMember", "Kod LATO jest dla klubu, w którym nie ma Twojego adresu e-mail."],
       ["tooLow", "Z kodem LATO kwota byłaby niższa niż najmniejsza płatność w tym sklepie."],
       [undefined, "Nie możemy teraz użyć kodu LATO."],
     ] as const;
@@ -322,6 +383,63 @@ describe("the footer of a cart with a coupon code", () => {
       const said = footer({}, { coupon: fresh<CartCoupon>({ status: "refused", ...(reason ? { reason } : {}) }), delivery: fresh(courier) });
       assert.equal(said.shown, `${sentence} Kupisz w zwykłej cenie.`);
     }
+  });
+
+  it("names the products that stop the code, and says what to do", () => {
+    const cases = [
+      ["products", ["p1"], "Kod LATO nie obejmuje produktu „Świeca sojowa”. Usuń go z koszyka, żeby skorzystać ze zniżki."],
+      ["products", ["p1", "p2"], "Kod LATO nie obejmuje produktów: „Świeca sojowa” i „Obrus $&”. Usuń je z koszyka, żeby skorzystać ze zniżki."],
+      ["products", ["p0", "p1", "p2", "p3"], "Kod LATO nie obejmuje produktów: „Kubek”, „Świeca sojowa” i jeszcze 2. Usuń je z koszyka, żeby skorzystać ze zniżki."],
+      ["sale", ["p0"], "Kod LATO nie działa na zamówienia z produktem w promocji. Usuń „Kubek” z koszyka, żeby skorzystać ze zniżki."],
+      ["subscription", ["p0", "p3"], "Kod LATO nie działa na subskrypcje. Usuń „Kubek” i „Taca” z koszyka, żeby skorzystać ze zniżki."],
+      // A line this cart does not show is not named.
+      ["products", ["gone"], "Kod LATO działa tylko na wybrane produkty, a w koszyku są też inne. Kupisz w zwykłej cenie."],
+    ] as const;
+    for (const [reason, productIds, sentence] of cases) {
+      const refused: CartCoupon = { status: "refused", reason, productIds: [...productIds] };
+      assert.equal(footer({}, { coupon: fresh(refused), delivery: fresh(courier) }).shown, sentence);
+    }
+  });
+
+  it("says from what quantity or price the code works", () => {
+    const say = (rest: object) =>
+      footer({}, { coupon: fresh<CartCoupon>({ status: "refused", reason: "tooLow", ...rest }), delivery: fresh(courier) }).shown;
+    assert.equal(say({ fromQuantity: 3 }), "Po zniżce zostałoby za mało do zapłaty. Kod LATO zadziała od 3 sztuk.");
+    assert.equal(say({ fromPriceMinor: 2000 }), "Po zniżce zostałoby za mało do zapłaty. Kod LATO zadziała przy cenie od 20,00 zł.");
+  });
+
+  it("says that the cart is cheaper without the code, only when both totals are known", () => {
+    const shown = (delivery: Partial<CartDelivery>, coupon: Partial<CartCoupon> = {}) =>
+      footer({}, { coupon: fresh({ ...works, ...coupon } as CartCoupon), delivery: fresh({ ...courier, ...delivery }) }).shown;
+    const freeOver = { amount: 4800, missing: 300 };
+    // 45 + 15 with the code, 50 with a free delivery without it.
+    assert.equal(shown({ freeOver }), "Bez kodu zapłacisz o 10,00 zł mniej.");
+    for (const said of [
+      shown({}),
+      shown({ freeOver: { amount: 5100, missing: 600 } }),
+      shown({ freeOver, from: true }),
+      shown({ freeOver, amount: 400 }),
+      shown({ freeOver }, { includesDelivery: true }),
+    ]) {
+      assert.equal(said, "");
+    }
+  });
+
+  it("asks again when the answer in use ends: the one about a signed-in buyer, else the public one", () => {
+    const publicOne = fresh<CartCoupon>({ ...works, expiresAtMs: 1 }, { at: 5 });
+    const buyers = fresh(about({ ...works, expiresAtMs: 2 }, context([code])), { at: 6 });
+    const inUse = (isSignedIn: boolean, discounts: CartAnswer<CartDiscountContext>) => {
+      const { value, at } = answerInUse(isSignedIn, { coupon: publicOne, discounts });
+      return [value?.expiresAtMs, at];
+    };
+    assert.deepEqual(inUse(true, buyers), [2, 6]);
+    assert.deepEqual(inUse(false, buyers), [1, 5]);
+    assert.deepEqual(inUse(true, fresh(context([code]))), [1, 5]);
+    // Its end is believed as well.
+    assert.equal(
+      footer({ isSignedIn: true }, { discounts: fresh(about({ ...works, expiresAtMs: NOW - 10 }, context([code])), { at: NOW - 1000 }) }).status,
+      "checking",
+    );
   });
 
   it("does not call a delivery free that the buyer's own discount makes paid", () => {

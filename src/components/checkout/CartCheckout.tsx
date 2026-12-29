@@ -422,7 +422,7 @@ export function CartFooter({
  * it. The server says the same when the payment starts, so the drawer never shows a discount the order does not have.
  */
 function CartCouponLine() {
-  const { money, removeCoupon, restoreCoupon, retryCoupon, currency, locale } = useCartController();
+  const { money, lines, removeCoupon, restoreCoupon, retryCoupon, currency, locale } = useCartController();
   const { coupon, removed } = money;
   const text = useCheckoutTextResolver();
   const block = React.useRef<HTMLDivElement>(null);
@@ -441,7 +441,15 @@ function CartCouponLine() {
   if (code == null) return null;
   const say = (key: CheckoutTextKey) => text(key).replace("{code}", () => code.toUpperCase());
   const format = (minor: number, of: string) => formatCurrency(minor, of, locale);
-  const { shown, spoken } = cartMoneySentence(money, { currency, locale, text, format });
+  const { shown, spoken } = cartMoneySentence(money, {
+    currency,
+    locale,
+    text,
+    format,
+    lines: lines.flatMap(({ line, details }) =>
+      details == null ? [] : [{ productID: line.productID, name: details.name }],
+    ),
+  });
   const actions: [CheckoutTextKey, () => void][] =
     coupon == null
       ? [["couponRestore", restoreCoupon]]

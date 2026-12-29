@@ -1,4 +1,5 @@
 import { getPanelSession } from "@/src/panel/session-storage";
+import { parseBuyerCoupon, type BuyerCoupon } from "./cart-coupon";
 import type { CheckoutTextKey } from "./texts";
 
 /**
@@ -37,6 +38,8 @@ export type CartDiscountContext = {
     customerWon: boolean;
   };
   productsAfterDiscountsMinor: number;
+  /** What the code of the cart does for a signed-in buyer; an older server does not say. */
+  coupon?: BuyerCoupon;
 };
 
 export type CartDiscountItem = {
@@ -73,6 +76,7 @@ async function connectCall(
   method: string,
   body: unknown,
   signal: AbortSignal | undefined,
+  credentials: RequestCredentials = "omit",
 ): Promise<unknown> {
   const response = await fetch(host + SERVICE + method, {
     method: "POST",
@@ -81,7 +85,7 @@ async function connectCall(
       "Connect-Protocol-Version": "1",
     },
     body: JSON.stringify(body),
-    credentials: "omit",
+    credentials,
     signal,
   });
   if (!response.ok) {
@@ -175,6 +179,9 @@ export function parseCartDiscountContext(raw: unknown): CartDiscountContext | un
     if (applied == null || struck == null || currency === "") return undefined;
     outcome = { applied, struck, customerWon: raw.customerWon === true };
   }
+  const discountMinor = outcome?.applied.find((line) => line.kind === "coupon")?.minor ?? 0;
+  // It comes with the prices, or it is about no cart.
+  const coupon = outcome != null ? parseBuyerCoupon(answer.coupon, { currency, discountMinor }) : undefined;
   return {
     currency,
     itemsSubtotalMinor,
@@ -182,6 +189,7 @@ export function parseCartDiscountContext(raw: unknown): CartDiscountContext | un
     customerDiscountsAvailable: answer.customerDiscountsAvailable === true,
     ...(outcome != null ? { outcome } : {}),
     productsAfterDiscountsMinor,
+    ...(coupon != null ? { coupon } : {}),
   };
 }
 
@@ -293,7 +301,9 @@ export async function loyaltySessionToken(
             projectId: projectID,
             accessToken,
             environment: "PRODUCTION",
-          }, signal).then(
+            // On the address of the shop at Bitsnap the answer also sets the cookie the order page knows the buyer by,
+            // so they do not confirm their e-mail again. On another site nothing is sent or kept.
+          }, signal, "same-origin").then(
             (raw): Exchanged => {
               const answer = (raw ?? {}) as Record<string, unknown>;
               const token =

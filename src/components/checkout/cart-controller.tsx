@@ -27,7 +27,7 @@ import {
   type CartDiscountItem,
 } from "./cart-discounts";
 import { canCheckCoupon } from "./cart-coupon";
-import { addDelivery, cartSignature as signatureOf, priceProducts, type CartMoney, type CartOnScreen } from "./cart-money";
+import { addDelivery, answerInUse, cartSignature as signatureOf, priceProducts, type CartMoney, type CartOnScreen } from "./cart-money";
 import { forgetLinkCoupon, rememberOrderCoupon, restoreLinkCoupon } from "./link-coupon";
 import {
   cartCountriesQuery,
@@ -434,6 +434,7 @@ function useCartControllerState(
   );
   const {
     data: discountData,
+    dataUpdatedAt: discountsAnsweredAt,
     isPlaceholderData: isDiscountPlaceholder,
     isFetching: isDiscountFetching,
   } = useQuery({
@@ -466,8 +467,10 @@ function useCartControllerState(
     isDiscountPlaceholder && !discountsAnswered.current
       ? undefined
       : discountData;
-  // The coupon of the cart, whatever the buyer: the answer above has it only for
-  // a signed-in buyer with a discount of their own.
+  // The coupon of the cart for a buyer who is not signed in: the answer above has
+  // it for one who is (and an older server does not).
+  const hasBuyerCoupon = panelSession != null && discountContext?.coupon != null;
+  const waitsForBuyer = panelSession != null && discountItemsSignature != null && discountContext === undefined;
   const askedCouponItems =
     couponCode != null && askedDiscountItems != null
       ? (JSON.parse(askedDiscountItems) as CartDiscountItem[])
@@ -482,7 +485,7 @@ function useCartControllerState(
     isFetching: isCouponFetching,
   } = useQuery(
     cartCouponQuery(
-      canAskCoupon && projectID != null && couponCode != null
+      canAskCoupon && !hasBuyerCoupon && !waitsForBuyer && projectID != null && couponCode != null
         ? { host: HOST, projectID, code: couponCode, items: askedCouponItems }
         : undefined,
     ),
@@ -511,7 +514,7 @@ function useCartControllerState(
     now: Date.now(),
   };
   const askedItemsSignature = signature(askedDiscountItems, cart.localSignature);
-  const products = priceProducts(onScreen, {
+  const answers = {
     coupon: {
       askedFor: canAskCoupon || waitsForLines ? askedItemsSignature : undefined,
       value: couponData,
@@ -523,8 +526,11 @@ function useCartControllerState(
       value: discountContext,
       isAsking: isDiscountFetching,
       isOld: isDiscountPlaceholder,
+      at: discountsAnsweredAt,
     },
-  });
+  };
+  const products = priceProducts(onScreen, answers);
+  const codeAnswer = answerInUse(onScreen.isSignedIn, answers);
 
   // What the delivery costs, for a cart with something to ship. Asked with the
   // same delayed key as the payment methods; nothing waits for the answer.
@@ -570,7 +576,7 @@ function useCartControllerState(
     }
   }, [queryClient]);
   // The code ends: ask then. A server that still takes it, by its own clock, is asked again a little later.
-  const couponExpiresAt = couponCode == null || open === false ? undefined : couponData?.expiresAtMs;
+  const couponExpiresAt = couponCode == null || open === false ? undefined : codeAnswer.value?.expiresAtMs;
   React.useEffect(() => {
     if (couponExpiresAt == null) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -580,7 +586,7 @@ function useCartControllerState(
     };
     wait();
     return () => clearTimeout(timer);
-  }, [couponExpiresAt, couponAnsweredAt, askPriceAgain]);
+  }, [couponExpiresAt, codeAnswer.at, askPriceAgain]);
   // A wallet payment was refused because the price changed: the cart must show the new one.
   const walletPriceChanges = useCheckoutStore((state) => state.walletPriceChanges);
   const seenPriceChanges = React.useRef(walletPriceChanges);
@@ -1022,8 +1028,7 @@ function useCartControllerState(
       oneClick,
       items: walletItems(view),
       // The wallet gives the e-mail only with the payment, after the sheet showed the price.
-      ignoresCoupon:
-        money.coupon?.status === "waiting" && (money.coupon.reason === "email" || money.coupon.reason === "club"),
+      ignoresCoupon: money.isOnlyForBuyer,
     },
     countries,
     country: selectedCountry,

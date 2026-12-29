@@ -177,6 +177,30 @@ export type CheckoutTexts = {
   couponSubscription: string;
   /** With the coupon code the shop could not take the payment, `{code}`. */
   couponTooLow: string;
+  /** The coupon code would lower the price below the lowest one the seller takes, `{code}`. */
+  couponOwnPrice: string;
+  /** The signed-in buyer is in none of the clubs of the coupon code, `{code}`. */
+  couponNotMember: string;
+  /** Before the next two: why the coupon code does not work yet. */
+  couponTooLittle: string;
+  /** The coupon code works from this many pieces, `{code}` and `{amount}`. */
+  couponFromQuantity: string;
+  /** The buyer chooses the price, and the coupon code works from this one, `{code}` and `{amount}`. */
+  couponFromPrice: string;
+  /** The one product the coupon code does not cover, `{code}` and `{names}`. */
+  couponProductNamed: string;
+  /** The same for more products. */
+  couponProductsNamed: string;
+  /** After `couponSale` and `couponSubscription`: what to do, `{names}`. */
+  couponRemoveNamed: string;
+  /** `{names}` of one product, `{first}`. */
+  couponOneName: string;
+  /** `{names}` of two products, `{first}` and `{second}`. */
+  couponTwoNames: string;
+  /** `{names}` of more products, `{first}`, `{second}` and `{count}`. */
+  couponMoreNames: string;
+  /** With the coupon code the delivery stops being free, and the whole costs more, `{amount}`. */
+  couponDearer: string;
   /** Read out: the better discount of a signed-in buyer applies instead of the coupon code, `{code}`. */
   couponLost: string;
   /** The discounts of a signed-in buyer in a sentence: their names `{discounts}` and `{amount}`. */
@@ -331,6 +355,18 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponSale: "The code {code} doesn't work on orders with a product on sale.",
     couponSubscription: "The code {code} doesn't work on subscriptions.",
     couponTooLow: "With the code {code} the total would be below the smallest payment this shop takes.",
+    couponOwnPrice: "With the code {code} the price would be below the lowest one the seller takes.",
+    couponNotMember: "The code {code} is for a club your e-mail address is not in.",
+    couponTooLittle: "After the discount, too little would be left to pay.",
+    couponFromQuantity: "The code {code} works from {amount} items.",
+    couponFromPrice: "The code {code} works from a price of {amount}.",
+    couponProductNamed: "The code {code} doesn't cover {names}. Remove it from the cart to get the discount.",
+    couponProductsNamed: "The code {code} doesn't cover {names}. Remove them from the cart to get the discount.",
+    couponRemoveNamed: "Remove {names} from the cart to get the discount.",
+    couponOneName: "“{first}”",
+    couponTwoNames: "“{first}” and “{second}”",
+    couponMoreNames: "“{first}”, “{second}” and {count} more",
+    couponDearer: "Without the code you pay {amount} less.",
     couponLost: "The code {code} doesn't combine with this discount.",
     discountsSaved: "{discounts}: you save {amount}.",
     discountNotApplied: "not applied",
@@ -463,6 +499,18 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     couponSale: "Kod {code} nie działa na zamówienia z produktem w promocji.",
     couponSubscription: "Kod {code} nie działa na subskrypcje.",
     couponTooLow: "Z kodem {code} kwota byłaby niższa niż najmniejsza płatność w tym sklepie.",
+    couponOwnPrice: "Z kodem {code} cena byłaby niższa niż najniższa, jaką przyjmuje sprzedawca.",
+    couponNotMember: "Kod {code} jest dla klubu, w którym nie ma Twojego adresu e-mail.",
+    couponTooLittle: "Po zniżce zostałoby za mało do zapłaty.",
+    couponFromQuantity: "Kod {code} zadziała od {amount} sztuk.",
+    couponFromPrice: "Kod {code} zadziała przy cenie od {amount}.",
+    couponProductNamed: "Kod {code} nie obejmuje produktu {names}. Usuń go z koszyka, żeby skorzystać ze zniżki.",
+    couponProductsNamed: "Kod {code} nie obejmuje produktów: {names}. Usuń je z koszyka, żeby skorzystać ze zniżki.",
+    couponRemoveNamed: "Usuń {names} z koszyka, żeby skorzystać ze zniżki.",
+    couponOneName: "„{first}”",
+    couponTwoNames: "„{first}” i „{second}”",
+    couponMoreNames: "„{first}”, „{second}” i jeszcze {count}",
+    couponDearer: "Bez kodu zapłacisz o {amount} mniej.",
     couponLost: "Kod {code} nie łączy się z tym rabatem.",
     discountsSaved: "{discounts}: oszczędzasz {amount}.",
     discountNotApplied: "nie naliczono",
