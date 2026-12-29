@@ -143,8 +143,9 @@ export async function loadDeliveryQuote(args: {
     const delivery = response.methods.map((method) => ({
       name: method.id,
       ...(method.description != null ? { desc: method.description } : {}),
-      min: method.minDays ?? 1,
-      max: method.maxDays ?? 14,
+      // 0 is "no days set" for Bitsnap: a promise of 1 to 14 days would be nobody's.
+      min: method.minDays ?? 0,
+      max: method.maxDays ?? 0,
       // The express contract takes major units; the public API quotes minor.
       price: method.amount / 100,
     }));

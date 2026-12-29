@@ -93,6 +93,10 @@ defaults, overridable through `texts`).
   `isCart`: the paid items then leave the cart.
 - **Changed: what the buyer picks in the sheet stays in the sheet.** The country, the delivery and a code typed there are
   about that one payment. Nothing of it is written to the cart, also when the page closes in the middle.
+- **Fixed: a delivery with the same name is not taken for the chosen one.** Bitsnap says whether it is still the delivery the
+  sheet was opened with; if not, nothing is charged and the buyer picks again.
+- **Fixed: nothing is said about a delivery that nobody needs or promised.** A cart of goods that are not sent has no delivery
+  in the note under its total, and InPost Pay and Revolut Pay get no delivery time when the shop has set none.
 - **Fixed: a payment is about the lines the sheet was opened with.** Lines changed meanwhile, for example in another tab,
   stop the payment and stay in the cart. A paid order takes exactly its own lines out.
 - **Fixed: an accepted payment is not a paid order.** The cart and the code stay until the order is paid, also when the bank

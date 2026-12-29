@@ -397,7 +397,7 @@ describe("the request", () => {
     deliverable = false;
     await openCart();
     assert.equal(deliveryBodies.length, 0);
-    assert.deepEqual(note(), PLAIN_PL);
+    assert.deepEqual(note(), ["Rabaty i podatki w następnym kroku"]);
   });
 
   it("with a code, says nothing of a delivery when there is nothing to ship", async () => {

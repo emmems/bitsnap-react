@@ -322,7 +322,7 @@ export function CartFooter({
     : unavailable === "nobody"
       ? countries != null && countries.length > 1 ? "deliveryNobodyHere" : "deliveryNobody"
       : unavailable === "failed" && isWithCode && !hasOwnNote ? "deliveryUnchecked" : undefined;
-  const isNothingSent = isWithCode && !hasOwnNote && lines.every(({ details }) => details?.isDeliverable === false);
+  const isNothingSent = !hasOwnNote && lines.every(({ details }) => details?.isDeliverable === false);
   const deliveryNote =
     hasOwnNote
       ? null
