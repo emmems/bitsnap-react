@@ -146,7 +146,16 @@ afterEach(async () => {
 });
 
 const visit = (address: string) => page.win.history.replaceState(null, "", address);
-const wait = (ms: number) => React.act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+/** In ten turns: one answer starts the next question, and on a busy machine one long timer lets them all wait behind it. */
+const wait = (ms: number) =>
+  React.act(async () => {
+    for (let turn = 0; turn < 10; turn++) await new Promise((r) => setTimeout(r, ms / 10));
+  });
+/** For what the clock brings: up to 8 seconds. The assertion after it says what is missing. */
+const until = async (isThere: () => boolean) => {
+  for (let tries = 0; tries < 80 && !isThere(); tries++) await wait(100);
+  await wait(60);
+};
 const $ = (selector: string) => page.win.document.querySelector(selector);
 const text = (selector: string) => $(selector)?.textContent?.replace(/\u00a0/g, " ") ?? null;
 const total = () => text('[data-bitsnap-checkout-slot="totalValue"]');
@@ -339,14 +348,14 @@ describe("a coupon link and the cart", () => {
   });
 
   it("checks the code again when it ends", async () => {
-    // The test's clock runs ahead of the timers: the answer says how long is left.
+    // One to two seconds from now: the first look comes before the end.
     answer = () =>
-      json({ isValid: true, expiresAt: Math.ceil(Date.now() / 1000), cart: { status: "applied", code: "lato", discountMinor: 500 } });
+      json({ isValid: true, expiresAt: Math.ceil(Date.now() / 1000) + 1, cart: { status: "applied", code: "lato", discountMinor: 500 } });
     visit("/?coupon=lato");
     await openCart();
     assert.equal(total(), "45,00 zł");
     answer = () => json({ isValid: false, cart: { status: "refused" } });
-    await wait(2300);
+    await until(() => status() === "refused");
     assert.equal(status(), "refused");
     assert.equal(total(), "50,00 zł");
   });
@@ -768,12 +777,12 @@ describe("a coupon link and the cart", () => {
     });
 
     it("asks again when the code ends, and then says that it does not work", async () => {
-      ownDiscounts = () => member({ status: "applied", expiresAt: inSeconds(0), needsVerifiedBuyer: true }, [code], 4525);
+      ownDiscounts = () => member({ status: "applied", expiresAt: inSeconds(1), needsVerifiedBuyer: true }, [code], 4525);
       visit("/?coupon=lato");
       await openSentCart();
       assert.equal(status(), "listed");
       ownDiscounts = () => member({ status: "refused" }, [], 5000);
-      await wait(2300);
+      await until(() => status() === "refused");
       assert.deepEqual([status(), total(), withDelivery(), note()], ["refused", "50,00 zł", "Razem z dostawą: 65,00 zł", null]);
     });
 

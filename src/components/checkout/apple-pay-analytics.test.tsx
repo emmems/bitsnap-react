@@ -117,7 +117,11 @@ afterEach(async () => {
   resetTracker();
 });
 
-const settle = () => React.act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+/** In turns, not in one stretch: on a busy machine the amount would come after the click. */
+const settle = () =>
+  React.act(async () => {
+    for (let turn = 0; turn < 10; turn++) await new Promise((r) => setTimeout(r, 4));
+  });
 
 /** Mounts the button, clicks it and returns the session it started. */
 async function start(analytics: React.ComponentProps<typeof ApplePayButton>["analytics"]) {
