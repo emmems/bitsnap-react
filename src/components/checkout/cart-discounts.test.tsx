@@ -215,7 +215,7 @@ function assertOldFooter(message: string, { held = false } = {}) {
   assert.equal($('[data-bitsnap-checkout-notice="customer-discount-sign-in"]') == null, true, `${message}: no hint`);
   assert.equal($('[data-bitsnap-checkout-notice="customer-discount-at-checkout"]') == null, true, `${message}: no note`);
   if (held) {
-    assert.equal(wallets() == null, true, `${message}: the server said the customer discount applies`);
+    assert.equal(wallets() == null, true, `${message}: the server said a discount of the buyer applies`);
   } else {
     assert.ok(wallets(), `${message}: the express buttons stay`);
   }
@@ -489,7 +489,7 @@ describe("cart discounts in the drawer", () => {
     assert.ok($('[data-bitsnap-checkout-slot="checkoutButton"]'), "checkout stays");
   });
 
-  it("club discount wins: the customer discount is struck, the express buttons stay", async () => {
+  it("club discount wins: the customer discount is struck, no express buttons, which would charge without the club", async () => {
     signIn();
     discountAnswer = () => json(clubWins);
     await openCart({ locale: "en-US" });
@@ -506,7 +506,7 @@ describe("cart discounts in the drawer", () => {
       "Doesn't combine — we picked the better discount",
     );
     assert.ok(total()?.includes("42.00"), `the products after discounts: ${total()}`);
-    assert.ok(wallets(), "express buttons stay when the customer discount does not apply");
+    assert.equal(wallets() == null, true, "no express buttons");
     assert.equal($('[data-bitsnap-checkout-notice="customer-discount-at-checkout"]') == null, true);
   });
 
@@ -622,9 +622,9 @@ describe("cart discounts in the drawer", () => {
 
   it("a reopened drawer with another cart holds the express buttons from its first commit until its own answer", async () => {
     signIn();
-    discountAnswer = () => json(clubWins);
+    discountAnswer = () => json(context({ authenticated: true, customerDiscountsAvailable: true }));
     await openCart();
-    assert.ok(wallets(), "the club discount wins: express buttons show");
+    assert.ok(wallets(), "no discount of the buyer: express buttons show");
     await React.act(async () => Bitsnap.hideCart());
     await settle();
 
@@ -691,11 +691,11 @@ describe("cart discounts in the drawer", () => {
     });
   }
 
-  it("keeps the express buttons on a subtotal that is not the cart's where the club wins", async () => {
+  it("holds the express buttons on a subtotal that is not the cart's where the club wins", async () => {
     signIn();
     discountAnswer = () => json({ ...clubWins, itemsSubtotalMinor: "7000" });
     await openCart();
-    assertOldFooter("club wins, another subtotal");
+    assertOldFooter("club wins, another subtotal", { held: true });
   });
 
   /** Never answers, and ignores the abort signal: only the deadline ends the wait. */

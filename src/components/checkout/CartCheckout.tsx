@@ -248,7 +248,8 @@ export function CartFooter({
       isCheckingOut,
       canCheckout,
       error: shownError,
-      money: { discounts, delivery, isWithCode, isDiscounted, productsMinor, whole },
+      confirmsEmail,
+      money: { discounts, delivery, isDeliveryLowered, isWithCode, isDiscounted, productsMinor, whole },
     },
     shown,
   } = useCheckoutBlock();
@@ -288,7 +289,6 @@ export function CartFooter({
       : cartDeliveryNote(delivery, {
           locale,
           currency,
-          discountedTotal: discounts?.outcome != null ? discounts.totalAfterDiscounts : isDiscounted ? productsMinor : undefined,
           text,
           money: (minor) => formatCurrency(minor, currency, locale),
         });
@@ -345,7 +345,9 @@ export function CartFooter({
             text(showsDiscounts ? "shippingTaxesNext" : "extrasCalculatedNext")
           ) : (
             <>
-              <div data-bitsnap-checkout-part="delivery">{deliveryNote.cost}</div>
+              <div data-bitsnap-checkout-part="delivery">
+                {isDeliveryLowered ? text("deliveryLoweredNext") : deliveryNote.cost}
+              </div>
               {deliveryNote.missing != null && (
                 <div data-bitsnap-checkout-part="free-delivery">{deliveryNote.missing}</div>
               )}
@@ -369,6 +371,11 @@ export function CartFooter({
           <span>{reviewPricesText}</span>
         </p>
       )}
+      {confirmsEmail && (
+        <p data-bitsnap-checkout-notice="confirm-email-at-checkout" className="bsc-hint">
+          {text("confirmEmailNext")}
+        </p>
+      )}
       <button
         type="button"
         data-bitsnap-checkout-slot="checkoutButton"
@@ -382,7 +389,7 @@ export function CartFooter({
         {isCheckingOut && <span className="bsc-spinner" aria-hidden="true" />}
         <span className="bsc-cta-label">{nextStepText}</span>
       </button>
-      {discounts?.outcome?.customerWon === true && (
+      {!confirmsEmail && discounts?.outcome?.customerWon === true && (
         <p data-bitsnap-checkout-notice="customer-discount-at-checkout" className="bsc-hint">
           {discountAtCheckoutText}
         </p>

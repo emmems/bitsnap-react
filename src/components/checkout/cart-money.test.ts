@@ -101,6 +101,7 @@ function footer(
     spoken: plain(spoken),
     asksDelivery: money.deliveryKey,
     isOnlyForBuyer: money.isOnlyForBuyer,
+    ...(money.isDeliveryLowered ? { isDeliveryLowered: true } : {}),
   };
 }
 
@@ -425,6 +426,35 @@ describe("the footer of a cart with a coupon code", () => {
     }
   });
 
+  it("says it to a signed-in buyer too, with their other discounts in both totals", () => {
+    const freeOver = { amount: 4800, missing: 300 };
+    const shown = (lines: CartDiscountContext, rest: Partial<BuyerCoupon>, delivery: Partial<CartDelivery> = { freeOver }) =>
+      footer({ isSignedIn: true }, { discounts: fresh(about(works, lines, rest)), delivery: fresh({ ...courier, ...delivery }) }).shown;
+    // 50 - 2,50 - 5 + 15 = 57,50 with the code, 47,50 with a free delivery without it.
+    const both = context([club, code]);
+    assert.equal(shown(both, { productsWithoutMinor: 4750 }), "Bez kodu zapłacisz o 10,00 zł mniej.");
+    // The buyer's own 8,00 comes back when the code goes.
+    assert.equal(shown(context([code], [own]), { productsWithoutMinor: 4200 }), "Bez kodu zapłacisz o 18,00 zł mniej.");
+    for (const said of [
+      // An older server does not say what the products cost without the code.
+      shown(both, {}),
+      shown(both, { productsWithoutMinor: 4750 }, {}),
+      shown(both, { productsWithoutMinor: 4750, includesDelivery: true }),
+      // The code lost, so the delivery is the one without it.
+      shown(context([own], [code]), { productsWithoutMinor: 4200 }, { amount: 0, free: true, freeOver: { amount: 4800, missing: 0 } }),
+    ]) {
+      assert.equal(said, "");
+    }
+  });
+
+  it("knows the total of a code that covers the delivery only when there is nothing to pay for it", () => {
+    const say = (delivery: CartDelivery) => footer({}, { coupon: fresh({ ...works, includesDelivery: true } as CartCoupon), delivery: fresh(delivery) });
+    assert.equal(say(courier).whole, undefined);
+    assert.equal(say(courier).isDeliveryLowered, true);
+    assert.equal(say({ ...courier, amount: 0, free: true }).whole, 4500);
+    assert.equal(say({ ...courier, amount: 0, free: true }).isDeliveryLowered, undefined);
+  });
+
   it("asks again when the answer in use ends: the one about a signed-in buyer, else the public one", () => {
     const publicOne = fresh<CartCoupon>({ ...works, expiresAtMs: 1 }, { at: 5 });
     const buyers = fresh(about({ ...works, expiresAtMs: 2 }, context([code])), { at: 6 });
@@ -442,12 +472,12 @@ describe("the footer of a cart with a coupon code", () => {
     );
   });
 
-  it("does not call a delivery free that the buyer's own discount makes paid", () => {
+  it("believes the delivery of the server, which knows the buyer and their discounts", () => {
     const free: CartDelivery = { ...courier, amount: 0, free: true, freeOver: { amount: 4500, missing: 0 } };
     const say = (discounts: CartDiscountContext) =>
       footer({ isSignedIn: true }, { coupon: fresh<CartCoupon>(works), discounts: fresh(discounts), delivery: fresh(free) }).whole;
     assert.equal(say(context([code])), 4500);
-    assert.equal(say(context([own], [code])), undefined);
+    assert.equal(say(context([own], [code])), 4200);
   });
 
   it("without a code the last delivery price stays in the note, and no total has it", () => {

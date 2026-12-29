@@ -156,8 +156,8 @@ export interface CartMethods {
    * means nothing certain can be said before checkout.
    */
   getDelivery: (args?: {
-    /** Internal: the buyer's own discount beats the code, so "free over X" does not count the code. */
-    withoutCoupon?: boolean;
+    /** Internal: the loyalty session of a signed-in buyer (`loyaltySessionToken`). */
+    sessionToken?: string;
   }) => Promise<CartDelivery | null>;
 
   /**
@@ -1344,10 +1344,10 @@ export const getCheckoutMethods: (
       return payload == null ? null : getPaymentMethodChoice(payload);
     },
 
-    async getDelivery(args?: { withoutCoupon?: boolean }): Promise<CartDelivery | null> {
+    async getDelivery(args?: { sessionToken?: string }): Promise<CartDelivery | null> {
       const upload = buildLocalCartUpload(locale);
       if (upload == null) return null;
-      return fetchCartDelivery(projectID, args?.withoutCoupon ? { ...upload, couponCode: undefined } : upload);
+      return fetchCartDelivery(projectID, args?.sessionToken ? { ...upload, ...args } : upload);
     },
 
     async redirectToNextStep(args?: {

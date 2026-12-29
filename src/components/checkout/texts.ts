@@ -97,6 +97,8 @@ export type CheckoutTexts = {
   taxesNext: string;
   /** Delivery cost in the note; `{price}` is an amount or `deliveryPriceFrom`. */
   deliveryCost: string;
+  /** Instead of the cost: the coupon code lowers it too, and only the checkout knows by how much. */
+  deliveryLoweredNext: string;
   /** A price that depends on the delivery method, `{price}`. */
   deliveryPriceFrom: string;
   /** The delivery of this cart costs nothing. */
@@ -213,6 +215,8 @@ export type CheckoutTexts = {
   customerDiscountSignInHint: string;
   /** By the checkout button when the customer discount applies (no express buttons then). */
   customerDiscountAtCheckout: string;
+  /** Above the checkout button of a signed-in buyer with a discount, on a site the checkout does not know them from. */
+  confirmEmailNext: string;
   /** Error shown when the products of the cart could not be loaded. */
   loadFailed: string;
   /** Button that loads the cart again. */
@@ -315,6 +319,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     discountsTaxesNext: "Discounts and taxes are calculated at the next step",
     taxesNext: "Taxes are calculated at the next step",
     deliveryCost: "Delivery {price}",
+    deliveryLoweredNext: "You'll see the discounted delivery cost at checkout",
     deliveryPriceFrom: "from {price}",
     deliveryFree: "Free delivery",
     deliveryFreeMissing: "{amount} more for free delivery",
@@ -374,6 +379,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     customerDiscountSignInHint:
       "Have a regular customer discount? You can sign in at checkout.",
     customerDiscountAtCheckout: "We'll apply your discount at checkout.",
+    confirmEmailNext: "Confirm your e-mail at checkout to keep the discount.",
     loadFailed: "Could not load your cart.",
     retry: "Try again",
     paymentMethodLegend: "How would you like to pay?",
@@ -459,6 +465,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     discountsTaxesNext: "Rabaty i podatki w następnym kroku",
     taxesNext: "Podatki w następnym kroku",
     deliveryCost: "Dostawa {price}",
+    deliveryLoweredNext: "Koszt dostawy po rabacie zobaczysz w kasie",
     deliveryPriceFrom: "od {price}",
     deliveryFree: "Darmowa dostawa",
     deliveryFreeMissing: "Do darmowej dostawy brakuje {amount}",
@@ -518,6 +525,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     customerDiscountSignInHint:
       "Masz rabat stałego klienta? Zalogujesz się w kasie.",
     customerDiscountAtCheckout: "Rabat dla Ciebie naliczymy w kasie.",
+    confirmEmailNext: "W kasie potwierdź swój e-mail, żeby zachować rabat.",
     loadFailed: "Nie udało się wczytać koszyka.",
     retry: "Spróbuj ponownie",
     paymentMethodLegend: "Jak chcesz zapłacić?",

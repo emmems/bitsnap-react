@@ -1,0 +1,2704 @@
+{
+  "guest / applied / free kept": {
+    "buyer": "guest",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "bv",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1300,
+        "itemsMinor": 13000,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 11700,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 11700,
+      "dearerMinor": 0
+    },
+    "walletMinor": 11700
+  },
+  "guest / applied / free lost": {
+    "buyer": "guest",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 550
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "jY",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 10950,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 450
+    },
+    "walletMinor": 10950
+  },
+  "guest / applied / included": {
+    "buyer": "guest",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2800
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "ER",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 800,
+        "itemsMinor": 8000,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 8550,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 7200,
+      "dearerMinor": 0
+    },
+    "walletMinor": 8550
+  },
+  "guest / applied / free lost, included": {
+    "buyer": "guest",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 550
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "8q",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 10800,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 300
+    },
+    "walletMinor": 10800
+  },
+  "guest / waiting / free kept": {
+    "buyer": "guest",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 37000,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 13000,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "guest / waiting / free lost": {
+    "buyer": "guest",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 39500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "guest / waiting / included": {
+    "buyer": "guest",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 42000,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 9500,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "guest / waiting / free lost, included": {
+    "buyer": "guest",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 39500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "guest / refused / free kept": {
+    "buyer": "guest",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 13000,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "guest / refused / free lost": {
+    "buyer": "guest",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "guest / refused / included": {
+    "buyer": "guest",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 9500,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "guest / refused / free lost, included": {
+    "buyer": "guest",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {},
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "guest / removed / free kept": {
+    "buyer": "guest",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "context": {},
+    "page": {
+      "totalMinor": 13000,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "guest / removed / free lost": {
+    "buyer": "guest",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "context": {},
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "guest / removed / included": {
+    "buyer": "guest",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "context": {},
+    "page": {
+      "totalMinor": 9500,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "guest / removed / free lost, included": {
+    "buyer": "guest",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "context": {},
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "signed in / applied / free kept": {
+    "buyer": "signed in",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "Lw",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1300,
+        "itemsMinor": 13000,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "13000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": "1300",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "11700",
+      "coupon": {
+        "status": "applied",
+        "productsWithoutMinor": "13000"
+      }
+    },
+    "page": {
+      "totalMinor": 11700,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 11700,
+      "dearerMinor": 0
+    },
+    "walletMinor": 11700
+  },
+  "signed in / applied / free lost": {
+    "buyer": "signed in",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 550
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "wL",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": "1050",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9450",
+      "coupon": {
+        "status": "applied",
+        "productsWithoutMinor": "10500"
+      }
+    },
+    "page": {
+      "totalMinor": 10950,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 450
+    },
+    "walletMinor": 10950
+  },
+  "signed in / applied / included": {
+    "buyer": "signed in",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2800
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "OM",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 800,
+        "itemsMinor": 8000,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "8000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": "800",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "7200",
+      "coupon": {
+        "status": "applied",
+        "includesDelivery": true,
+        "productsWithoutMinor": "8000"
+      }
+    },
+    "page": {
+      "totalMinor": 8550,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 7200,
+      "dearerMinor": 0
+    },
+    "walletMinor": 8550
+  },
+  "signed in / applied / free lost, included": {
+    "buyer": "signed in",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 550
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "W8",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "coupon",
+            "minor": "1050",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9450",
+      "coupon": {
+        "status": "applied",
+        "includesDelivery": true,
+        "productsWithoutMinor": "10500"
+      }
+    },
+    "page": {
+      "totalMinor": 10800,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 300
+    },
+    "walletMinor": 10800
+  },
+  "signed in / waiting / free kept": {
+    "buyer": "signed in",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 37000,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "13000",
+      "authenticated": true,
+      "discountOutcome": {},
+      "productsAfterDiscountsMinor": "13000",
+      "coupon": {
+        "status": "waiting",
+        "reason": "minimum",
+        "minimumMinor": "50000",
+        "missingMinor": "37000",
+        "deliveryCounts": true,
+        "productsWithoutMinor": "13000"
+      }
+    },
+    "page": {
+      "totalMinor": 13000,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "signed in / waiting / free lost": {
+    "buyer": "signed in",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 39500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {},
+      "productsAfterDiscountsMinor": "10500",
+      "coupon": {
+        "status": "waiting",
+        "reason": "minimum",
+        "minimumMinor": "50000",
+        "missingMinor": "39500",
+        "deliveryCounts": true,
+        "productsWithoutMinor": "10500"
+      }
+    },
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "signed in / waiting / included": {
+    "buyer": "signed in",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 42000,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "8000",
+      "authenticated": true,
+      "discountOutcome": {},
+      "productsAfterDiscountsMinor": "8000",
+      "coupon": {
+        "status": "waiting",
+        "reason": "minimum",
+        "includesDelivery": true,
+        "minimumMinor": "50000",
+        "missingMinor": "42000",
+        "deliveryCounts": true,
+        "productsWithoutMinor": "8000"
+      }
+    },
+    "page": {
+      "totalMinor": 9500,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "signed in / waiting / free lost, included": {
+    "buyer": "signed in",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 39500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {},
+      "productsAfterDiscountsMinor": "10500",
+      "coupon": {
+        "status": "waiting",
+        "reason": "minimum",
+        "includesDelivery": true,
+        "minimumMinor": "50000",
+        "missingMinor": "39500",
+        "deliveryCounts": true,
+        "productsWithoutMinor": "10500"
+      }
+    },
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "signed in / refused / free kept": {
+    "buyer": "signed in",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "13000",
+      "authenticated": true,
+      "discountOutcome": {},
+      "productsAfterDiscountsMinor": "13000",
+      "coupon": {
+        "status": "refused",
+        "reason": "products",
+        "productsWithoutMinor": "13000"
+      }
+    },
+    "page": {
+      "totalMinor": 13000,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "signed in / refused / free lost": {
+    "buyer": "signed in",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {},
+      "productsAfterDiscountsMinor": "10500",
+      "coupon": {
+        "status": "refused",
+        "reason": "products",
+        "productsWithoutMinor": "10500"
+      }
+    },
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "signed in / refused / included": {
+    "buyer": "signed in",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "8000",
+      "authenticated": true,
+      "discountOutcome": {},
+      "productsAfterDiscountsMinor": "8000",
+      "coupon": {
+        "status": "refused",
+        "reason": "products",
+        "includesDelivery": true,
+        "productsWithoutMinor": "8000"
+      }
+    },
+    "page": {
+      "totalMinor": 9500,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "signed in / refused / free lost, included": {
+    "buyer": "signed in",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {},
+      "productsAfterDiscountsMinor": "10500",
+      "coupon": {
+        "status": "refused",
+        "reason": "products",
+        "includesDelivery": true,
+        "productsWithoutMinor": "10500"
+      }
+    },
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "signed in / removed / free kept": {
+    "buyer": "signed in",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "context": {
+      "authenticated": true
+    },
+    "page": {
+      "totalMinor": 13000,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "signed in / removed / free lost": {
+    "buyer": "signed in",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "context": {
+      "authenticated": true
+    },
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "signed in / removed / included": {
+    "buyer": "signed in",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "context": {
+      "authenticated": true
+    },
+    "page": {
+      "totalMinor": 9500,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "signed in / removed / free lost, included": {
+    "buyer": "signed in",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "context": {
+      "authenticated": true
+    },
+    "page": {
+      "totalMinor": 10500,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "club / applied / free kept": {
+    "buyer": "club",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "zK",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1300,
+        "itemsMinor": 13000,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "13000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "650",
+            "id": "1",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": "1235",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "11115",
+      "coupon": {
+        "status": "applied",
+        "productsWithoutMinor": "12350"
+      }
+    },
+    "page": {
+      "totalMinor": 11115,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 11700,
+      "dearerMinor": 0
+    },
+    "walletMinor": 11700
+  },
+  "club / applied / free lost": {
+    "buyer": "club",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 550
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "eK",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "2",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": "998",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "8977",
+      "coupon": {
+        "status": "applied",
+        "productsWithoutMinor": "9975"
+      }
+    },
+    "page": {
+      "totalMinor": 10477,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 502
+    },
+    "walletMinor": 10950
+  },
+  "club / applied / included": {
+    "buyer": "club",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2800
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "qL",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 800,
+        "itemsMinor": 8000,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "8000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "400",
+            "id": "3",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": "760",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "6840",
+      "coupon": {
+        "status": "applied",
+        "includesDelivery": true,
+        "productsWithoutMinor": "7600"
+      }
+    },
+    "page": {
+      "totalMinor": 8190,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 7200,
+      "dearerMinor": 0
+    },
+    "walletMinor": 8550
+  },
+  "club / applied / free lost, included": {
+    "buyer": "club",
+    "code": "applied",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 550
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "1b",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "4",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": "998",
+            "code": "lato"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "8977",
+      "coupon": {
+        "status": "applied",
+        "includesDelivery": true,
+        "productsWithoutMinor": "9975"
+      }
+    },
+    "page": {
+      "totalMinor": 10327,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 9450,
+      "dearerMinor": 352
+    },
+    "walletMinor": 10800
+  },
+  "club / losing / free kept": {
+    "buyer": "club",
+    "code": "losing",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "Xw",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1300,
+        "itemsMinor": 13000,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "13000",
+      "authenticated": true,
+      "customerDiscountsAvailable": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "customer",
+            "minor": "2600",
+            "id": "1",
+            "bp": 2000
+          }
+        ],
+        "struck": [
+          {
+            "kind": "club",
+            "minor": "650",
+            "id": "5",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": "1235",
+            "code": "lato"
+          }
+        ],
+        "customerWon": true
+      },
+      "productsAfterDiscountsMinor": "10400",
+      "coupon": {
+        "status": "applied",
+        "productsWithoutMinor": "10400"
+      }
+    },
+    "page": {
+      "totalMinor": 10400,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 11700
+  },
+  "club / losing / free lost": {
+    "buyer": "club",
+    "code": "losing",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "MV",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": false,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "customerDiscountsAvailable": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "customer",
+            "minor": "2100",
+            "id": "2",
+            "bp": 2000
+          }
+        ],
+        "struck": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "6",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": "998",
+            "code": "lato"
+          }
+        ],
+        "customerWon": true
+      },
+      "productsAfterDiscountsMinor": "8400",
+      "coupon": {
+        "status": "applied",
+        "productsWithoutMinor": "8400"
+      }
+    },
+    "page": {
+      "totalMinor": 8400,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10950
+  },
+  "club / losing / included": {
+    "buyer": "club",
+    "code": "losing",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "yb",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 800,
+        "itemsMinor": 8000,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "8000",
+      "authenticated": true,
+      "customerDiscountsAvailable": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "customer",
+            "minor": "1600",
+            "id": "3",
+            "bp": 2000
+          }
+        ],
+        "struck": [
+          {
+            "kind": "club",
+            "minor": "400",
+            "id": "7",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": "760",
+            "code": "lato"
+          }
+        ],
+        "customerWon": true
+      },
+      "productsAfterDiscountsMinor": "6400",
+      "coupon": {
+        "status": "applied",
+        "includesDelivery": true,
+        "productsWithoutMinor": "6400"
+      }
+    },
+    "page": {
+      "totalMinor": 7900,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 8550
+  },
+  "club / losing / free lost, included": {
+    "buyer": "club",
+    "code": "losing",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "applied",
+        "code": "lato",
+        "couponId": "25",
+        "type": "percent",
+        "amount": 0.1,
+        "currency": null,
+        "includesDelivery": true,
+        "discountMinor": 1050,
+        "itemsMinor": 10500,
+        "itemsCurrency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "customerDiscountsAvailable": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "customer",
+            "minor": "2100",
+            "id": "4",
+            "bp": 2000
+          }
+        ],
+        "struck": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "8",
+            "name": "Klub"
+          },
+          {
+            "kind": "coupon",
+            "minor": "998",
+            "code": "lato"
+          }
+        ],
+        "customerWon": true
+      },
+      "productsAfterDiscountsMinor": "8400",
+      "coupon": {
+        "status": "applied",
+        "includesDelivery": true,
+        "productsWithoutMinor": "8400"
+      }
+    },
+    "page": {
+      "totalMinor": 8400,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10800
+  },
+  "club / waiting / free kept": {
+    "buyer": "club",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 37000,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "13000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "650",
+            "id": "9",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "12350",
+      "coupon": {
+        "status": "waiting",
+        "reason": "minimum",
+        "minimumMinor": "50000",
+        "missingMinor": "37000",
+        "deliveryCounts": true,
+        "productsWithoutMinor": "12350"
+      }
+    },
+    "page": {
+      "totalMinor": 12350,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "club / waiting / free lost": {
+    "buyer": "club",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 39500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "10",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9975",
+      "coupon": {
+        "status": "waiting",
+        "reason": "minimum",
+        "minimumMinor": "50000",
+        "missingMinor": "39500",
+        "deliveryCounts": true,
+        "productsWithoutMinor": "9975"
+      }
+    },
+    "page": {
+      "totalMinor": 9975,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "club / waiting / included": {
+    "buyer": "club",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 42000,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "8000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "400",
+            "id": "11",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "7600",
+      "coupon": {
+        "status": "waiting",
+        "reason": "minimum",
+        "includesDelivery": true,
+        "minimumMinor": "50000",
+        "missingMinor": "42000",
+        "deliveryCounts": true,
+        "productsWithoutMinor": "7600"
+      }
+    },
+    "page": {
+      "totalMinor": 9100,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "club / waiting / free lost, included": {
+    "buyer": "club",
+    "code": "waiting",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "minimumOrderValue": 50000,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "waiting",
+        "code": "lato",
+        "reason": "minimum",
+        "minimumMinor": 50000,
+        "missingMinor": 39500,
+        "deliveryCounts": true,
+        "currency": "PLN"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "12",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9975",
+      "coupon": {
+        "status": "waiting",
+        "reason": "minimum",
+        "includesDelivery": true,
+        "minimumMinor": "50000",
+        "missingMinor": "39500",
+        "deliveryCounts": true,
+        "productsWithoutMinor": "9975"
+      }
+    },
+    "page": {
+      "totalMinor": 9975,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "club / refused / free kept": {
+    "buyer": "club",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "13000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "650",
+            "id": "13",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "12350",
+      "coupon": {
+        "status": "refused",
+        "reason": "products",
+        "productsWithoutMinor": "12350"
+      }
+    },
+    "page": {
+      "totalMinor": 12350,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "club / refused / free lost": {
+    "buyer": "club",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": false,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "14",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9975",
+      "coupon": {
+        "status": "refused",
+        "reason": "products",
+        "productsWithoutMinor": "9975"
+      }
+    },
+    "page": {
+      "totalMinor": 9975,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "club / refused / included": {
+    "buyer": "club",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "8000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "400",
+            "id": "15",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "7600",
+      "coupon": {
+        "status": "refused",
+        "reason": "products",
+        "includesDelivery": true,
+        "productsWithoutMinor": "7600"
+      }
+    },
+    "page": {
+      "totalMinor": 9100,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "club / refused / free lost, included": {
+    "buyer": "club",
+    "code": "refused",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "check": {
+      "isValid": true,
+      "discountAmount": 0.1,
+      "discountCurrency": null,
+      "discountType": "percent",
+      "includesDelivery": true,
+      "additionalMessages": [],
+      "chosenProductsOnly": true,
+      "excludesSaleProducts": false,
+      "cart": {
+        "status": "refused",
+        "code": "lato",
+        "reason": "products"
+      }
+    },
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "16",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9975",
+      "coupon": {
+        "status": "refused",
+        "reason": "products",
+        "includesDelivery": true,
+        "productsWithoutMinor": "9975"
+      }
+    },
+    "page": {
+      "totalMinor": 9975,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "club / removed / free kept": {
+    "buyer": "club",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 13000,
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "13000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "650",
+            "id": "17",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "12350"
+    },
+    "page": {
+      "totalMinor": 12350,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 13000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 13000
+  },
+  "club / removed / free lost": {
+    "buyer": "club",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "18",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9975"
+    },
+    "page": {
+      "totalMinor": 9975,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  },
+  "club / removed / included": {
+    "buyer": "club",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 1500,
+      "currency": "PLN",
+      "from": false,
+      "free": false,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 2000
+      }
+    },
+    "itemsMinor": 8000,
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "8000",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "400",
+            "id": "19",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "7600"
+    },
+    "page": {
+      "totalMinor": 9100,
+      "deliveryMinor": 1500,
+      "countedForDeliveryMinor": 8000,
+      "dearerMinor": 0
+    },
+    "walletMinor": 9500
+  },
+  "club / removed / free lost, included": {
+    "buyer": "club",
+    "code": "removed",
+    "delivery": {
+      "country": "PL",
+      "amount": 0,
+      "currency": "PLN",
+      "from": false,
+      "free": true,
+      "pickupOnly": false,
+      "freeOver": {
+        "amount": 10000,
+        "missing": 0
+      }
+    },
+    "itemsMinor": 10500,
+    "context": {
+      "currency": "PLN",
+      "itemsSubtotalMinor": "10500",
+      "authenticated": true,
+      "discountOutcome": {
+        "applied": [
+          {
+            "kind": "club",
+            "minor": "525",
+            "id": "20",
+            "name": "Klub"
+          }
+        ]
+      },
+      "productsAfterDiscountsMinor": "9975"
+    },
+    "page": {
+      "totalMinor": 9975,
+      "deliveryMinor": 0,
+      "countedForDeliveryMinor": 10500,
+      "dearerMinor": 0
+    },
+    "walletMinor": 10500
+  }
+}

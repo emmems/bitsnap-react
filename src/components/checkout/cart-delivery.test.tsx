@@ -300,46 +300,19 @@ describe("the plain note stays", () => {
   });
 });
 
-describe("the buyer's own discount, which the server was not told about", () => {
-  it("takes the cart below the threshold: no free delivery is promised", async () => {
+describe("the buyer's own discount", () => {
+  it("changes nothing in the delivery: the payment counts only the code to the free one", async () => {
     signInWithDiscount(4500);
     deliveryAnswer = answerOf({ amount: 0, free: true, freeOver: { amount: 5000, missing: 0 } });
-    await openCart();
-    assert.deepEqual(note(), ["Dostawa i podatki w następnym kroku"]);
-  });
-
-  it("leaves the cart over the threshold: the delivery is free", async () => {
-    signInWithDiscount(4500);
-    deliveryAnswer = answerOf({ amount: 0, free: true, freeOver: { amount: 4500, missing: 0 } });
     await openCart();
     assert.deepEqual(note(), ["Darmowa dostawa, 2–3 dni robocze", "Podatki w następnym kroku"]);
   });
 
-  it("counts in what is missing", async () => {
+  it("does not count in what is missing", async () => {
     signInWithDiscount(4500);
     deliveryAnswer = answerOf({ freeOver: { amount: 9000, missing: 4000 } });
     await openCart();
-    assert.deepEqual(note(), [
-      "Dostawa 12,99 zł, 2–3 dni robocze",
-      "Do darmowej dostawy brakuje 45,00 zł",
-      "Podatki w następnym kroku",
-    ]);
-  });
-
-  it("changes nothing for a method that is free without a threshold of its own", () => {
-    const parsed = deliveryModule.parseCartDelivery({
-      delivery: delivery({ amount: 0, free: true, freeOver: { amount: 9000, missing: 4000 } }),
-    });
-    assert.deepEqual(
-      deliveryModule.cartDeliveryNote(parsed, {
-        locale: "pl-PL",
-        currency: "PLN",
-        discountedTotal: 4500,
-        text: (key) => key,
-        money: String,
-      }),
-      { cost: "deliveryFree, deliveryDaysFew" },
-    );
+    assert.equal(note()[1], "Do darmowej dostawy brakuje 40,00 zł");
   });
 });
 
@@ -353,6 +326,12 @@ describe("the request", () => {
       { items, countries, couponCode, locale },
       { items: [{ id: "var1", quantity: 2 }], countries: ["PL"], couponCode: "LATO", locale: "pl-PL" },
     );
+  });
+
+  it("does not say who the signed-in buyer is without a code: the price is the same for everybody", async () => {
+    signInWithDiscount(4500);
+    await openCart();
+    assert.equal(deliveryBodies.at(-1)?.sessionToken, undefined);
   });
 
   it("does not ask for a cart with nothing to ship", async () => {

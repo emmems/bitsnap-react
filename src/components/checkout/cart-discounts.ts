@@ -40,6 +40,8 @@ export type CartDiscountContext = {
   productsAfterDiscountsMinor: number;
   /** What the code of the cart does for a signed-in buyer; an older server does not say. */
   coupon?: BuyerCoupon;
+  /** An applied discount is for this buyer alone, and this site cannot tell the order page who they are. */
+  confirmsEmail?: boolean;
 };
 
 export type CartDiscountItem = {
@@ -190,6 +192,7 @@ export function parseCartDiscountContext(raw: unknown): CartDiscountContext | un
     ...(outcome != null ? { outcome } : {}),
     productsAfterDiscountsMinor,
     ...(coupon != null ? { coupon } : {}),
+    ...(answer.confirmsEmailAtCheckout === true ? { confirmsEmail: true } : {}),
   };
 }
 
@@ -429,6 +432,10 @@ export type CartDiscountsView = {
   /** The answer is for an earlier cart and a new one is asked: amounts show "…". */
   pending: boolean;
 };
+
+/** A club or customer discount applies: the buyer pays less than somebody the shop does not know, with the same code. */
+export const hasOwnDiscount = (context: CartDiscountContext | null | undefined): boolean =>
+  context?.outcome?.applied.some((line) => line.kind !== "coupon" && line.minor > 0) === true;
 
 /**
  * The answer checked against the cart on screen. Without an outcome the server

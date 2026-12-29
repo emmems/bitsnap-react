@@ -29,8 +29,9 @@ export type CartDelivery = {
   /** Business days of the cheapest method. */
   days?: { min: number; max: number };
   /**
-   * Products of at least `amount` after discounts have a free method;
-   * `missing` is what this cart lacks, 0 when it is there.
+   * Products of at least `amount` have a free method; `missing` is what this
+   * cart lacks, 0 when it is there. The server counts as the payment does:
+   * after the code, unless a better discount of the buyer pushes it out.
    */
   freeOver?: { amount: number; missing: number };
 };
@@ -76,7 +77,8 @@ export function parseCartDelivery(body: unknown): CartDelivery | null {
 /** Asks the backend. Never throws: any failure is `null`. */
 export function fetchCartDelivery(
   projectID: string,
-  cart: ExpressCartUpload,
+  /** `sessionToken`: who the signed-in buyer is, so that their own code and discount count. */
+  cart: ExpressCartUpload & { sessionToken?: string },
 ): Promise<CartDelivery | null> {
   return postJson(
     buildURL(projectID, "/delivery"),
@@ -90,23 +92,6 @@ export function fetchCartDelivery(
 }
 
 /**
- * The delivery when its price is the one of this cart, else `null`. `discountedTotal`: the products after the discounts
- * shown in the cart, when there are any. The backend knows the coupon, but not the discount of a signed-in buyer.
- */
-export function cartDeliveryOf(
-  delivery: CartDelivery | null,
-  cart: { currency: string; discountedTotal?: number },
-): CartDelivery | null {
-  if (delivery == null || delivery.currency !== cart.currency) return null;
-  const { free, freeOver } = delivery;
-  // The buyer's discount takes the cart back below the threshold: the delivery is not free, and nobody said what it
-  // costs then.
-  const isBelow =
-    free && freeOver != null && freeOver.missing === 0 && cart.discountedTotal != null && cart.discountedTotal < freeOver.amount;
-  return isBelow ? null : delivery;
-}
-
-/**
  * The delivery part of the note under the total: the cost with the time, and
  * how much is missing to the free delivery. `null` keeps the plain note.
  */
@@ -116,24 +101,17 @@ export function cartDeliveryNote(
     locale: string;
     /** The currency of the cart. */
     currency: string;
-    /** As in `cartDeliveryOf`. */
-    discountedTotal?: number;
     text: (key: CheckoutTextKey) => string;
     money: (minor: number) => string;
   },
 ): { cost: string; missing?: string } | null {
-  if (delivery == null || cartDeliveryOf(delivery, args) == null) {
+  if (delivery == null || delivery.currency !== args.currency) {
     return null;
   }
   const { free, days, freeOver } = delivery;
   const fill = (key: CheckoutTextKey, name: string, value: string) =>
     args.text(key).replace(`{${name}}`, () => value);
-
-  let missing = freeOver?.missing ?? 0;
-  if (freeOver != null && args.discountedTotal != null) {
-    missing = Math.max(0, freeOver.amount - args.discountedTotal);
-  }
-
+  const missing = freeOver?.missing ?? 0;
   const amount = args.money(delivery.amount);
   const price = delivery.from ? fill("deliveryPriceFrom", "price", amount) : amount;
   if (delivery.pickupOnly) {

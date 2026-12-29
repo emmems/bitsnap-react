@@ -21,6 +21,8 @@ import {
 } from "./CartProvider";
 import {
   findPanelSession,
+  hasOwnDiscount,
+  loyaltySessionToken,
   MAX_DISCOUNT_ITEMS,
   MAX_DISCOUNT_QUANTITY,
   shortHash,
@@ -123,6 +125,8 @@ export type CartController = {
    * exactly this cart (`cart-money.ts`).
    */
   money: CartMoney;
+  /** The discounts shown are for this buyer alone, and the order page has to learn who they are. */
+  confirmsEmail: boolean;
   removeCoupon(): void;
   /** Puts back the code the buyer has just taken off. */
   restoreCoupon(): void;
@@ -539,6 +543,8 @@ function useCartControllerState(
   const askDelivery =
     open !== false && cartSignature != null && view.isSomeProductDeliverable;
   const canAskDelivery = askDelivery && products.deliveryKey != null;
+  // Who the buyer is matters to the delivery only through what their code does.
+  const deliveryBuyer = couponCode != null ? panelSession : undefined;
   const {
     data: deliveryData,
     isPlaceholderData: isDeliveryPlaceholder,
@@ -550,8 +556,13 @@ function useCartControllerState(
       selectedCountry,
       couponCode,
       cartSignature,
-      () => provider.getDelivery({ withoutCoupon: products.isCodeBeaten }),
-      products.deliveryKey,
+      async () =>
+        provider.getDelivery(
+          deliveryBuyer != null && projectID != null
+            ? { sessionToken: await loyaltySessionToken(deliveryBuyer.host, projectID, deliveryBuyer.token) }
+            : undefined,
+        ),
+      deliveryBuyer != null ? `${products.deliveryKey}:${shortHash(deliveryBuyer.token)}` : products.deliveryKey,
     ),
     enabled: canAskDelivery,
   });
@@ -610,13 +621,14 @@ function useCartControllerState(
   };
 
   // A signed-in buyer's express buttons wait for this opening's first answer
-  // (any failure is an answer), so they do not show and then vanish when the
-  // customer discount applies. The server's word on the customer discount
-  // holds them even when its amounts are not this cart's (the footer then
-  // shows the cart's own amounts): the express path would charge without it.
+  // (any failure is an answer), so they do not show and then vanish when a
+  // discount of theirs applies. The server's word on it holds them even when
+  // its amounts are not this cart's (the footer then shows the cart's own
+  // amounts): the express path knows only the code and would charge without
+  // the club or the customer discount.
   const holdExpressButtons =
     (discountItemsSignature != null &&
-      discountContext?.outcome?.customerWon === true) ||
+      hasOwnDiscount(discountContext)) ||
     (panelSession != null &&
       discountItemsSignature != null &&
       discountContext === undefined);
@@ -1015,6 +1027,7 @@ function useCartControllerState(
     isRefreshing: cart.isRefreshing,
     showReviewPrices: showReviewPrices && lines.length > 0,
     money,
+    confirmsEmail: money.discounts?.outcome != null && discountContext?.confirmsEmail === true,
     removeCoupon,
     restoreCoupon,
     retryCoupon: () => {

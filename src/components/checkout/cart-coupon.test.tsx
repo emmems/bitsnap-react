@@ -62,6 +62,8 @@ let answer: () => Response | Promise<Response>;
 let delivery: object | null = null;
 /** The prices of the delivery that were asked for: the code sent with each. */
 let deliveryAsked: (string | undefined)[] = [];
+/** Who asked for the last of them. */
+let deliveryAskedBy: string | undefined;
 /** The discounts of a signed-in buyer, and how often they were asked for. */
 let ownDiscounts: () => Response | Promise<Response> = () => new Response("{}", { status: 404 });
 let ownAsked = 0;
@@ -95,7 +97,9 @@ beforeEach(() => {
     }
     if (url.includes("/public-commerce/products")) return json({ success: true, result: [product] });
     if (url.includes("/public-commerce/delivery")) {
-      deliveryAsked.push((JSON.parse(String(init?.body)) as { couponCode?: string }).couponCode);
+      const asked = JSON.parse(String(init?.body)) as { couponCode?: string; sessionToken?: string };
+      deliveryAsked.push(asked.couponCode);
+      deliveryAskedBy = asked.sessionToken;
       return json({ success: true, delivery });
     }
     if (url.endsWith("/ExchangePanelSession")) {
@@ -613,8 +617,8 @@ describe("a coupon link and the cart", () => {
     await React.act(async () => release(context(700)));
     await wait(60);
     assert.equal(withDelivery(), "Razem z dostawą: 55,99 zł");
-    // The code loses to their own discount, so "free delivery over X" does not count it.
-    assert.deepEqual(deliveryAsked, [undefined, undefined]);
+    // The server is told who asks: it knows that the code loses and does not count to "free delivery over X".
+    assert.deepEqual([deliveryAsked, deliveryAskedBy], [["lato", "lato"], "own"]);
 
     // Taken off: their own discount stays, so this is not "the regular price".
     ownDiscounts = () => context(700);
@@ -625,7 +629,7 @@ describe("a coupon link and the cart", () => {
   });
 
   describe("a signed-in buyer whose answer has the code", () => {
-    const member = (coupon: object, applied: object[], after: number) =>
+    const member = (coupon: object | undefined, applied: object[], after: number) =>
       json({
         currency: "PLN",
         itemsSubtotalMinor: "5000",
@@ -638,6 +642,7 @@ describe("a coupon link and the cart", () => {
     const code = { kind: "coupon", minor: "475", code: "lato" };
     const inSeconds = (seconds: number) => String(Math.ceil(Date.now() / 1000) + seconds);
     const note = () => text('[data-bitsnap-checkout-notice="wallets-without-coupon"]');
+    const confirm = () => text('[data-bitsnap-checkout-notice="confirm-email-at-checkout"]');
     beforeEach(() => {
       page.win.localStorage.setItem(panelSessionKey(TEST_KEY, "https://bitsnap.pl"), "panel-access-token");
       delivery = { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false };
@@ -646,10 +651,10 @@ describe("a coupon link and the cart", () => {
     });
 
     it("believes that answer alone, and tells that the express buttons do not know the buyer", async () => {
-      ownDiscounts = () => member({ status: "applied", needsVerifiedBuyer: true }, [club, code], 4275);
+      ownDiscounts = () => member({ status: "applied", needsVerifiedBuyer: true }, [code], 4525);
       visit("/?coupon=lato");
       await openSentCart();
-      assert.deepEqual([status(), total(), withDelivery()], ["listed", "42,75 zł", "Razem z dostawą: 57,75 zł"]);
+      assert.deepEqual([status(), total(), withDelivery()], ["listed", "45,25 zł", "Razem z dostawą: 60,25 zł"]);
       assert.equal(note(), "Kod LATO nie działa z tymi przyciskami. Żeby z niego skorzystać, przejdź do kasy.");
       assert.equal(checks.length, 0);
       assert.equal(exchangedWith, "same-origin");
@@ -660,6 +665,40 @@ describe("a coupon link and the cart", () => {
       visit("/?coupon=lato");
       await openSentCart();
       assert.deepEqual([status(), total(), withDelivery(), note()], ["listed", "42,75 zł", null, null]);
+      assert.equal(text('[data-bitsnap-checkout-part="delivery"]'), "Koszt dostawy po rabacie zobaczysz w kasie");
+    });
+
+    it("has no express buttons with a club discount next to the code: they would charge without the club", async () => {
+      ownDiscounts = () => member({ status: "applied", needsVerifiedBuyer: true }, [club, code], 4275);
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.deepEqual([total(), note(), $("[data-bitsnap-checkout-wallets]") == null], ["42,75 zł", null, true]);
+    });
+
+    it("says that the whole is dearer with the code, like a guest is told", async () => {
+      const paid = { amount: 1500, currency: "PLN", from: false, free: false, pickupOnly: false, freeOver: { amount: 5000, missing: 475 } };
+      delivery = paid;
+      ownDiscounts = () => member({ status: "applied", productsWithoutMinor: "4750" }, [club, code], 4275);
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.equal(message(), "Bez kodu zapłacisz o 10,25 zł mniej.");
+      delivery = { ...paid, amount: 0, free: true, freeOver: { amount: 5000, missing: 0 } };
+      ownDiscounts = () => member(undefined, [club], 4750);
+      await press("couponRemove");
+      await wait(60);
+      assert.equal(withDelivery(), "Razem z dostawą: 47,50 zł");
+    });
+
+    it("tells the buyer to confirm the e-mail on the order page only where the server says so", async () => {
+      ownDiscounts = () => member({ status: "applied" }, [club, code], 4275);
+      visit("/?coupon=lato");
+      await openSentCart();
+      assert.equal(confirm(), null);
+      const known = ownDiscounts;
+      ownDiscounts = async () => json({ ...(await (await known()).json()), confirmsEmailAtCheckout: true });
+      await comeBack();
+      await wait(60);
+      assert.equal(confirm(), "W kasie potwierdź swój e-mail, żeby zachować rabat.");
     });
 
     it("asks again when the code ends, and then says that it does not work", async () => {

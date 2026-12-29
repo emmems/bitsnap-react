@@ -97,6 +97,8 @@ export type BuyerCoupon = {
   includesDelivery: boolean;
   /** For chosen e-mails or club members: the express buttons do not know the buyer. */
   needsVerifiedBuyer: boolean;
+  /** What the products cost this buyer without the code. */
+  productsWithoutMinor?: number;
 };
 
 /**
@@ -115,6 +117,7 @@ export function parseBuyerCoupon(raw: unknown, cart: { currency: string; discoun
         coupon,
         includesDelivery: answer.includesDelivery === true,
         needsVerifiedBuyer: answer.needsVerifiedBuyer === true,
+        ...(isAmount(answer.productsWithoutMinor) ? { productsWithoutMinor: answer.productsWithoutMinor } : {}),
       };
 }
 
