@@ -11,7 +11,7 @@ import {
   PurchaseSchema,
   type OneClickAuthorizePaymentRequest,
 } from "src/gen/proto/public/v1/public_api_pb";
-import { type KeptPurchase, type Purchase, type PurchaseAnswer, type PurchaseView, State } from "./purchase";
+import { type KeptPurchase, LATE_MS, type Purchase, type PurchaseAnswer, type PurchaseView, State } from "./purchase";
 import { FakePurchases, newsOf, proto, readRequest, refusal } from "./purchase-testing";
 import recorded from "./fixtures/purchase-answers.json";
 import type { WalletSession } from "./wallet-session";
@@ -74,7 +74,9 @@ class Shop extends FakePurchases {
   /** What a request accepted and its page did not show. */
   unread: string[][] = [];
   /** Payments that began while another one could be paid, with what the request accepted. */
-  second: { id: string; live: string[]; accepted: string[] }[] = [];
+  second: { id: string; live: string[]; young: string[]; accepted: string[] }[] = [];
+  /** Nobody can have read yet of what began in the last seconds. */
+  young = () => this.live().filter(({ at }) => Date.now() - at < LATE_MS).map(({ id }) => id);
 
   ask = async (purchase: KeptPurchase, about?: string, how?: "end" | "close"): Promise<PurchaseAnswer> => {
     await turn();
@@ -88,9 +90,10 @@ class Shop extends FakePurchases {
   private arrive(request: OneClickAuthorizePaymentRequest, how: Shop["next"]): Response {
     const orderId = request.orderId!;
     const live = this.live().map(({ id }) => id);
+    const young = this.young();
     const reason = this.takeRequest(request);
     if (reason != null) return refusal("failed_precondition", reason);
-    if (live.length > 0) this.second.push({ id: orderId, live, accepted: request.acceptedAttemptIds });
+    if (live.length > 0) this.second.push({ id: orderId, live, young, accepted: request.acceptedAttemptIds });
     const attempt = this.attempt(orderId)!;
     if (how === "refuse") {
       attempt.state = State.REFUSED;
@@ -389,7 +392,8 @@ describe("what the buyer reads and may do", () => {
         return;
       }
       assert.equal(await w.here.pay(w.here.openSheet()), "accepted");
-      assert.deepEqual(only(w.shop.second), { id: w.shop.requests.at(-1)!.orderId, live: before, accepted: before });
+      const { id, live, accepted } = only(w.shop.second);
+      assert.deepEqual([id, live, accepted], [w.shop.requests.at(-1)!.orderId, before, before]);
     });
 
     for (const [end, said] of [[State.PAID, "paid"], [State.ENDED, "ended"], [State.REFUSED, "failed"]] as const) {
@@ -998,6 +1002,18 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual([here.news(), here.payments().map(({ id, url }) => [id, url])], ["paidAndPlaced", [[given.id, undefined], [orderId, "https://shop.example/order"]]]);
   });
 
+  it("two payments that were given up, then an order for a transfer, and both are charged: all three are named", async () => {
+    const { here, shop } = world();
+    await REACH.warned!({ here, shop } as World);
+    const first = only(shop.live());
+    const [online, later] = [here.buy()!, here.buy()!];
+    assert.equal(shop.take(online.purchaseId, { id: "a_2", orderId: online.orderId, lines: online.lines, method: "page", state: State.OPEN, isStopAsked: true }, [first.id]), undefined);
+    assert.equal(shop.take(later.purchaseId, { id: "a_3", orderId: later.orderId, lines: later.lines, method: "bank_transfer", state: State.PLACED }, [first.id, "a_2"]), undefined);
+    first.state = shop.attempt("a_2")!.state = State.PAID;
+    await here.purchase.look();
+    assert.deepEqual([here.news(), here.payments().map(({ id }) => id).sort(), here.isOpen()], ["paidTwiceAndPlaced", [first.id, "a_2", "a_3"].sort(), false]);
+  });
+
   it("the quantity was changed on the order page: what was paid for leaves the cart, and the rest stays", async () => {
     for (const [paid, left] of [[1, [1]], [3, []]] as const) {
       fill();
@@ -1311,6 +1327,9 @@ describe("two tabs and one buyer who does anything", () => {
           if (what === "add") add(one(PRODUCTS));
           if (what === "take out") takeOut(one(PRODUCTS));
           // Nobody presses, opens a link and presses again within a second, which is all that the server tells of a time.
+          if (what === "express") await pass(1100);
+          // Another tab can be late, but a page that loads reads what the browser has.
+          if (what === "reload") await pass(lagMs);
           if (what === "link") (await pass(1100), link(), await pass(1100));
           if (what === "sheet") tab.openSheet();
           if (what === "sheets") for (const each of tabs) each.openSheet();
@@ -1359,9 +1378,9 @@ describe("two tabs and one buyer who does anything", () => {
               const { purchaseId, acceptedAttemptIds } = started.request;
               // The answer that names the order is lost, or there is none.
               handed.set(id, handed.get(started.key)!);
-              const live = shop.live().map(({ id }) => id);
+              const [live, young] = [shop.live().map(({ id }) => id), shop.young()];
               const why = shop.take(purchaseId, { id: `a_${id}`, orderId: id, method: "revolut_pay", state: State.OPEN, lines, code }, acceptedAttemptIds);
-              if (why == null && live.length > 0) (shop.second.push({ id: `a_${id}`, live, accepted: acceptedAttemptIds }), expressOf.set(id, purchaseId));
+              if (why == null && live.length > 0) (shop.second.push({ id: `a_${id}`, live, young, accepted: acceptedAttemptIds }), expressOf.set(id, purchaseId));
             }
           }
           // Its app says so in this tab, whether the shop can be reached or not.
@@ -1406,10 +1425,10 @@ describe("two tabs and one buyer who does anything", () => {
             add("mug");
           }
         }
-        for (const { live, accepted, id } of shop.second) {
+        for (const { live, young, accepted, id } of shop.second) {
           const { orderId: its = "" } = shop.attempt(id) ?? {};
           const purchase = expressOf.get(its) ?? [...orders, ...shop.requests].find(({ orderId }) => orderId === its)?.purchaseId ?? "";
-          const unread = live.filter((other) => !accepted.includes(other) && (shop.of(purchase).some((one) => one.id === other) || ![State.UNKNOWN, State.OPEN].some((state) => read.has(`${other}:${state}`))));
+          const unread = live.filter((other) => !accepted.includes(other) && (shop.of(purchase).some((one) => one.id === other) || (!young.includes(other) && ![State.UNKNOWN, State.OPEN].some((state) => read.has(`${other}:${state}`)))));
           if (unread.length > 0) fail(`${id} began while ${unread.join()} could be paid, without its warning`);
         }
 
@@ -1452,7 +1471,7 @@ describe("two tabs and one buyer who does anything", () => {
   }
   it("the sequences reach everything the buyer can read", () => {
     for (const news of [
-      "paid", "paidTwice", "paidAndPlaced", "paidTwiceAndPlaced", "placed", "placedTwice", "acceptedToo", "mayPass", "accepted", "bank", "page",
+      "paid", "paidTwice", "paidAndPlaced", "placed", "placedTwice", "acceptedToo", "mayPass", "accepted", "bank", "page",
       "confirming", "unconfirmed", "checking", "unchecked", "warned", "ended", "failed",
     ])
       assert.ok((reached.get(news) ?? 0) > 2, `${news}: ${JSON.stringify([...reached])}`);

@@ -259,17 +259,18 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   let shownAs = "";
   /** Blocked storage: the purchase lives as long as the page, and so does the cart. */
   let memory: KeptPurchase[] | undefined;
-  /** What this tab knew last, and the payments that it sent. */
+  /** What this tab knew last, and the payments that it sent: `false` when the server took nothing for one. */
   let known: KeptPurchase[] = [];
-  const mine = new Set<string>();
+  const mine = new Map<string, boolean>();
 
   /** A tab that writes at the same moment writes over what this one wrote: nothing of that goes back. */
   function restored(one: KeptPurchase): KeptPurchase {
     const before = known.find(({ id }) => id === one.id);
     if (before == null) return one;
     const { answer, askedAt } = isOlder(one.answer ?? NOTHING, before.answer) || (before.askedAt > one.askedAt && before.askedAt <= Date.now()) ? before : one;
-    const lost = before.sent.filter((a) => mine.has(a.id) && !one.sent.some(({ id }) => id === a.id) && !isTold(a, answer));
-    return { ...before, ...one, answer, askedAt, at: Math.max(one.at, before.at), sent: [...lost, ...one.sent] };
+    const lost = before.sent.filter((a) => mine.get(a.id) && !one.sent.some(({ id }) => id === a.id));
+    const sent = [...lost, ...one.sent].filter((a) => mine.get(a.id) !== false && !isTold(a, answer));
+    return { ...before, ...one, answer, askedAt, at: Math.max(one.at, before.at), sent };
   }
 
   function stored(): KeptPurchase[] {
@@ -547,7 +548,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       const key = payment?.id ?? env.newID("pu_");
       if (!isOpen) env.handOver(purchaseId, key);
       const at = Date.now();
-      if (payment != null) mine.add(payment.id);
+      if (payment != null) mine.set(payment.id, true);
       change(purchaseId, (one) => ({
         ...one,
         at,
@@ -580,7 +581,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       const known = its.find(isUnknown) ?? its.find(({ state }) => orderId != null || state === State.PAID);
       if (known?.state === State.PAID) return;
       const paid: Sent = { id: orderId != null ? (known?.id ?? orderId) : method, method, at: known?.at ?? Date.now(), state: State.PAID };
-      mine.add(paid.id);
+      mine.set(paid.id, true);
       change(purchaseID, (kept) => ({
         ...kept,
         isStarted: true,
@@ -598,7 +599,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     /** The server took nothing for it. */
     drop(purchaseID: string, id: string, why: PurchaseRefusal | undefined) {
       waiting.delete(id);
-      mine.delete(id);
+      mine.set(id, false);
       refusal = why && { why, of: purchaseID };
       change(purchaseID, (one) => ({ ...one, sent: one.sent.filter((a) => a.id !== id) }));
     },
