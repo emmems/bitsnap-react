@@ -132,8 +132,9 @@ defaults, overridable through `texts`).
   `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`,
   `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletAsking`, `walletAtBank`, `walletOtherPage`,
   `walletTwice`, `walletEnded`, `walletNoPoint`, `walletFinish`, `walletAnotherWay`, `walletCheck`, `walletContact`,
-  `walletCodeUnchecked`, `walletDeliveryReplaced`, `walletPaidWithOpen`, `walletPaidTwice`, `walletPaidAndPlaced`,
-  `walletPlaced`, `walletPlacedWithOpen`, `walletUnconfirmed`, `walletOrder`, `paymentCard`, `paymentOnline`. New words:
+  `walletCodeUnchecked`, `walletDeliveryReplaced`, `walletMayPass`, `walletAcceptedToo`, `walletPaidTwice`,
+  `walletPaidAndPlaced`, `walletPaidTwiceAndPlaced`, `walletPlaced`, `walletPlacedTwice`, `walletUnconfirmed`, `walletOrder`,
+  `paymentCard`, `paymentOnline`, `paymentPaid`, `paymentLater`, `paymentAccepted`, `paymentOpen`. New words:
   `expressPendingLong`, `expressFailed`.
 - **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
   buyer's language; both sheets add up to their total, also when the page still has an older price. Apple Pay shows the name

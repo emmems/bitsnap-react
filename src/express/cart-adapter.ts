@@ -149,8 +149,8 @@ export async function startProviderForCart(
       };
     }
   }
-  const request = purchase?.start(method);
-  if (purchase != null && request == null) {
+  const started = purchase?.start(method);
+  if (purchase != null && started == null) {
     return {
       ok: false as const,
       code: "payment-open" as const,
@@ -165,7 +165,7 @@ export async function startProviderForCart(
     ...(options.returnUrl != null ? { returnUrl: options.returnUrl } : {}),
     ...(options.cancelUrl != null ? { cancelUrl: options.cancelUrl } : {}),
     ...(options.embedOrigin != null ? { embedOrigin: options.embedOrigin } : {}),
-    ...(request != null ? { purchaseID: request.purchaseId } : {}),
+    ...(started != null ? { purchaseID: started.request.purchaseId } : {}),
     start: (cart) =>
       startExpressProvider(
         {
@@ -175,7 +175,7 @@ export async function startProviderForCart(
           ...(options.signal != null ? { signal: options.signal } : {}),
         },
         provider,
-        { ...cart, ...request },
+        { ...cart, ...started?.request },
       ),
   });
   // Revolut's payment is open now, and a refusal is about one that was.
@@ -198,10 +198,7 @@ export async function startProviderForCart(
   return result;
 }
 
-/**
- * The provider confirmed the payment of this cart. The server's purchase names the order and what was in it; without that
- * answer it is what the cart was started with.
- */
+/** The provider confirmed the payment of this cart. The server's purchase names the order and what was in it. */
 export async function completeExpress(
   purchase: Purchase,
   session: ExpressCartSession,
@@ -209,11 +206,14 @@ export async function completeExpress(
 ): Promise<void> {
   const pending = session.getPendingAttempt();
   session.complete();
-  if ((await purchase.look()) || pending?.purchaseID == null) return;
-  purchase.trust(pending.purchaseID, {
-    orderId: orderID ?? pending.providerOrderId ?? pending.purchaseID,
-    lines: pending.lines,
-  });
+  if (pending?.purchaseID != null) {
+    purchase.confirmed(
+      pending.purchaseID,
+      pending.provider === "inpostPay" ? "inpost_pay" : "revolut_pay",
+      { lines: pending.lines, ...(orderID != null ? { orderId: orderID } : {}) },
+    );
+  }
+  await purchase.look();
 }
 
 export function getRevolutStatus(

@@ -206,7 +206,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
   let choice = quote.asked;
   let last = quote;
   let latest = Promise.resolve(quote);
-  const accepted = purchase.accepted();
+  const read = purchase.readNow();
 
   /** The cart, its code and its country, as somebody else can change them. What was picked in the sheet is not there. */
   const assertSameCart = () => {
@@ -293,8 +293,9 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
       // Nothing can change between this look and the start.
       assertSameCart();
       const id = newID("c_");
-      const request = purchase.start(method, { id, lines, code: asked.code, accepted });
-      if (request == null) throw new WalletProblem("busy");
+      const started = purchase.start(method, { id, lines, code: asked.code, read });
+      if (started == null) throw new WalletProblem("busy");
+      const { request } = started;
       const { purchaseId } = request;
       const sentAt = Date.now();
       if (onEnd != null) purchase.whenSettled(id, onEnd);
@@ -324,11 +325,12 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
         const url = answer.redirectUrl || undefined;
         const isAccepted = answer.outcome !== OneClickAuthorizePaymentResponse_Outcome.OTHER_PAGE;
         // An older server names no order, so nobody could ever ask about it.
-        if (answer.orderId == null) purchase.trust(purchaseId, { orderId: id, lines, code: asked.code });
+        if (answer.orderId == null) purchase.confirmed(purchaseId, method, { orderId: id, lines, code: asked.code });
         else purchase.answered(purchaseId, id, { ...(url != null ? { url } : {}), ...(isAccepted ? {} : { isCardRefused: true }) });
         // Another payment could be charged meanwhile. Without a yes the buyer stays, and reads what is known and the way there.
-        const isSure = answer.orderId == null || (request.acceptedAttemptIds.length === 0 && Date.now() - sentAt < LATE_MS);
-        return { url: url == null || isSure || (await purchase.mayLeave(purchaseId, id)) ? url : undefined, isAccepted };
+        const isSure = request.acceptedAttemptIds.length === 0 && Date.now() - sentAt < LATE_MS;
+        const mayLeave = url == null || answer.orderId == null || (await purchase.mayLeave(purchaseId, id, isSure));
+        return { url: mayLeave ? url : undefined, isAccepted };
       } catch (error) {
         console.error("the wallet payment did not go through", error);
         const why = error instanceof WalletProblem ? error.why : paymentProblem(error);

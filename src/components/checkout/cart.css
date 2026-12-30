@@ -1446,6 +1446,11 @@
     text-wrap: pretty;
 }
 
+/* The next purchase there is something to say of. */
+[data-bitsnap-checkout-part="wallet-busy"] ~ [data-bitsnap-checkout-part="wallet-busy"] {
+    margin-top: 8px;
+}
+
 [data-bitsnap-checkout-part="wallet-busy"] > .bsc-spinner {
     flex: none;
     align-self: center;

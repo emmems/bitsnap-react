@@ -13,17 +13,16 @@ const nameOf = ({ id, projectId }: KeptPurchase) => ({
   purchase: id.startsWith("pu_") ? { case: "purchaseId" as const, value: id } : { case: "orderId" as const, value: id },
 });
 
-/** `PAID_WITH_OPEN` is `paidWithOpen`. What a newer server says in a word that is not known here is not known here. */
-const newsOf = (news: News) =>
-  news === News.NOTHING ? undefined : ((News[news]?.toLowerCase().replace(/_./g, ([, letter]) => letter!.toUpperCase()) ?? "unchecked") as ServerNews);
+/** `PAID_TWICE` is `paidTwice`. What a newer server says in a word that is not known here is not known here. */
+const wordOf = (news: News) => (News[news]?.toLowerCase().replace(/_./g, ([, letter]) => letter!.toUpperCase()) ?? "unchecked") as ServerNews;
 
-export const answerOf = ({ attempts, news, aboutAttemptIds, acceptAttemptIds, isHeld, canCheck, canPayAnotherWay, settled }: Answer): PurchaseAnswer => ({
-  news: newsOf(news),
-  about: aboutAttemptIds,
-  accept: acceptAttemptIds,
+export const answerOf = ({ attempts, news, aboutAttemptIds: about, acceptAttemptIds: accept, isHeld, checkAttemptIds: check, endAttemptIds: end, settled }: Answer): PurchaseAnswer => ({
+  news: news.map(wordOf),
+  about,
+  accept,
   isHeld,
-  canCheck,
-  canPayAnotherWay,
+  check,
+  end,
   attempts: attempts.map(({ id, orderId, state, method, finishUrl: url, beganAt, shortName }) => ({
     id,
     orderId,
@@ -69,12 +68,12 @@ async function end(purchase: KeptPurchase, attemptId: string, onlyUnused: boolea
     // Nobody can end it there, so the buyer reads that both can be charged.
     const one = purchase.sent.find(({ id }) => id === attemptId) ?? { id: attemptId, method: "page", at: Date.now() };
     return {
-      news: "warned",
+      news: ["warned"],
       about: [attemptId],
       accept: [attemptId],
       isHeld: false,
-      canCheck: true,
-      canPayAnotherWay: false,
+      check: [attemptId],
+      end: [],
       attempts: [{ ...one, orderId: attemptId, state: State.UNKNOWN }],
       settled: [],
     };

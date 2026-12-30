@@ -111,7 +111,7 @@ function GooglePayButtonComponent({
   async function reasonInSheet(error: unknown, session: WalletSession): Promise<string> {
     const why = failureOf(error);
     if (why === "unknown") return text("walletChecking");
-    if (why === "busy") return text(PURCHASE_TEXTS[purchase.view().news ?? "checking"]);
+    if (why === "busy") return (purchase.view().blocks[0]?.news ?? ["checking" as const]).map((word) => text(PURCHASE_TEXTS[word])).join(" ");
     if (why !== "price") return text(PURCHASE_TEXTS[why]);
     try {
       // The sheet of goods that are not sent has no way to show another total.

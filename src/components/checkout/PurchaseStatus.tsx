@@ -1,14 +1,14 @@
 import React from "react";
 import { getProjectID, walletAvailability } from "./CartProvider";
 import { getLocale } from "./locale";
-import type { Payment, Purchase, PurchaseNews, PurchaseRefusal, PurchaseView } from "./purchase";
+import { type Payment, type Purchase, type PurchaseBlock, type PurchaseNews, type PurchaseRefusal, type PurchaseView, State } from "./purchase";
 import type { CheckoutTextKey } from "./texts";
 import { useCheckoutTextResolver, useCheckoutTextsConfig } from "./texts.context";
 
 /** Around the buttons of the cart: they pay for its lines, and the cart says what became of the payment. */
 export const IsInCart = React.createContext(false);
 
-const NOTHING: PurchaseView = { payments: [], isOpen: false, canCheck: false, canPayAnotherWay: false };
+const NOTHING: PurchaseView = { blocks: [], isOpen: false, check: [], end: [] };
 export const usePurchase = (purchase: Purchase): PurchaseView =>
   React.useSyncExternalStore(purchase.subscribe, purchase.view, () => NOTHING);
 
@@ -36,20 +36,25 @@ export const PURCHASE_TEXTS: Record<PurchaseNews | PurchaseRefusal, CheckoutText
   ended: "walletEnded",
   paid: "expressConfirmed",
   paidElsewhere: "expressConfirmed",
+  paidTwice: "walletPaidTwice",
   paidAndPlaced: "walletPaidAndPlaced",
+  paidTwiceAndPlaced: "walletPaidTwiceAndPlaced",
   placed: "walletPlaced",
   placedElsewhere: "walletPlaced",
-  placedWithOpen: "walletPlacedWithOpen",
-  paidWithOpen: "walletPaidWithOpen",
-  paidTwice: "walletPaidTwice",
+  placedTwice: "walletPlacedTwice",
+  acceptedToo: "walletAcceptedToo",
+  mayPass: "walletMayPass",
 };
+/** What a payment came to, where the text is about several. */
+const stateKey = (state: number): CheckoutTextKey =>
+  state === State.PAID ? "paymentPaid" : state === State.PLACED ? "paymentLater" : state === State.ACCEPTED ? "paymentAccepted" : "paymentOpen";
 
-const WAITING: ReadonlySet<PurchaseNews | undefined> = new Set<PurchaseNews>(["confirming", "checking", "asking"]);
+const WAITING: ReadonlySet<PurchaseNews> = new Set<PurchaseNews>(["confirming", "checking", "asking"]);
 
-/** Of these, which payment it was says nothing more. */
+/** Which payment it was says nothing more, when it is all there is to say. */
 const UNNAMED: ReadonlySet<PurchaseNews> = new Set<PurchaseNews>(["paid", "ended", "failed"]);
 /** Only the shop can put it right. */
-const FOR_THE_SHOP: ReadonlySet<PurchaseNews | PurchaseRefusal | undefined> = new Set(["paidWithOpen", "paidAndPlaced", "paidTwice", "free"] as const);
+const FOR_THE_SHOP: ReadonlySet<PurchaseNews | PurchaseRefusal | undefined> = new Set(["paidTwice", "paidAndPlaced", "paidTwiceAndPlaced", "placedTwice", "acceptedToo", "mayPass", "free"] as const);
 
 const NAMES: Partial<Record<string, string>> = {
   apple_pay: "Apple Pay",
@@ -73,69 +78,93 @@ export const showPurchase = (purchase: Purchase, from: Element | null): void => 
 };
 
 /**
- * What became of the payment, once for the cart, or under a button of its own. The region is on the page before it has
- * something to say (one that is added with its text is often silent) and stays the same through every state.
+ * What became of the payments, once for the cart, or under a button of its own: a text and a list for each purchase with
+ * something to say. The region is on the page before it has something to say (one that is added with its text is often
+ * silent) and stays the same through every state.
  */
 export function PurchaseStatus({ purchase }: { purchase: Purchase }) {
-  const { news, refusal, payments, canCheck, canPayAnotherWay } = usePurchase(purchase);
+  const { blocks, refusal, check, end } = usePurchase(purchase);
   const text = useCheckoutTextResolver();
   const locale = useCheckoutTextsConfig().locale ?? getLocale();
   const place = React.useRef<HTMLDivElement>(null);
   const acted = React.useRef(false);
-  const contact = useContact(FOR_THE_SHOP.has(refusal) || FOR_THE_SHOP.has(news));
+  const words = [...(refusal != null ? [refusal] : []), ...blocks.flatMap(({ news }) => news)];
+  const said = words.join(" ");
+  const contact = useContact(words.some((word) => FOR_THE_SHOP.has(word)));
   const focus = (from: Element | null) => {
     const focused = document.activeElement;
     if (focused == null || focused === document.body || focused === from || focused.contains(place.current)) place.current?.focus();
   };
+  React.useEffect(() => purchase.draw(), [purchase]);
   React.useEffect(() => {
-    places.set(purchase, (from) => (purchase.view().news ?? purchase.view().refusal) != null && focus(from));
+    places.set(purchase, (from) => {
+      const { blocks, refusal } = purchase.view();
+      if (blocks.length > 0 || refusal != null) focus(from);
+    });
     return () => void places.delete(purchase);
   }, [purchase]);
   // The buttons go while the payment is asked about, and the one that was pressed may not come back.
   React.useLayoutEffect(() => {
-    if (acted.current && news !== "asking") {
+    if (acted.current && !words.includes("asking")) {
       acted.current = false;
       focus(null);
     }
-  }, [news]);
+  }, [said]);
   const act = (work: () => Promise<void>) => () => {
     acted.current = true;
     void work();
   };
 
   const nameOf = ({ method, at, shortName }: Payment) => {
+    const name = NAMES[method] ?? text(NAME_KEYS[method] ?? "paymentOnline");
+    const letters = shortName ? ` (${shortName})` : "";
+    // Nobody knows which one it was.
+    if (at === 0) return name + letters;
     const day = new Date(at).toDateString() === new Date().toDateString() ? {} : ({ day: "numeric", month: "long" } as const);
-    const time = new Intl.DateTimeFormat(locale, { ...day, hour: "2-digit", minute: "2-digit" }).format(at);
-    return `${NAMES[method] ?? text(NAME_KEYS[method] ?? "paymentOnline")}, ${time}${shortName ? ` (${shortName})` : ""}`;
+    return `${name}, ${new Intl.DateTimeFormat(locale, { ...day, hour: "2-digit", minute: "2-digit" }).format(at)}${letters}`;
   };
-  // An order that is paid later has nothing to finish: its link shows it.
-  const link = text(news === "paidAndPlaced" || news?.startsWith("placed") ? "walletOrder" : "walletFinish");
-  const said = [refusal, news].flatMap((one) => (one != null ? [text(PURCHASE_TEXTS[one])] : []));
+  const draw = ({ id, news, payments }: PurchaseBlock, at: number) => {
+    const areAlike = new Set(payments.map(({ state }) => stateKey(state))).size < 2;
+    return (
+      <React.Fragment key={id}>
+        <p data-bitsnap-checkout-part="wallet-busy">
+          {news.some((word) => WAITING.has(word)) ? <span className="bsc-spinner" aria-hidden="true" /> : null}
+          {[...(at === 0 && refusal != null ? [refusal] : []), ...news].map((word) => text(PURCHASE_TEXTS[word])).join(" ")}
+        </p>
+        {payments.length > 0 && !(news.length === 1 && (UNNAMED.has(news[0]!) || WAITING.has(news[0]!))) && (
+          <ul data-bitsnap-checkout-part="purchase-payments">
+            {payments.map((payment) => {
+              const name = nameOf(payment);
+              // An order that is paid later has nothing to finish: its link shows it.
+              const link = text(payment.state === State.PLACED ? "walletOrder" : "walletFinish");
+              return (
+                <li key={payment.id} data-bitsnap-checkout-part="purchase-actions">
+                  <span>{areAlike ? name : `${name} · ${text(stateKey(payment.state))}`}</span>
+                  {payment.url != null && (
+                    <a href={payment.url} aria-label={`${link}: ${name}`}>{link}</a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </React.Fragment>
+    );
+  };
   return (
-    <div ref={place} tabIndex={-1} data-bitsnap-checkout-part="purchase" data-bitsnap-checkout-purchase={news ?? refusal}>
-      <p role="status" data-bitsnap-checkout-part="wallet-busy">
-        {WAITING.has(news) ? <span className="bsc-spinner" aria-hidden="true" /> : null}
-        {said.join(" ")}
-      </p>
-      {news != null && payments.length > 0 && !UNNAMED.has(news) && !WAITING.has(news) && (
-        <ul data-bitsnap-checkout-part="purchase-payments">
-          {payments.map((payment) => {
-            const name = nameOf(payment);
-            return (
-              <li key={payment.id} data-bitsnap-checkout-part="purchase-actions">
-                <span>{name}</span>
-                {payment.url != null && (
-                  <a href={payment.url} aria-label={`${link}: ${name}`}>{link}</a>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {(canCheck || canPayAnotherWay || contact != null) && (
+    <div
+      ref={place}
+      tabIndex={-1}
+      role="status"
+      aria-atomic="false"
+      data-bitsnap-checkout-part="purchase"
+      data-bitsnap-checkout-purchase={said || undefined}
+    >
+      {blocks.length > 0 || refusal == null ? blocks.map(draw) : draw({ id: "", news: [], payments: [] }, 0)}
+      {(check.length > 0 || end.length > 0 || contact != null) && (
         <div data-bitsnap-checkout-part="purchase-actions">
-          {canCheck && <button type="button" onClick={act(purchase.check)}>{text("walletCheck")}</button>}
-          {canPayAnotherWay && <button type="button" onClick={act(purchase.payAnotherWay)}>{text("walletAnotherWay")}</button>}
+          {check.length > 0 && <button type="button" onClick={act(purchase.check)}>{text("walletCheck")}</button>}
+          {end.length > 0 && <button type="button" onClick={act(purchase.payAnotherWay)}>{text("walletAnotherWay")}</button>}
           {contact != null && <a href={contact}>{text("walletContact")}</a>}
         </div>
       )}

@@ -61,13 +61,13 @@ const ALERT_PHASES: ExpressPhase[] = [
  * cleared or claimed paid here.
  */
 export function ExpressStatus({ phase, purchase }: { phase: ExpressPhase; purchase: Purchase }) {
-  const { news } = usePurchase(purchase);
+  const { blocks } = usePurchase(purchase);
   // The cart says it once, for all its buttons.
   const isAlone = !useContext(IsInCart);
   return (
     <>
       {isAlone && <PurchaseStatus purchase={purchase} />}
-      <Phase phase={news != null && OUTCOMES.includes(phase) ? "idle" : phase} />
+      <Phase phase={blocks.length > 0 && OUTCOMES.includes(phase) ? "idle" : phase} />
     </>
   );
 }

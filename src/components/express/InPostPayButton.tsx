@@ -155,7 +155,7 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
   const signature = expressCartSignature(cart);
   // A product goes into the SDK cart, so only explicit lines are a purchase of their own.
   const purchase = cart.source === "items" ? expressPurchase(cart) : purchaseOf();
-  const { news } = usePurchase(purchase);
+  const { blocks } = usePurchase(purchase);
   const availability = useExpressAvailability({
     provider: "inpostPay",
     projectID,
@@ -574,7 +574,7 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
     merchantClientId.length === 0
   ) {
     // No button, and a line only when there is something to say.
-    return news == null && phase === "idle" ? null : <ExpressStatus phase={phase} purchase={purchase} />;
+    return blocks.length === 0 && phase === "idle" ? null : <ExpressStatus phase={phase} purchase={purchase} />;
   }
 
   const bindingPlace: InPostBindingPlace =

@@ -38,6 +38,8 @@ export function useWallet({ method, items, isAvailable, isCart: isCartOfSite = f
   const purchase = purchaseOf(isCart ? undefined : `bitsnap-button-order:${items.map(({ id }) => id).sort().join()}`);
   const { isOpen } = usePurchase(purchase);
   const pressed = React.useRef<Element>(null);
+  /** The purchase of the last press. */
+  const pressedFor = React.useRef<string>(undefined);
   const priceRound = useCheckoutStore((state) => state.priceRound);
   const { country, couponCode: code, selectedDeliveryMethod: deliveryMethod, postalCode: postCode, email } = getCheckoutSelection();
   const lines = items.map(({ id, quantity }) => ({ id, quantity }));
@@ -68,6 +70,7 @@ export function useWallet({ method, items, isAvailable, isCart: isCartOfSite = f
       if (purchase.view().isOpen) return undefined;
       purchase.say(undefined);
       pressed.current = document.activeElement;
+      pressedFor.current = purchase.id();
       return startWalletSession({ projectID, locale, items: lines, quote: opensWith, isCart, purchase, method, email, onEnd });
     },
     /** The sheet is gone: whoever listens to the page hears what became of the payment. */
@@ -76,7 +79,7 @@ export function useWallet({ method, items, isAvailable, isCart: isCartOfSite = f
     explain(error: unknown) {
       const why = failureOf(error);
       if (why === "busy" || why === "unknown") return;
-      purchase.say(why);
+      purchase.say(why, pressedFor.current);
       if (ASKS_PRICES.has(why)) useCheckoutStore.getState().askPricesAgain();
     },
   } as const;

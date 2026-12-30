@@ -298,23 +298,32 @@ export type CheckoutTexts = {
   walletNewPrice: string;
   /** The shop took the chosen delivery off while the sheet was open, so nothing was charged. */
   walletMethodGone: string;
-  /** The purchase is paid, and another payment of it can still go through. */
-  walletPaidWithOpen: string;
+  /** Beside what is paid or placed: another payment can still go through. */
+  walletMayPass: string;
+  /** Or the buyer has paid it, and it waits to be confirmed. */
+  walletAcceptedToo: string;
   /** Two payments of one purchase went through. */
   walletPaidTwice: string;
   /** The gateway has the payment of a wallet for a while, and the bank has not confirmed it. */
   walletUnconfirmed: string;
   /** The purchase is paid, and a second order waits for a transfer or for cash on delivery. */
   walletPaidAndPlaced: string;
+  /** Both, after two payments. */
+  walletPaidTwiceAndPlaced: string;
   /** An order to be paid by transfer or on delivery is placed. */
   walletPlaced: string;
-  /** And an online payment of the same purchase can still go through. */
-  walletPlacedWithOpen: string;
+  /** And more than one. */
+  walletPlacedTwice: string;
   /** Link to such an order. */
   walletOrder: string;
   /** What a payment is called where it is named: a card, or one with no better name. */
   paymentCard: string;
   paymentOnline: string;
+  /** What each payment of a list came to: "Card, 12:31 · paid". */
+  paymentPaid: string;
+  paymentLater: string;
+  paymentAccepted: string;
+  paymentOpen: string;
   /** Apple's sheet, under the field with a code that does not work for this cart. */
   walletCodeInvalid: string;
   /** The same place, when the code could not be checked. */
@@ -507,17 +516,24 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletDeliveryReplaced: "The delivery you chose earlier isn't available here.",
     walletNewPrice: "The price has changed, so we didn't charge you. The new total is {amount}. Close this window and pay again.",
     walletMethodGone: "This delivery option is no longer available, so we didn't charge you. Choose another one and pay again.",
-    walletPaidWithOpen: "This purchase is already paid. The other payment can still go through, so don't complete it.",
+    walletMayPass: "Another payment can still go through, so don't complete it.",
+    walletAcceptedToo: "Another payment was accepted and is waiting to be confirmed. Don't pay again.",
     walletPaidTwice: "This purchase was paid for more than once. Contact the shop to get the extra payment back.",
     walletUnconfirmed: "The bank hasn't confirmed this payment yet. Check it again before you pay another way.",
     walletPaidAndPlaced:
-      "This purchase is already paid. You also have a second order for it, to be paid later. Contact the shop to say which one to keep.",
+      "This purchase is already paid. You also have an order for it to be paid later. Contact the shop to say which one to keep.",
+    walletPaidTwiceAndPlaced:
+      "This purchase was paid for more than once, and you also have an order for it to be paid later. Contact the shop about the extra payment and that order.",
     walletPlaced: "Your order is placed. You'll pay for it later.",
-    walletPlacedWithOpen:
-      "Your order is placed and you'll pay for it later. The payment you started can still go through, so don't complete it.",
+    walletPlacedTwice:
+      "You have more than one order for this purchase, each to be paid later. If you want only one, contact the shop.",
     walletOrder: "View order",
     paymentCard: "Card",
     paymentOnline: "Online payment",
+    paymentPaid: "paid",
+    paymentLater: "to be paid later",
+    paymentAccepted: "waiting to be confirmed",
+    paymentOpen: "may still go through",
     walletSubtotal: "Subtotal",
     expressConfirmed: "Payment confirmed. Thank you!",
     expressFailed: "The payment didn't go through. You can pay again.",
@@ -696,17 +712,24 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletDeliveryReplaced: "Wybrana wcześniej dostawa nie jest tu dostępna.",
     walletNewPrice: "Cena się zmieniła, więc nic nie pobraliśmy. Nowa kwota to {amount}. Zamknij to okno i zapłać jeszcze raz.",
     walletMethodGone: "Ta dostawa nie jest już dostępna, więc nic nie pobraliśmy. Wybierz inną i zapłać jeszcze raz.",
-    walletPaidWithOpen: "Te zakupy są już opłacone. Druga płatność może jeszcze przejść, więc jej nie kończ.",
+    walletMayPass: "Inna płatność może jeszcze przejść, więc jej nie kończ.",
+    walletAcceptedToo: "Inna płatność została przyjęta i\u00a0czeka na potwierdzenie. Nie płać jeszcze raz.",
     walletPaidTwice: "Te zakupy są opłacone więcej niż raz. Napisz do sklepu w\u00a0sprawie zwrotu nadpłaty.",
     walletUnconfirmed: "Bank jeszcze nie potwierdził tej płatności. Sprawdź ją jeszcze raz, zanim zapłacisz inaczej.",
     walletPaidAndPlaced:
-      "Te zakupy są już opłacone. Masz też drugie zamówienie na nie, z\u00a0płatnością później. Napisz do sklepu, które z\u00a0nich zostawić.",
+      "Te zakupy są już opłacone. Masz na nie też zamówienie z\u00a0płatnością później. Napisz do sklepu, które zostawić.",
+    walletPaidTwiceAndPlaced:
+      "Te zakupy są opłacone więcej niż raz, a\u00a0masz na nie też zamówienie z\u00a0płatnością później. Napisz do sklepu w\u00a0sprawie zwrotu nadpłaty i\u00a0tego zamówienia.",
     walletPlaced: "Zamówienie jest złożone. Zapłacisz za nie później.",
-    walletPlacedWithOpen:
-      "Zamówienie jest złożone i\u00a0zapłacisz za nie później. Zaczęta płatność może jeszcze przejść, więc jej nie kończ.",
+    walletPlacedTwice:
+      "Masz więcej niż jedno zamówienie na te zakupy, każde z\u00a0płatnością później. Jeśli chcesz tylko jedno, napisz do sklepu.",
     walletOrder: "Zobacz zamówienie",
     paymentCard: "Karta",
     paymentOnline: "Płatność online",
+    paymentPaid: "opłacone",
+    paymentLater: "do zapłaty później",
+    paymentAccepted: "czeka na potwierdzenie",
+    paymentOpen: "może jeszcze przejść",
     walletSubtotal: "Produkty razem",
     expressConfirmed: "Płatność potwierdzona. Dziękujemy!",
     expressFailed: "Płatność się nie udała. Możesz zapłacić jeszcze raz.",

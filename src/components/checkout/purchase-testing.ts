@@ -30,52 +30,52 @@ export type FakeAttempt = {
 
 const DAY_MS = 24 * 60 * 60_000;
 const WALLETS = ["apple_pay", "google_pay"];
+const age = ({ at }: FakeAttempt) => Date.now() - at;
 const isPending = ({ state }: FakeAttempt) => state === State.UNKNOWN || state === State.OPEN;
-const isLive = (one: FakeAttempt) => isPending(one) || one.state === State.ACCEPTED || one.state === State.PLACED;
+/** It took money, or can still take it. */
+const isUnknown = (one: FakeAttempt) => (isPending(one) || one.state === State.ACCEPTED) && age(one) < 30 * DAY_MS;
+const isLive = (one: FakeAttempt) => isUnknown(one) || one.state === State.PLACED;
 /** The buyer may go on beside it once they have read of it. */
-const isAcceptable = (one: FakeAttempt) =>
-  one.state === State.PLACED || (isPending(one) && (one.isStopAsked || Date.now() - one.at >= DAY_MS));
+const isAcceptable = (one: FakeAttempt) => one.state === State.PLACED || (isPending(one) && (one.isStopAsked || age(one) >= DAY_MS));
 
 /** `purchase/news.ts`, for a buyer who is in the cart. */
 export function newsOf(attempts: readonly FakeAttempt[], about?: string) {
-  const NOBODY = { isHeld: false, accept: [] as FakeAttempt[], canCheck: false, canPayAnotherWay: false };
-  const say = (news: News, about: FakeAttempt[], can: Partial<typeof NOBODY> = {}) => ({ ...NOBODY, isHeld: true, news, about, ...can });
-  const inState = (...states: State[]) => attempts.filter(({ state }) => states.includes(state));
-  const age = ({ at }: FakeAttempt) => Date.now() - at;
-  const [paid, placed, accepted] = [inState(State.PAID), inState(State.PLACED), inState(State.ACCEPTED)];
-  const goingOn = [
-    ...accepted,
-    ...inState(State.OPEN, State.UNKNOWN).filter(
-      (one) => age(one) < DAY_MS && !(one.method === "blik" && one.finishUrl == null && age(one) >= 5 * 60_000),
-    ),
-  ];
-  if (paid.length > 1) return say(News.PAID_TWICE, paid);
-  if (paid.length === 1) {
-    if (goingOn.length > 0) return say(News.PAID_WITH_OPEN, goingOn, { canCheck: true });
-    const other = placed.filter(({ orderId }) => orderId !== paid[0]!.orderId);
-    return other.length > 0 ? say(News.PAID_AND_PLACED, [paid[0]!, ...other]) : say(News.PAID, paid);
+  const inState = (state: State) => attempts.filter((one) => one.state === state);
+  const [paid, placed, open] = [inState(State.PAID), inState(State.PLACED), attempts.filter(isUnknown)];
+  const isBought = paid.length + placed.length > 0;
+  const accepted = open.filter(({ state }) => state === State.ACCEPTED);
+  const holding = open.filter((one) => !isAcceptable(one));
+  const waiting = holding.find(({ state }) => state !== State.ACCEPTED);
+  const isYoung = waiting != null && waiting.finishUrl == null && age(waiting) < 45_000;
+  const isAll = accepted.length === open.length;
+
+  const bought = () => {
+    if (paid.length > 1) return placed.length > 0 ? News.PAID_TWICE_AND_PLACED : News.PAID_TWICE;
+    if (paid.length === 1) return placed.length > 0 ? News.PAID_AND_PLACED : News.PAID;
+    return placed.length > 1 ? News.PLACED_TWICE : News.PLACED;
+  };
+  const waits = ({ finishUrl, isCardRefused, state, method }: FakeAttempt) => {
+    if (finishUrl != null) return isCardRefused ? News.PAGE : News.BANK;
+    if (state === State.OPEN && WALLETS.includes(method)) return isYoung ? News.CONFIRMING : News.UNCONFIRMED;
+    return isYoung ? News.CHECKING : News.UNCHECKED;
+  };
+  const news: News[] = isBought ? [bought()] : [];
+  if (open.length > 0) {
+    if (isBought) news.push(isAll ? News.ACCEPTED_TOO : News.MAY_PASS);
+    else if (accepted.length > 0) news.push(News.ACCEPTED, ...(isAll ? [] : [News.MAY_PASS]));
+    else news.push(...(waiting != null ? [waits(waiting)] : []), ...(open.some(isAcceptable) ? [News.WARNED] : []));
   }
-  if (accepted.length > 0) return say(News.ACCEPTED, accepted, { canCheck: true });
-  const inTheWay = attempts.filter(isLive);
-  const waiting = inTheWay.find((one) => !isAcceptable(one));
-  const free = { isHeld: false, accept: inTheWay };
-  const unsure = inTheWay.filter(({ state }) => state !== State.PLACED);
-  if (placed.length > 0 && unsure.length > 0)
-    return say(News.PLACED_WITH_OPEN, [...placed, ...unsure], { canCheck: true, ...(waiting != null ? { canPayAnotherWay: true } : free) });
-  if (waiting != null) {
-    const act = { canCheck: true, canPayAnotherWay: true };
-    if (waiting.finishUrl != null) return say(waiting.isCardRefused ? News.PAGE : News.BANK, [waiting], act);
-    const isKnown = waiting.state === State.OPEN && WALLETS.includes(waiting.method);
-    return age(waiting) < 45_000
-      ? say(isKnown ? News.CONFIRMING : News.CHECKING, [waiting])
-      : say(isKnown ? News.UNCONFIRMED : News.UNCHECKED, [waiting], act);
-  }
-  if (unsure.length > 0) return say(News.WARNED, unsure, { ...free, canCheck: true });
-  if (placed.length > 0) return say(News.PLACED, placed, free);
   const last = attempts.find(({ id }) => id === about);
-  if (last?.state === State.ENDED) return say(News.ENDED, [last], { isHeld: false });
-  if (last?.state === State.REFUSED) return say(News.FAILED, [last], { isHeld: false });
-  return { ...NOBODY, news: News.NOTHING, about: [] };
+  const isEnd = news.length === 0 && (last?.state === State.ENDED || last?.state === State.REFUSED);
+  const isHeld = paid.length > 0 || holding.length > 0;
+  return {
+    news: isEnd ? [last.state === State.ENDED ? News.ENDED : News.FAILED] : news,
+    about: isEnd ? [last] : [...paid, ...placed, ...open],
+    isHeld,
+    accept: isHeld ? [] : [...placed, ...open].filter(isAcceptable),
+    check: isYoung && !isBought ? [] : open,
+    end: paid.length > 0 || accepted.length > 0 || isYoung ? [] : holding,
+  };
 }
 
 export const proto = <T extends DescMessage>(schema: T, init: MessageInitShape<T>) =>
@@ -130,7 +130,7 @@ export class FakePurchases {
 
   answer(id: string, about?: string) {
     const attempts = this.of(id);
-    const { news, about: told, accept, ...can } = newsOf(attempts, about);
+    const { news, about: told, accept, check, end, isHeld } = newsOf(attempts, about);
     const settled = attempts.filter(({ state }) => state === State.PAID || state === State.PLACED);
     const isOver = settled.length > 0 || attempts.some(({ state }) => state === State.ACCEPTED);
     const minute = ({ at }: FakeAttempt) => Math.floor(at / 60_000);
@@ -139,7 +139,9 @@ export class FakePurchases {
       news,
       aboutAttemptIds: told.map(({ id }) => id),
       acceptAttemptIds: accept.map(({ id }) => id),
-      ...can,
+      checkAttemptIds: check.map(({ id }) => id),
+      endAttemptIds: end.map(({ id }) => id),
+      isHeld,
       settled: settled
         .filter(({ orderId }, at) => settled.findIndex((one) => one.orderId === orderId) === at)
         .map(({ orderId, lines = [], code: couponCode }) => ({ orderId, lines, couponCode })),

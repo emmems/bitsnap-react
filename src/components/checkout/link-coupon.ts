@@ -23,20 +23,15 @@ export const LINK_COUPON_RESTORED_EVENT = "bitsnap:link-coupon-restored";
 
 /** An order was paid and the cart no longer has what it was made of, with the code it was paid with. */
 export const CART_PAID_EVENT = "bitsnap:cart-paid";
-/** `own`: the buyer or the site typed the same code later, so another link does not replace it. */
-type Mark = { projectID: string; code: string; at: number; own?: true };
+/** `since`: when the visit that brought it began. `own`: the buyer or the site typed the same code later, so another link does not replace it. */
+type Mark = { projectID: string; code: string; at: number; since: number; own?: true };
 
 function readMark(projectID: string): Mark | undefined {
   try {
     const mark = JSON.parse(localStorage.getItem(MARK_KEY) ?? "null") as Partial<Mark> | null;
-    return mark?.projectID === projectID && typeof mark.code === "string"
-      ? {
-          projectID,
-          code: mark.code,
-          at: typeof mark.at === "number" ? mark.at : 0,
-          ...(mark.own === true ? { own: true as const } : {}),
-        }
-      : undefined;
+    if (mark?.projectID !== projectID || typeof mark.code !== "string") return undefined;
+    const { code, at = 0, since = at, own } = mark;
+    return { projectID, code, at, since, ...(own === true ? { own } : {}) };
   } catch {
     return undefined;
   }
@@ -59,7 +54,10 @@ export const isLinkCoupon = (projectID: string, code: string | undefined): boole
   code != null && readMark(projectID)?.code === code;
 
 function remember(projectID: string, code: string, since = Date.now()): void {
-  localStorage.setItem(MARK_KEY, JSON.stringify({ projectID, code, at: Date.now() } satisfies Mark));
+  // Another tab can have begun a later visit with the same code.
+  const before = readMark(projectID);
+  const newest = before?.code === code ? Math.max(before.since, since) : since;
+  localStorage.setItem(MARK_KEY, JSON.stringify({ projectID, code, at: Date.now(), since: newest } satisfies Mark));
   sessionStorage.setItem(visitKey(projectID), code);
   sessionStorage.setItem(sinceKey(projectID), String(since));
 }
@@ -162,13 +160,15 @@ export function adoptLinkCoupon(projectID: string, cart: StoredCode, { readsAddr
 }
 
 /**
- * The buyer took the code of a link off (`tell`: the page around the cart hears it), or paid with it: a reload, the next
- * page or the next order must not bring it back. `false`, and nothing happens, for a code no link put in the cart.
+ * The buyer took the code of a link off (`tell`: the page around the cart hears it), or made an order with it that is paid
+ * (`usedAt`): a reload, the next page or the next order must not bring it back. `false`, and nothing happens, for a code no
+ * link put in the cart, and for one of a visit that began after that order.
  */
-export function forgetLinkCoupon(projectID: string, code: string | undefined, { tell }: { tell: boolean }): boolean {
+export function forgetLinkCoupon(projectID: string, code: string | undefined, { tell, usedAt = Infinity }: { tell: boolean; usedAt?: number }): boolean {
   if (typeof window === "undefined" || code == null || !isLinkCoupon(projectID, code)) return false;
+  const mark = readMark(projectID);
   // Paid with a code the buyer or the site set: it stays, as it does without a link.
-  if (!tell && readMark(projectID)?.own === true) return false;
+  if (!tell && (mark?.own === true || (mark?.since ?? 0) > usedAt)) return false;
   try {
     localStorage.removeItem(MARK_KEY);
     dropVisit(projectID);
