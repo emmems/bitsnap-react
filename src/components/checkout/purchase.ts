@@ -234,7 +234,7 @@ const unknownOf = (one: KeptPurchase) => paymentsOf(one, statusOf(one).about).fi
 const outcomeOf = (one: KeptPurchase) => paymentsOf(one, statusOf(one).about).filter(isBought).map(({ id, state }) => `${id}:${state}`);
 const isShown = (one: KeptPurchase) => outcomeOf(one).every((what) => one.shown?.includes(what));
 /** Nothing more can happen to it, and the buyer has read how it ended. An order that waits can still be paid or canceled. */
-const isDone = (one: KeptPurchase) => isOver(one) && !isIn(one, State.PLACED) && unknownOf(one).length === 0 && isShown(one);
+const isDone = (one: KeptPurchase) => isOver(one) && one.sent.length === 0 && !isIn(one, State.PLACED) && unknownOf(one).length === 0 && isShown(one);
 /** No other payment starts. Who emptied the cart after they had paid may buy something else. */
 const holds = (one: KeptPurchase) => {
   const { isHeld, news } = statusOf(one);

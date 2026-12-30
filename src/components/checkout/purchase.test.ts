@@ -905,6 +905,29 @@ describe("what the buyer reads and may do", () => {
       ]);
     });
 
+    it("beside one that is paid, and the next purchase begins: the server is asked until it tells of both", async () => {
+      const { here, shop } = world();
+      const id = start(here, shop);
+      shop.canEnd = false;
+      await pass(60_000, 5000);
+      await here.purchase.payAnotherWay();
+      const { acceptedAttemptIds } = here.purchase.start("inpost_pay")!.request;
+      shop.take(id, { id: "a_2", orderId: "i_1", method: "inpost_pay", state: State.OPEN }, acceptedAttemptIds);
+      shop.live().find(({ method }) => method === "revolut_pay")!.state = State.PAID;
+      await here.purchase.look();
+      assert.equal(here.news(), "paid mayPass");
+      shop.isDown = true;
+      here.purchase.confirmed(id, "inpost_pay", { orderId: "i_1" });
+      assert.equal(here.news(), "paidTwice");
+      cart.appendLocalCartLines([{ id: "cup", quantity: 1 }]);
+      assert.ok(here.purchase.start("page"));
+      shop.isDown = false;
+      shop.attempt("a_2")!.state = State.PAID;
+      await pass(61_000, 5000);
+      assert.ok(shop.heard.some(({ orderId }) => orderId === "i_1"));
+      assert.deepEqual(here.kept().flatMap(({ sent }) => sent), []);
+    });
+
     it("and the server knows it already: nothing changes", async () => {
       const { here, shop } = world();
       const id = start(here, shop);
@@ -1281,8 +1304,19 @@ describe("two tabs and one buyer who does anything", () => {
           if (count(inCart) !== count(pieces)) fail(`the cart has ${count(inCart)} and not ${count(pieces)} of ${PRODUCTS.join()}`);
           if ((cart.storedCoupon.read() != null) !== (visit != null)) fail(`the code of ${visit == null ? "a visit that was paid is in the cart" : "this visit is gone"}`);
         }
+        /** The buyer reads the screens before they press something. */
+        function readScreens() {
+          for (const each of tabs) {
+            if (!each.isDrawn || !each.isVisible) continue;
+            for (const { news, payments } of each.purchase.view().blocks) {
+              if (news[0] === "asking") continue;
+              for (const { id, state } of payments) read.add(`${(shop.attempt(id) ?? shop.all().find((one) => one.orderId === id || (one.method === id && one.state === State.PAID)))?.id ?? id}:${state}`);
+            }
+          }
+        }
         /** What every open drawer says, against what is true at the shop. */
         function checkScreens() {
+          readScreens();
           for (const each of tabs) {
             const { blocks, isOpen, refusal, check, end } = each.purchase.view();
             for (const { news, payments } of blocks) {
@@ -1297,7 +1331,6 @@ describe("two tabs and one buyer who does anything", () => {
               if (/ended|failed/.test(news[0]!) && ![State.ENDED, State.REFUSED, State.PAID].includes(really[0] as 2)) fail(`"${news[0]}" about a payment that is ${really[0]}`);
               if (news[0] === "ended" && really[0] === State.REFUSED) fail("a refusal is no cancellation");
               if (/^paidTwice/.test(news[0]!) !== payments.filter(({ state }) => state === State.PAID).length > 1) fail(`"${news[0]}" about ${JSON.stringify(payments)}`);
-              if (each.isDrawn && each.isVisible) payments.forEach(({ id, state }, i) => read.add(`${meant[i]?.id ?? id}:${state}`));
             }
             const isOver = (id: string) => shop.of(id).some(({ state }) => state === State.PAID || state === State.PLACED) && each.kept().some((one) => one.id === id && one.sent.length === 0);
             if (isOpen && blocks.length > 0 && blocks.every(({ id, news }) => /^(paid|placed)/.test(news[0]!) && isOver(id))) fail("a purchase that is over holds the next one");
@@ -1327,7 +1360,7 @@ describe("two tabs and one buyer who does anything", () => {
           if (what === "add") add(one(PRODUCTS));
           if (what === "take out") takeOut(one(PRODUCTS));
           // Nobody presses, opens a link and presses again within a second, which is all that the server tells of a time.
-          if (what === "express") await pass(1100);
+          if (what === "express") (await pass(1100), readScreens());
           // Another tab can be late, but a page that loads reads what the browser has.
           if (what === "reload") await pass(lagMs);
           if (what === "link") (await pass(1100), link(), await pass(1100));
@@ -1337,7 +1370,7 @@ describe("two tabs and one buyer who does anything", () => {
           // Not awaited: the other tab goes on meanwhile.
           if (what === "pay" && tab.sessions.length > 0) pay(tab, one(tab.sessions));
           // The buyer read the warning and pays all the same.
-          if (what === "again" && isWarned()) (tab.openDrawer(), tab.come(), pay(tab, tab.openSheet()));
+          if (what === "again" && isWarned()) (tab.openDrawer(), tab.come(), readScreens(), pay(tab, tab.openSheet()));
           if (what === "check") void tab.purchase.check();
           if (what === "other") void tab.purchase.payAnotherWay();
           if (what === "drawer") tab.isDrawn ? tab.closeDrawer() : tab.openDrawer();
@@ -1380,6 +1413,8 @@ describe("two tabs and one buyer who does anything", () => {
               handed.set(id, handed.get(started.key)!);
               const [live, young] = [shop.live().map(({ id }) => id), shop.young()];
               const why = shop.take(purchaseId, { id: `a_${id}`, orderId: id, method: "revolut_pay", state: State.OPEN, lines, code }, acceptedAttemptIds);
+              // The payment goes on only with the shop's answer, and then the adapter says so (`cart-adapter.ts`).
+              if (why == null && started.isAgain) tab.purchase.changed();
               if (why == null && live.length > 0) (shop.second.push({ id: `a_${id}`, live, young, accepted: acceptedAttemptIds }), expressOf.set(id, purchaseId));
             }
           }
