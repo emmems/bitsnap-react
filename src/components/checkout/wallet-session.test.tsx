@@ -187,9 +187,33 @@ const refuse = (code: string, message: string) => () => refusal(code, message);
 const roots: { unmount: () => void }[] = [];
 const original = { log: console.log, error: console.error, warn: console.warn };
 const setTimer = globalThis.setTimeout;
+const stopTimer = globalThis.clearTimeout;
 const realNow = Date.now;
-/** The seconds of the time limits pass in milliseconds. */
-const FASTER = 200;
+/**
+ * The clock of the page: it goes on by TICK in each turn of `settle`, and not with the time of the computer. On a busy
+ * one a pause of 50 ms would else be 10 s for the page, and the test would miss what it said meanwhile.
+ */
+const TICK = 800;
+const TURN = 4;
+let clock: { now: number; timers: Set<{ at: number; run: () => void }>; stop: () => void };
+function startClock() {
+  const timers: (typeof clock)["timers"] = new Set();
+  const ticker = setInterval(() => {
+    clock.now += TICK;
+    for (const timer of [...timers].filter(({ at }) => at <= clock.now).sort((a, b) => a.at - b.at)) {
+      if (timers.delete(timer)) timer.run();
+    }
+  }, TURN);
+  clock = { now: realNow(), timers, stop: () => clearInterval(ticker) };
+  Date.now = () => clock.now;
+  globalThis.setTimeout = ((run: () => void, ms = 0) => {
+    if (ms < TICK) return setTimer(run, 1);
+    const timer = { at: clock.now + ms, run };
+    timers.add(timer);
+    return timer;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((timer: never) => void (timers.delete(timer) || stopTimer(timer))) as typeof clearTimeout;
+}
 
 beforeEach(() => {
   isSent = false;
@@ -215,9 +239,7 @@ beforeEach(() => {
   cart.walletAvailability.reset();
   cart.setProjectID(TEST_KEY);
   console.log = console.error = console.warn = () => {};
-  const start = realNow();
-  Date.now = () => start + (realNow() - start) * FASTER;
-  globalThis.setTimeout = ((run: () => void, ms = 0) => setTimer(run, ms / FASTER)) as typeof setTimeout;
+  startClock();
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     const method = String(input).split("?")[0]!.split("/").at(-1)!;
     const how = broken[method];
@@ -287,7 +309,9 @@ afterEach(async () => {
   await settle(3);
   Object.assign(console, original);
   await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  clock.stop();
   globalThis.setTimeout = setTimer;
+  globalThis.clearTimeout = stopTimer;
   Date.now = realNow;
   page.win.document.body.innerHTML = "";
 });
@@ -296,7 +320,7 @@ afterEach(async () => {
 const tellTabs = () => React.act(async () => void page.win.dispatchEvent(new page.win.StorageEvent("storage", { key: "bitsnap-purchase" })));
 const settle = (turns = 20) =>
   React.act(async () => {
-    for (let turn = 0; turn < turns; turn++) await new Promise((r) => setTimer(r, 4));
+    for (let turn = 0; turn < turns; turn++) await new Promise((r) => setTimer(r, TURN));
   });
 
 const MUGS = { id: "line", productID: "mug", quantity: 2 };
