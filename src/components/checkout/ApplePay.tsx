@@ -110,7 +110,7 @@ function ApplePayButtonComponent({
     queryFn: async () => (await walletAvailability.shop(currentProjectID() ?? "")).merchantName ?? null,
     enabled: isAvailable,
   });
-  const { quote, place, purchase, isAlone, start, leave, explain, text } = useWallet({ method: "apple_pay", items, isAvailable, isCart });
+  const { quote, place, approach, purchase, isAlone, start, leave, explain, text } = useWallet({ method: "apple_pay", items, isAvailable, isCart });
   if (!isAvailable) {
     return null;
   }
@@ -257,7 +257,7 @@ function ApplePayButtonComponent({
   const ApplePayButton = appleButtonComponent();
   return (
     <>
-      <span {...waitingPlace(place)}>
+      <span {...waitingPlace(place, approach)}>
         <ApplePayButton
           style={style}
           buttonStyle={colorType}

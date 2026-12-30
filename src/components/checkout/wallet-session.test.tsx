@@ -371,6 +371,11 @@ async function show(wallet: Wallet, items = CART, isCart = true) {
     await React.act(async () => usable()!.click());
     await settle();
   };
+  /** The pointer or the focus comes to the button. */
+  const come = async (how: string) => {
+    await React.act(async () => void usable()!.dispatchEvent(new page.win.Event(how, { bubbles: true })));
+    await settle(3);
+  };
   const isApple = wallet === "Apple Pay";
   /** The buyer picks something in the open sheet; what the sheet is told. */
   const pickAddress = async (countryCode: string, postalCode = "10115") => {
@@ -400,7 +405,7 @@ async function show(wallet: Wallet, items = CART, isCart = true) {
     });
     await settle();
   };
-  return { action, isUsable: () => usable() != null, said, press, pay, leave, pickAddress: (country: string) => React.act(() => pickAddress(country)) };
+  return { action, come, isUsable: () => usable() != null, said, press, pay, leave, pickAddress: (country: string) => React.act(() => pickAddress(country)) };
 }
 
 for (const wallet of WALLETS) {
@@ -660,6 +665,23 @@ for (const wallet of WALLETS) {
         assert.equal(google_.request.transactionInfo.totalPrice, "50.00");
       }
     });
+
+    for (const how of ["pointerover", "focusin"]) {
+      it(`the price is asked again on the way to the button (${how}), and not twice in a moment`, async () => {
+        store({ products: [{ ...MUGS, productID: "book" }] });
+        const { press, pay, come } = await show(wallet, [{ id: "book", name: "E-book", price: 2500, quantity: 2 }]);
+        addedMinor = 1000;
+        const before = asked.length;
+        await come(how);
+        await come(how);
+        assert.equal(asked.length, before + 1);
+        await press();
+        const shown = wallet === "Google Pay" ? google_.request.transactionInfo.totalPrice : apple.request.total.amount;
+        assert.equal(Number(shown), 54);
+        await pay();
+        assert.deepEqual(charges.map(({ shownTotalMinor }) => shownTotalMinor), [5400]);
+      });
+    }
 
     for (const [reason, text] of [["price_changed", PRICE], ["incorrect_delivery_method", METHOD], ["product_not_available", FAILED]] as const) {
       it(`the server refuses with ${reason}, and the text says why`, async () => {

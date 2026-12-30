@@ -10,6 +10,8 @@ import { failureOf, quoteWallet, startWalletSession, type WalletQuote } from "./
 
 /** A total is asked again while the page is in sight. One that is older than this was not seen for a while. */
 const ASK_AGAIN_MS = 60_000;
+/** And on the way to the button: the sheet of goods that are not sent cannot show a price that changed since it opened. */
+const FRESH_MS = 5_000;
 const OLD_MS = 90_000;
 
 /** After these the cart shows a price that is not true any more. */
@@ -40,7 +42,7 @@ export function useWallet({ method, items, isAvailable, isCart: isCartOfSite = f
   const { country, couponCode: code, selectedDeliveryMethod: deliveryMethod, postalCode: postCode, email } = getCheckoutSelection();
   const lines = items.map(({ id, quantity }) => ({ id, quantity }));
   const choice = { code: code || undefined, country, deliveryMethod, postCode };
-  const { data, isPlaceholderData, isFetching, dataUpdatedAt } = useQuery({
+  const { data, isPlaceholderData, isFetching, dataUpdatedAt, refetch } = useQuery({
     queryKey: ["wallet-quote", projectID, lines, choice, locale, priceRound],
     queryFn: (): Promise<WalletQuote | "none"> => quoteWallet(projectID, lines, choice, locale).catch(() => "none" as const),
     placeholderData: keepPreviousData,
@@ -59,6 +61,8 @@ export function useWallet({ method, items, isAvailable, isCart: isCartOfSite = f
     isAlone: !isInCart,
     /** `waiting`: the total is being asked, or a payment is open. `off`: no total can be had; the checkout works. */
     place: data === undefined || isPlaceholderData || isOld || isOpen ? "waiting" : quote == null ? "off" : "ready",
+    /** The pointer or the focus comes to the button. */
+    approach: () => void (isAvailable && !isFetching && Date.now() - dataUpdatedAt > FRESH_MS && refetch()),
     /** The payment that a press starts, `undefined` when another one was started meanwhile. */
     start(opensWith: WalletQuote, onEnd?: (end: "paid" | "failed") => void) {
       if (purchase.view().isOpen) return undefined;
@@ -82,5 +86,7 @@ export function useWallet({ method, items, isAvailable, isCart: isCartOfSite = f
  * Around a wallet button. While it waits nothing in it can be used, and it keeps its place, dimmed like the cart's own row.
  * The wrapper is dimmed and not the button: Apple's component ignores an opacity it is given.
  */
-export const waitingPlace = (place: "ready" | "waiting" | "off") =>
-  place === "waiting" ? { inert: true, style: { display: "grid", opacity: 0.5 } } : { style: { display: "contents" } };
+export const waitingPlace = (place: "ready" | "waiting" | "off", approach?: () => void) =>
+  place === "waiting"
+    ? { inert: true, style: { display: "grid", opacity: 0.5 } }
+    : { onPointerEnter: approach, onFocus: approach, style: { display: "contents" } };

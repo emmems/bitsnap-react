@@ -86,7 +86,7 @@ function GooglePayButtonComponent({
   const instrument = useInstrumentContext();
   const { data: shop } = useQuery({ queryKey: ["google-pay-shop"], queryFn: getGooglePayShop });
   const wallet = useWallet({ method: "google_pay", items, isAvailable: shop != null, isCart });
-  const { quote, place, purchase, isAlone, start, leave: show, explain, text, locale } = wallet;
+  const { quote, place, approach, purchase, isAlone, start, leave: show, explain, text, locale } = wallet;
   /** The payment of the open sheet, and where the buyer finishes it once the sheet is gone. */
   const payment = React.useRef<WalletSession>(undefined);
   const finishAt = React.useRef<string>(undefined);
@@ -153,7 +153,7 @@ function GooglePayButtonComponent({
   return (
     <>
     <React.Suspense fallback={null}>
-      <span {...waitingPlace(place)}>
+      <span {...waitingPlace(place, approach)}>
         <GooglePayButton
           buttonSizeMode={buttonSizeMode}
           buttonColor={buttonColor}
