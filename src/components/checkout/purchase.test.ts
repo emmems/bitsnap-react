@@ -1227,6 +1227,19 @@ describe("two tabs that write at the same moment", () => {
   });
 });
 
+it("two orders that wait, and then one of them is paid while the other is with the bank", async () => {
+  const { here, shop } = world();
+  const id = here.purchase.start()!.request.purchaseId;
+  shop.take(id, { id: "a_1", orderId: "o_1", method: "bank_transfer", state: State.PLACED });
+  shop.take(id, { id: "a_2", orderId: "o_2", method: "bank_transfer", state: State.PLACED }, ["a_1"]);
+  await here.purchase.look();
+  assert.equal(here.news(), "placedTwice");
+  shop.attempt("a_1")!.state = State.PAID;
+  shop.attempt("a_2")!.state = State.ACCEPTED;
+  await here.purchase.look();
+  assert.equal(here.news(), "paid acceptedToo");
+});
+
 describe("two tabs and one buyer who does anything", () => {
   /** A small generator, so a sequence that fails can be run again by its number. */
   const random = (seed: number) => () => {
