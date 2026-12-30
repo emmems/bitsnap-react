@@ -180,9 +180,9 @@ export async function startProviderForCart(
   });
   // A refusal leaves the open payment with what it was made for.
   if (result.ok && started?.isAgain) purchase?.changed();
-  // The payment is open now, or the shop said why not.
+  // The payment is open now. Without an answer nobody can pay it: its window needs what the answer brings.
   if (result.ok) void purchase?.look();
-  else if (started != null) void purchase?.refused(result.code, started.key);
+  else if (started != null) void purchase?.refused(result.code, started.key, true);
   // The buyer pays in the provider's own window: no page of Bitsnap reports it.
   if (result.ok) {
     const { currency, lines } = result.value.snapshot;

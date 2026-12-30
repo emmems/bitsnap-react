@@ -635,9 +635,9 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     },
 
     look,
-    /** The server took no order for the hand-over `key`. When it did not say so, there can be one. */
-    async refused(code: string, key: string) {
-      if (!/^(internal|network)/.test(code)) env.named(key);
+    /** There is no order for the hand-over `key`, unless the server failed without a word of it. */
+    async refused(code: string, key: string, isSure = !code.startsWith("internal")) {
+      if (isSure) env.named(key);
       if (code === "payment-open" || code === "already-paid") await look(true);
     },
     /** The buyer asks now. */
