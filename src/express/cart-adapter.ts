@@ -178,6 +178,8 @@ export async function startProviderForCart(
         { ...cart, ...started?.request },
       ),
   });
+  // A refusal leaves the open payment with what it was made for.
+  if (result.ok && started?.isAgain) purchase?.changed();
   // Revolut's payment is open now, and a refusal is about one that was.
   if (result.ok || result.code === "payment-open" || result.code === "already-paid") {
     void purchase?.look(!result.ok);

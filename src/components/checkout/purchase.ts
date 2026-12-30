@@ -184,6 +184,10 @@ const paymentsOf = ({ sent, answer = NOTHING }: KeptPurchase, about: readonly st
 /** Whether this is the payment its provider confirmed: by its order, or by its method when the order is not known. */
 const isConfirmedBy = ({ id, state }: Sent, one: Attempt) => state === State.PAID && [one.id, one.orderId, one.method].includes(id);
 
+/** Whether the answer tells of what was sent from here. */
+const isTold = (one: Sent, { attempts } = NOTHING) =>
+  attempts.some((known) => (one.state === State.PAID ? known.state === State.PAID && isConfirmedBy(one, known) : known.id === one.id));
+
 /** The server's answer. Beside a payment that it has not told of, what both come to, by the same rules. */
 function statusOf(one: KeptPurchase): Status {
   const { sent, answer = NOTHING } = one;
@@ -255,8 +259,18 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   let shownAs = "";
   /** Blocked storage: the purchase lives as long as the page, and so does the cart. */
   let memory: KeptPurchase[] | undefined;
-  /** What this tab knew last. */
+  /** What this tab knew last, and the payments that it sent. */
   let known: KeptPurchase[] = [];
+  const mine = new Set<string>();
+
+  /** A tab that writes at the same moment writes over what this one wrote: nothing of that goes back. */
+  function restored(one: KeptPurchase): KeptPurchase {
+    const before = known.find(({ id }) => id === one.id);
+    if (before == null) return one;
+    const { answer, askedAt } = isOlder(one.answer ?? NOTHING, before.answer) || (before.askedAt > one.askedAt && before.askedAt <= Date.now()) ? before : one;
+    const lost = before.sent.filter((a) => mine.has(a.id) && !one.sent.some(({ id }) => id === a.id) && !isTold(a, answer));
+    return { ...before, ...one, answer, askedAt, at: Math.max(one.at, before.at), sent: [...lost, ...one.sent] };
+  }
 
   function stored(): KeptPurchase[] {
     if (memory != null) return memory;
@@ -267,9 +281,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       // Nothing readable.
     }
     if (!Array.isArray(kept)) return (known = []);
-    // A tab that writes at the same moment does not know of a purchase that began here: it is put back.
-    const lost = known.filter((one) => one.isStarted && !isDone(one) && !kept!.some(({ id }) => id === one.id));
-    return (known = [...lost, ...kept].filter(({ at, sent }) => Date.now() - at < KEPT_MS && Array.isArray(sent)));
+    const lost = known.filter((one) => one.isStarted && (!isDone(one) || spokenOf.has(one.id)) && !kept!.some(({ id }) => id === one.id));
+    return (known = [...lost, ...kept.filter(({ sent }) => Array.isArray(sent)).map(restored)].filter(({ at }) => Date.now() - at < KEPT_MS));
   }
   function write(kept: KeptPurchase[]) {
     known = kept;
@@ -319,15 +332,13 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       // A clock that was set back is not an older question.
       if (askedAt < before.askedAt && before.askedAt <= Date.now()) return before;
       if (isOlder(answer, before.answer)) return before;
-      const isTold = (one: Sent) =>
-        answer.attempts.some((known) => (one.state === State.PAID ? known.state === State.PAID && isConfirmedBy(one, known) : known.id === one.id));
       return {
         ...before,
         ...(isIn({ answer }, State.PAID, State.PLACED) ? { isLeft: true as const } : {}),
         ...(answer.attempts.length > (before.answer?.attempts.length ?? 0) ? { at: Date.now() } : {}),
         askedAt,
         answer,
-        sent: before.sent.filter((one) => !isTold(one)),
+        sent: before.sent.filter((one) => !isTold(one, answer)),
       };
     });
 
@@ -396,7 +407,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       blocks,
       isOpen: holding.length > 0,
       check: kept.flatMap((one) => statusOf(one).check),
-      end: holding.flatMap((one) => statusOf(one).end),
+      // Ending some of them while another one stays in the way would let nobody pay.
+      end: holding.every((one) => statusOf(one).end.length > 0) ? holding.flatMap((one) => statusOf(one).end) : [],
     };
   }
 
@@ -459,13 +471,12 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     tell();
   }
 
-  /** Whether another payment than one of this method is open. */
+  /** Whether something else than a payment of this method for the same cart is open. */
   const isHeldFor = (method: string | undefined) => {
     const { isOpen, blocks, end } = view();
     if (!isOpen || isAsking) return isOpen;
-    const holding = read().filter(holds);
-    return blocks.some(({ id, payments }) =>
-      holding.some((one) => one.id === id) && payments.some((one) => (end.length === 0 || end.includes(one.id)) && one.method !== method),
+    return read().filter(holds).some((held) =>
+      held.isLeft || blocks.some(({ id, payments }) => id === held.id && payments.some((one) => (end.length === 0 || end.includes(one.id)) && one.method !== method)),
     );
   };
 
@@ -519,7 +530,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     /**
      * What a request that starts a payment names, and the name of its hand-over until the order has one; `undefined` while
      * another one is open, and the server refuses it then as well. `payment` is one that is sent now, under the id of its
-     * order; a button without one goes on with its own order. `read`: what the buyer had read when the sheet opened. A
+     * order. `isAgain`: a provider's button is pressed while its own payment is open. What that is for is `changed` only when
+     * the server goes on with it. `read`: what the buyer had read when the sheet opened. A
      * warning that came behind the sheet was read by nobody.
      */
     start(method?: string, payment?: Omit<SettledOrder, "orderId"> & { id: string; read: readonly string[] }) {
@@ -533,8 +545,9 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       refusal = undefined;
       spokenOf.clear();
       const key = payment?.id ?? env.newID("pu_");
-      env.handOver(purchaseId, isOpen ? undefined : key);
+      if (!isOpen) env.handOver(purchaseId, key);
       const at = Date.now();
+      if (payment != null) mine.add(payment.id);
       change(purchaseId, (one) => ({
         ...one,
         at,
@@ -542,12 +555,12 @@ export function createPurchase(key: string, env: PurchaseEnv) {
         ...(payment != null ? { sent: [{ id: payment.id, method: method!, at, state: State.OPEN }, ...one.sent] } : {}),
       }));
       if (payment != null) ordered(purchaseId, { orderId: payment.id, lines: payment.lines, code: payment.code });
-      return { key, request: { purchaseId, acceptedAttemptIds } };
+      return { key, isAgain: isOpen, request: { purchaseId, acceptedAttemptIds } };
     },
 
     ordered,
 
-    /** The provider changed the cart in its own app, and that is what it takes the money for. */
+    /** What the provider takes the money for is what is in the cart now: it was changed in its app, or its order was renewed. */
     changed() {
       const one = openOne();
       if (one?.isStarted) env.handOver(one.id);
@@ -567,6 +580,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       const known = its.find(isUnknown) ?? its.find(({ state }) => orderId != null || state === State.PAID);
       if (known?.state === State.PAID) return;
       const paid: Sent = { id: orderId != null ? (known?.id ?? orderId) : method, method, at: known?.at ?? Date.now(), state: State.PAID };
+      mine.add(paid.id);
       change(purchaseID, (kept) => ({
         ...kept,
         isStarted: true,
@@ -584,6 +598,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     /** The server took nothing for it. */
     drop(purchaseID: string, id: string, why: PurchaseRefusal | undefined) {
       waiting.delete(id);
+      mine.delete(id);
       refusal = why && { why, of: purchaseID };
       change(purchaseID, (one) => ({ ...one, sent: one.sent.filter((a) => a.id !== id) }));
     },

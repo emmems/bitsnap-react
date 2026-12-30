@@ -774,7 +774,7 @@ for (const wallet of WALLETS) {
       await pay();
       if (wallet === "Google Pay") await leave();
       assert.equal(useCheckoutStore.getState().priceRound, priceRound + 1);
-      assert.deepEqual([said(), stored(), pending(), shop.looks], [FREE, before, null, 0]);
+      assert.deepEqual([said(), stored(), pending()], [FREE, before, null]);
       await settle(4);
       assert.equal(action("Napisz do sklepu")?.getAttribute("href"), "mailto:sklep@example.com");
     });

@@ -83,7 +83,9 @@ export const showPurchase = (purchase: Purchase, from: Element | null): void => 
  * silent) and stays the same through every state.
  */
 export function PurchaseStatus({ purchase, hasGoods }: { purchase: Purchase; /** There is something in the cart to buy next. */ hasGoods?: boolean }) {
-  const { blocks, refusal, check, end } = usePurchase(purchase);
+  const { blocks: newestFirst, refusal, check, end } = usePurchase(purchase);
+  // The buttons below are about the payment that is open: it stands right above them.
+  const blocks = [...newestFirst].sort((one, other) => Number(other.isLeft ?? false) - Number(one.isLeft ?? false));
   const text = useCheckoutTextResolver();
   const locale = useCheckoutTextsConfig().locale ?? getLocale();
   const place = React.useRef<HTMLDivElement>(null);

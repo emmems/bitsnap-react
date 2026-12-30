@@ -293,6 +293,12 @@ describe("Apple Pay in the cart", () => {
     await React.act(async () => void (await purchaseOf().look()));
     await settle();
     assert.deepEqual([said(), stored().products?.length], [`Poprzednie zakupy: ${PAID}`, 1]);
+
+    // The mug is at the bank now. The buttons are about that payment, so it stands right above them.
+    shop.take(purchaseOf().id(), { id: "c_next", method: "apple_pay", state: State.OPEN, finishUrl: "https://pay.example/c_next" });
+    await React.act(async () => void (await purchaseOf().look(true)));
+    await settle();
+    assert.equal(said(), `Poprzednie zakupy: ${PAID}Ta płatność nie jest dokończona. Dokończ ją albo zapłać inaczej.`);
   });
 
   it("the price changed and the new total is not known: the button goes and the text stays", async () => {

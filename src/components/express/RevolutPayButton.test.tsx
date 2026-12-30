@@ -309,6 +309,42 @@ describe("Revolut Pay button", () => {
     });
   }
 
+  for (const isRefused of [true, false])
+    it(`its payment is open, the cart was made anew and the button is pressed again: the shop ${isRefused ? "refuses, and the new product stays" : "goes on with it"}`, async () => {
+      const sdk = installRevolutSdk();
+      const purchases = new FakePurchases();
+      await installMocks({ purchases });
+      const cart = await import("@/src/components/checkout/CartProvider");
+      seedCart([{ id: "p1", quantity: 1 }]);
+      await mount();
+      const press = () => sdk.mounts.at(-1)!.options.createOrder();
+      await React.act(async () => void (await press()));
+      await settle();
+      await React.act(async () => (cart.replaceLocalCartLines([{ productId: "p2", quantity: 1 }]), cart.replaceLocalCartLines([{ productId: "p1", quantity: 1 }])));
+      await settle();
+      if (!isRefused) purchases.take = () => undefined;
+      await React.act(async () => void (await (isRefused ? assert.rejects(press()) : press())));
+      Object.assign(purchases.live()[0]!, { state: State.PAID, orderId: "order-1", lines: [{ id: "p1", quantity: 1 }] });
+      await React.act(async () => void (await cart.purchaseOf().look()));
+      assert.deepEqual(cartOf(), isRefused ? [["p1", 1]] : []);
+    });
+
+  it("its payment is open, the cart was emptied and filled again: no second payment starts beside it", async () => {
+    const sdk = installRevolutSdk();
+    const purchases = new FakePurchases();
+    await installMocks({ purchases });
+    const cart = await import("@/src/components/checkout/CartProvider");
+    seedCart([{ id: "p1", quantity: 1 }]);
+    await mount();
+    const press = () => sdk.mounts.at(-1)!.options.createOrder();
+    await React.act(async () => void (await press()));
+    await settle();
+    await React.act(async () => (cart.replaceLocalCartLines([]), cart.appendLocalCartLines([{ id: "p1", quantity: 1 }])));
+    await settle();
+    await React.act(async () => void (await assert.rejects(press())));
+    assert.equal(purchases.all().length, 1);
+  });
+
   it("another payment has the purchase: no provider window opens, and the button says which payment waits", async () => {
     const sdk = installRevolutSdk();
     const purchases = new FakePurchases();
