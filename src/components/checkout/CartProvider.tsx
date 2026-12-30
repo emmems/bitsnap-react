@@ -358,8 +358,11 @@ export function takeOrderOut(purchaseID: string, { orderId, lines, code }: Settl
   // A tab with an older version writes the cart without what was handed over. Then nobody knows what came later.
   const handed = readHanded() ?? { [orderId]: { purchaseID, lines: now, ordered: now, at: Date.now() } };
   // The answer that names the order can be lost: it is the one of this button, of these lines, and of that time (the server
-  // tells the second).
-  const awayFrom = ([, { at }]: [string, { at: number }]) => Math.abs(Math.floor((at - began) / 1000));
+  // tells the second). In InPost's app it comes minutes after its press, and never before.
+  const awayFrom = ([, { at, by }]: [string, Handed[string]]) => {
+    const away = Math.floor((at - began) / 1000);
+    return Math.abs(away) + (away > 0 && by === "inpost_pay" ? HANDED_MS : 0);
+  };
   const unnamed = unnamedOf(handed, purchaseID).filter(([, { known }]) => !known?.includes(orderId)).reverse().sort((one, other) => awayFrom(one) - awayFrom(other));
   const [its = unnamed] = [method, undefined].map((by) => unnamed.filter(([, one]) => one.by === by)).filter(({ length }) => length > 0);
   const key = handed[orderId] != null ? orderId : (its.find(([, { ordered }]) => isSame(ordered, bought)) ?? its[0])?.[0];

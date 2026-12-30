@@ -1008,6 +1008,22 @@ describe("what the buyer reads and may do", () => {
       assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }]);
     });
 
+    it("InPost's button is pressed again a moment after the app made the first order, which this tab has not heard of", async () => {
+      const { here, shop } = world();
+      cart.replaceLocalCartLines([{ productId: "mug", quantity: 3 }]);
+      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
+      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
+      await pass(60_000, 5000);
+      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.OPEN, lines: [{ id: "mug", quantity: 3 }] });
+      await pass(2000);
+      cart.appendLocalCartLines([{ id: "mug", quantity: 2 }]);
+      const again = here.purchase.start("inpost_pay")!;
+      if (again.isAgain) here.purchase.changed("inpost_pay", again.key);
+      only(shop.live()).state = State.PAID;
+      await here.purchase.look(true);
+      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }]);
+    });
+
     it("the shop did not say whether it made an order: when it did, what was bought leaves the cart", async () => {
       const { here, shop } = world();
       cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
