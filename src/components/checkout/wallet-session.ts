@@ -324,8 +324,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
         if (!answer.isSuccess) throw new WalletProblem("failed");
         const url = answer.redirectUrl || undefined;
         const isAccepted = answer.outcome !== OneClickAuthorizePaymentResponse_Outcome.OTHER_PAGE;
-        // An older server names no order, so nobody could ever ask about it.
-        if (answer.orderId == null) purchase.confirmed(purchaseId, method, { orderId: id, lines, code: asked.code });
+        if (answer.orderId == null) purchase.trust(purchaseId, { orderId: id, lines, code: asked.code });
         else purchase.answered(purchaseId, id, { ...(url != null ? { url } : {}), ...(isAccepted ? {} : { isCardRefused: true }) });
         // Another payment could be charged meanwhile. Without a yes the buyer stays, and reads what is known and the way there.
         const isSure = request.acceptedAttemptIds.length === 0 && Date.now() - sentAt < LATE_MS;

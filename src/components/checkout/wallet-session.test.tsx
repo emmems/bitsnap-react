@@ -364,7 +364,8 @@ async function show(wallet: Wallet, items = CART, isCart = true) {
   await settle();
   const usable = () =>
     [...container.querySelectorAll<HTMLElement>("button, apple-pay-button")].find((element) => element.closest('[inert], [data-bitsnap-checkout-part="purchase"]') == null);
-  const said = () => container.querySelector("[role=status]")?.textContent;
+  /** The words, without the payments they are about and the buttons. */
+  const said = () => container.querySelector("[role=status]") && (container.querySelector("[role=status] p")?.textContent ?? "");
   const action = (label: string) =>
     [...container.querySelectorAll<HTMLElement>('[data-bitsnap-checkout-part="purchase-actions"] > *')].find(({ textContent }) => textContent === label);
   const press = async () => {
@@ -492,7 +493,7 @@ for (const wallet of WALLETS) {
     it("an order of the checkout stays with its own lines and code through a payment that is refused", async () => {
       store();
       const { press, pay, said } = await show(wallet);
-      const { purchaseId } = cart.purchaseOf().start()!;
+      const { purchaseId } = cart.purchaseOf().start()!.request;
       cart.purchaseOf().ordered(purchaseId, { orderId: "c_checkout", lines: [{ id: "x", quantity: 1 }], code: "stary" });
       broken.AuthorizeOneClickPayment = refuse("invalid_argument", "payment_refused");
       const before = stored();
@@ -582,7 +583,7 @@ for (const wallet of WALLETS) {
       const answer = paidAnswer([{ orderId, lines: [{ id: "mug", quantity: 2 }] }]);
       page.win.localStorage.setItem("bitsnap-purchase", JSON.stringify([{ ...rest, id, askedAt: Date.now(), answer, sent: [] }]));
       const next = [{ ...MUGS, quantity: 1 }];
-      const handed = { [id]: { lines: { mug: 0 }, taken: [orderId], at: 0 } };
+      const handed = { [orderId]: { purchaseID: id, lines: {}, ordered: {}, at: 0, isTaken: true } };
       page.win.localStorage.setItem("checkout", JSON.stringify({ products: next, country: "PL", handed }));
       await tellTabs();
       assert.deepEqual([said(), stored().products], [PAID, next]);

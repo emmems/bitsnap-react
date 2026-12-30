@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
 import { setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
+import { State } from "@/src/components/checkout/purchase";
+import { FakePurchases } from "@/src/components/checkout/purchase-testing";
 import type { InPostWidgetInitOptions, InPostPayWidgetInstance } from "@/src/express/inpost-widget";
 
 const page = setupReactPage("https://shop.example.test/products/shirt");
@@ -35,6 +37,10 @@ afterEach(async () => {
 const settle = async (ms = 40) => {
   await React.act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 };
+
+/** The server has the order of the payment that this browser began. */
+const payOrder = (purchases: FakePurchases) =>
+  Object.assign(purchases.live()[0]!, { state: State.PAID, orderId: "order-1", lines: [{ id: "var-1", quantity: 1 }] });
 
 const PRODUCTS = [
   {
@@ -89,6 +95,7 @@ async function installMocks(args: {
   inpostStatus?: unknown;
   deliveryMethods?: import("./test-support").MockDeliveryMethod[];
   deliveryQuoteUnavailable?: boolean;
+  purchases?: FakePurchases;
 } = {}) {
   const { installExpressMocks, snapshotOf } = await import("./test-support");
   return installExpressMocks({
@@ -105,6 +112,7 @@ async function installMocks(args: {
       args.snapshot ??
       (() => snapshotOf({ items: [{ id: "var-1", quantity: 1 }] })),
     ...(args.inpostStart !== undefined ? { inpostStart: args.inpostStart } : {}),
+    ...(args.purchases != null ? { purchases: args.purchases } : {}),
   });
 }
 
@@ -236,7 +244,9 @@ describe("InPost Pay button", () => {
     let snapshot = await import("./test-support").then((m) =>
       m.snapshotOf({ items: [{ id: "var-1", quantity: 1 }] }),
     );
+    const purchases = new FakePurchases();
     await installMocks({
+      purchases,
       snapshot: () => snapshot,
       inpostStatus: {
         success: true,
@@ -282,6 +292,7 @@ describe("InPost Pay button", () => {
     );
 
     let handled = false;
+    payOrder(purchases);
     await React.act(async () => {
       handled = await widget.options!.handleBasketEvent!("orderCreated");
     });
@@ -405,7 +416,9 @@ describe("InPost Pay button", () => {
   });
 
   it("retains a pending order and recovers it after a remount", async () => {
+    const purchases = new FakePurchases();
     await installMocks({
+      purchases,
       inpostStatus: { success: true, provider: "inpostPay", status: "pending" },
       inpostStart: {
         success: true,
@@ -450,7 +463,9 @@ describe("InPost Pay button", () => {
     page.win.document.body.innerHTML = "";
 
     // The next visit gets a server-confirmed answer and only then clears.
+    payOrder(purchases);
     await installMocks({
+      purchases,
       inpostStatus: {
         success: true,
         provider: "inpostPay",

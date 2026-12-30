@@ -348,14 +348,15 @@ const isSame = (one: Record<string, number>, other: Record<string, number>) =>
  * does it, once for an order, whoever hears of it first. Each order takes only what the cart handed over to it: what the
  * buyer added since, or took out and put back, stays.
  */
-export function takeOrderOut(purchaseID: string, { orderId, lines, code }: SettledOrder): void {
+export function takeOrderOut(purchaseID: string, { orderId, lines, code }: SettledOrder, began = Date.now()): void {
   const checkout = getCheckout();
   const now = countsOf(checkout.products);
   const bought = countsOf(lines.map(({ id: productID, quantity }) => ({ productID, quantity })));
   // A tab with an older version writes the cart without what was handed over. Then nobody knows what came later.
   const handed = readHanded() ?? { [orderId]: { purchaseID, lines: now, ordered: now, at: Date.now() } };
-  // The answer that names the order can be lost: it is the one of these lines, else the first.
-  const unnamed = unnamedOf(handed, purchaseID);
+  // The answer that names the order can be lost: it is the one of these lines, and of that time.
+  const awayFrom = ([, { at }]: [string, { at: number }]) => Math.abs(at - began);
+  const unnamed = unnamedOf(handed, purchaseID).sort((one, other) => awayFrom(one) - awayFrom(other));
   const key = handed[orderId] != null ? orderId : (unnamed.find(([, { ordered }]) => isSame(ordered, bought)) ?? unnamed[0])?.[0];
   const own = key != null ? handed[key] : undefined;
   if (key == null || own == null || own.isTaken) return;

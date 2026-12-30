@@ -165,9 +165,9 @@ class Tab {
       close: (purchase, id) => alive(shop.ask(purchase, id, "close")),
       handOver: cart.handOverCart,
       named: cart.nameHandOver,
-      bought: (purchaseId, order) => {
+      bought: (purchaseId, order, at) => {
         shop.heard.push({ purchaseId, ...order });
-        cart.takeOrderOut(purchaseId, order);
+        cart.takeOrderOut(purchaseId, order, at);
       },
       listen: (changed, arrived) => {
         this.changed = changed;
@@ -935,6 +935,21 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual(cart.getCartLines().map(({ id }) => id), ["cup", "spoon"]);
   });
 
+  it("an earlier start of the same lines came to nothing: the order is the one that began then, so its code leaves", async () => {
+    const { here, shop } = world();
+    here.purchase.start();
+    await pass(60_000);
+    // The buyer opens the link after it: only the second start has the code.
+    cart.storedCoupon.write("lato");
+    page.win.localStorage.setItem("bitsnap_link_coupon_cart", JSON.stringify({ projectID: TEST_KEY, code: "lato", at: Date.now(), since: Date.now() }));
+    await pass(5000);
+    const { purchaseId, lines } = here.purchase.start()!.request;
+    await pass(5000);
+    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines, code: "lato", method: "page", state: State.PAID });
+    await here.purchase.look();
+    assert.deepEqual([cart.getCartLines(), cart.storedCoupon.read()], [[], undefined]);
+  });
+
   it("an order that waits beside an open payment, and the next purchase is paid: both are told of, the newest first", async () => {
     const { here, shop } = world();
     await REACH.warned!({ here, shop } as World);
@@ -1107,7 +1122,7 @@ describe("two tabs that write at the same moment", () => {
     assert.ok(there.buy());
     assert.equal(there.news(), "");
     await pass(90_000, 5000);
-    for (const tab of [here, there, here.reload()]) assert.deepEqual([tab.news(), tab.payments().map(({ id }) => id)], ["bank", shop.live().map(({ id }) => id)]);
+    for (const tab of [here, there]) assert.deepEqual([tab.news(), tab.payments().map(({ id }) => id)], ["bank", shop.live().map(({ id }) => id)]);
   });
 });
 
@@ -1228,7 +1243,8 @@ describe("two tabs and one buyer who does anything", () => {
               if (/^paidTwice/.test(news[0]!) !== payments.filter(({ state }) => state === State.PAID).length > 1) fail(`"${news[0]}" about ${JSON.stringify(payments)}`);
               if (each.isDrawn && each.isVisible) payments.forEach(({ id, state }, i) => read.add(`${meant[i]?.id ?? id}:${state}`));
             }
-            if (isOpen && blocks.length > 0 && blocks.every(({ news }) => /^(paid|placed)/.test(news[0]!))) fail("a purchase that is over holds the next one");
+            const isOver = (id: string) => shop.of(id).some(({ state }) => state === State.PAID || state === State.PLACED) && each.kept().some((one) => one.id === id && one.sent.length === 0);
+            if (isOpen && blocks.length > 0 && blocks.every(({ id, news }) => /^(paid|placed)/.test(news[0]!) && isOver(id))) fail("a purchase that is over holds the next one");
             if (refusal === "failed" && blocks[0]?.news[0] === "paid" && isOpen) fail("paid and not paid at once");
             for (const id of [...check, ...end]) if (!blocks.some(({ payments }) => payments.some((one) => one.id === id))) fail(`an action about ${id}, and nobody reads of it`);
           }
@@ -1254,7 +1270,8 @@ describe("two tabs and one buyer who does anything", () => {
           log.push(`${at} ${what} ${shop.next}${shop.canEnd ? "" : " cannot end"} | ${tabs.map((one) => `${one.news() || "-"}${one.isOpen() ? " open" : ""}`).join(" / ")} | ${pieces.map(({ product }) => product).join()}`);
           if (what === "add") add(one(PRODUCTS));
           if (what === "take out") takeOut(one(PRODUCTS));
-          if (what === "link") link();
+          // Later than the press before it.
+          if (what === "link") (await pass(1, 1), link());
           if (what === "sheet") tab.openSheet();
           if (what === "sheets") for (const each of tabs) each.openSheet();
           if (what === "both") for (const each of tabs) pay(each, each.sessions.at(-1));

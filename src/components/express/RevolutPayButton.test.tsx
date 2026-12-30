@@ -242,7 +242,9 @@ describe("Revolut Pay button", () => {
 
   it("removes only purchased lines after the server confirms the payment", async () => {
     const sdk = installRevolutSdk();
+    const purchases = new FakePurchases();
     await installMocks({
+      purchases,
       status: {
         success: true,
         provider: "revolutPay",
@@ -264,6 +266,7 @@ describe("Revolut Pay button", () => {
       { id: "p1", quantity: 1 },
       { id: "p2", quantity: 2 },
     ]);
+    Object.assign(purchases.live()[0]!, { state: State.PAID, orderId: "order-1", lines: [{ id: "p1", quantity: 1 }] });
     await React.act(async () => {
       sdk.listeners.payment!({ type: "success", orderId: "token-1" });
     });

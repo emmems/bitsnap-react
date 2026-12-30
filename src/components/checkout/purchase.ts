@@ -133,8 +133,8 @@ export type PurchaseEnv = {
   handOver(purchaseID: string, key?: string): void;
   /** The order has its name now. */
   named(key: string, orderID: string): void;
-  /** An order of the purchase is paid or placed. Can be called again for the same one. */
-  bought(purchaseID: string, order: SettledOrder): void;
+  /** An order of the purchase is paid or placed; its payment began `at`. Can be called again for the same one. */
+  bought(purchaseID: string, order: SettledOrder, at?: number): void;
   /** Another tab wrote something (`changed`), or the buyer came to this one (`arrived`). */
   listen(changed: () => void, arrived: () => void): () => void;
   isVisible(): boolean;
@@ -260,15 +260,15 @@ export function createPurchase(key: string, env: PurchaseEnv) {
 
   function stored(): KeptPurchase[] {
     if (memory != null) return memory;
-    let kept: KeptPurchase[] = [];
+    let kept: KeptPurchase[] | null = null;
     try {
-      const read = JSON.parse(env.storage().getItem(key) ?? "[]") as KeptPurchase[];
-      if (Array.isArray(read)) kept = read;
+      kept = JSON.parse(env.storage().getItem(key) ?? "null") as KeptPurchase[] | null;
     } catch {
       // Nothing readable.
     }
+    if (!Array.isArray(kept)) return (known = []);
     // A tab that writes at the same moment does not know of a purchase that began here: it is put back.
-    const lost = known.filter((one) => one.isStarted && !isDone(one) && !kept.some(({ id }) => id === one.id));
+    const lost = known.filter((one) => one.isStarted && !isDone(one) && !kept!.some(({ id }) => id === one.id));
     return (known = [...lost, ...kept].filter(({ at, sent }) => Date.now() - at < KEPT_MS && Array.isArray(sent)));
   }
   function write(kept: KeptPurchase[]) {
@@ -304,7 +304,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   /** What is bought leaves the cart, and whoever waits for the end of a payment hears of it once. */
   function settle() {
     for (const { id, answer = NOTHING } of read()) {
-      for (const order of answer.settled) env.bought(id, order);
+      for (const order of answer.settled) env.bought(id, order, answer.attempts.find((one) => one.orderId === order.orderId && isBought(one))?.at);
       for (const { id, state } of answer.attempts) {
         if (![State.PAID, State.ENDED, State.REFUSED].includes(state as 2)) continue;
         waiting.get(id)?.(state === State.PAID ? "paid" : "failed");
@@ -570,6 +570,12 @@ export function createPurchase(key: string, env: PurchaseEnv) {
         sent: [paid, ...kept.sent.filter(({ id }) => id !== paid.id)],
         orders: [{ orderId: orderId ?? paid.id, lines, code }, ...kept.orders],
       }));
+    },
+
+    /** An older server took the payment and names no order, so nobody could ask about it: it is paid. */
+    trust(purchaseID: string, order: SettledOrder) {
+      const one = now(purchaseID);
+      if (one != null) take(one, paidAnswer([order]), Date.now());
     },
 
     /** The server took nothing for it. */
