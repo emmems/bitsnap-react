@@ -335,9 +335,10 @@ export function handOverCart(purchaseID: string, key?: string) {
   writeCheckout(checkout, { ...handed, [name]: { purchaseID, lines, ordered: lines, at: Date.now() } });
 }
 
-export function nameHandOver(key: string, orderID: string) {
+/** Without an order there is none for it: the server refused it. */
+export function nameHandOver(key: string, orderID?: string) {
   const { [key]: own, ...handed } = readHanded() ?? {};
-  if (own != null && key !== orderID) writeCheckout(getCheckout(), { ...handed, [orderID]: own });
+  if (own != null && key !== orderID) writeCheckout(getCheckout(), orderID != null ? { ...handed, [orderID]: own } : handed);
 }
 
 const isSame = (one: Record<string, number>, other: Record<string, number>) =>
@@ -1269,7 +1270,7 @@ export const getCheckoutMethods: (
 
       if (isErr(paymentResponse)) {
         console.warn("cannot create payment URL", paymentResponse.error);
-        if (paymentResponse.error === "payment-open" || paymentResponse.error === "already-paid") await purchase.look(true);
+        if (paymentResponse.error === "payment-open" || paymentResponse.error === "already-paid") await purchase.look(key);
         return paymentResponse;
       }
       const order = resolvePendingOrder(paymentResponse);

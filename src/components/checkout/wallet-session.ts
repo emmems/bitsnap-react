@@ -335,7 +335,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
         const why = error instanceof WalletProblem ? error.why : paymentProblem(error);
         // Without an answer it stays open here, and the server is asked.
         if (why !== "unknown") purchase.drop(purchaseId, id, why === "busy" ? undefined : why);
-        if (why === "busy") void purchase.look(true);
+        if (why === "busy") void purchase.look(id);
         throw new WalletProblem(why, { cause: error });
       }
     },

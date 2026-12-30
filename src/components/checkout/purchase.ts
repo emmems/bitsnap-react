@@ -132,7 +132,7 @@ export type PurchaseEnv = {
   /** What is in the cart now is what an order is for. `key`: the order, or a name for it until it has one. Without: the last one. */
   handOver(purchaseID: string, key?: string): void;
   /** The order has its name now. */
-  named(key: string, orderID: string): void;
+  named(key: string, orderID?: string): void;
   /** An order of the purchase is paid or placed; its payment began `at`. Can be called again for the same one. */
   bought(purchaseID: string, order: SettledOrder, at?: number): void;
   /** Another tab wrote something (`changed`), or the buyer came to this one (`arrived`). */
@@ -362,12 +362,16 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       if (Date.now() - lost.at >= olderThanMs) await ask(now(id)!, env.close(now(id)!, lost.id));
   }
 
-  /** `false`: at least one question has no answer. `isRefused`: the server knows of a payment that this browser does not. */
-  async function look(isRefused = false): Promise<boolean> {
+  /**
+   * `false`: at least one question has no answer. `refused`: the name of a hand-over whose order the server did not take, as
+   * it knows of a payment that this browser does not.
+   */
+  async function look(refused?: string): Promise<boolean> {
+    if (refused != null) env.named(refused);
     lookedAt = Date.now();
     const answers = await Promise.all(
       read()
-        .filter((one) => (isRefused || one.isStarted) && !isDone(one))
+        .filter((one) => (refused != null || one.isStarted) && !isDone(one))
         .map(async (one) => {
           const isAnswered = await askAbout(one);
           if (isAnswered) await closeLost(one, MISSING_MS);

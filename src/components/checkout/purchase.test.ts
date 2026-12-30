@@ -928,6 +928,20 @@ describe("what the buyer reads and may do", () => {
       assert.deepEqual(here.kept().flatMap(({ sent }) => sent), []);
     });
 
+    it("the number was changed in its app, and another press was refused meanwhile: what the buyer added since stays", async () => {
+      const { here, shop } = world();
+      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
+      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
+      cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
+      await pass(3000);
+      const { key } = here.purchase.start()!;
+      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.OPEN, lines: [{ id: "mug", quantity: 2 }] });
+      await here.purchase.look(key);
+      only(shop.live()).state = State.PAID;
+      await here.purchase.look();
+      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
+    });
+
     it("and the server knows it already: nothing changes", async () => {
       const { here, shop } = world();
       const id = start(here, shop);
@@ -1362,7 +1376,7 @@ describe("two tabs and one buyer who does anything", () => {
           // Nobody presses, opens a link and presses again within a second, which is all that the server tells of a time.
           if (what === "express") (await pass(1100), readScreens());
           // Another tab can be late, but a page that loads reads what the browser has.
-          if (what === "reload") await pass(lagMs);
+          if (what === "reload") (await pass(lagMs), readScreens());
           if (what === "link") (await pass(1100), link(), await pass(1100));
           if (what === "sheet") tab.openSheet();
           if (what === "sheets") for (const each of tabs) each.openSheet();
