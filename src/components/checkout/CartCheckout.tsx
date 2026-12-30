@@ -206,7 +206,7 @@ export function CartOptions() {
         </div>
       )}
       {/* One region for the whole cart, on the page also when it is empty: it says what became of the payment. */}
-      <PurchaseStatus purchase={purchase} />
+      <PurchaseStatus purchase={purchase} hasGoods={lines.length > 0} />
       {shown && wallets.mounted && (
         <p className="bsc-or" data-bitsnap-checkout-divider="">
           <span className="bsc-or-line" aria-hidden="true" />

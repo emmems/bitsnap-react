@@ -298,6 +298,8 @@ export type CheckoutTexts = {
   walletNewPrice: string;
   /** The shop took the chosen delivery off while the sheet was open, so nothing was charged. */
   walletMethodGone: string;
+  /** Starts what is said of a purchase that is not the one in the cart now. */
+  walletEarlier: string;
   /** Beside what is paid or placed: another payment can still go through. */
   walletMayPass: string;
   /** Or the buyer has paid it, and it waits to be confirmed. */
@@ -516,6 +518,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletDeliveryReplaced: "The delivery you chose earlier isn't available here.",
     walletNewPrice: "The price has changed, so we didn't charge you. The new total is {amount}. Close this window and pay again.",
     walletMethodGone: "This delivery option is no longer available, so we didn't charge you. Choose another one and pay again.",
+    walletEarlier: "Your earlier purchase:",
     walletMayPass: "Another payment can still go through, so don't complete it.",
     walletAcceptedToo: "Another payment was accepted and is waiting to be confirmed. Don't pay again.",
     walletPaidTwice: "This purchase was paid for more than once. Contact the shop to get the extra payment back.",
@@ -712,6 +715,7 @@ export const CHECKOUT_TEXT_TABLES: LocaleTables<CheckoutTextKey> = {
     walletDeliveryReplaced: "Wybrana wcześniej dostawa nie jest tu dostępna.",
     walletNewPrice: "Cena się zmieniła, więc nic nie pobraliśmy. Nowa kwota to {amount}. Zamknij to okno i zapłać jeszcze raz.",
     walletMethodGone: "Ta dostawa nie jest już dostępna, więc nic nie pobraliśmy. Wybierz inną i zapłać jeszcze raz.",
+    walletEarlier: "Poprzednie zakupy:",
     walletMayPass: "Inna płatność może jeszcze przejść, więc jej nie kończ.",
     walletAcceptedToo: "Inna płatność została przyjęta i\u00a0czeka na potwierdzenie. Nie płać jeszcze raz.",
     walletPaidTwice: "Te zakupy są opłacone więcej niż raz. Napisz do sklepu w\u00a0sprawie zwrotu nadpłaty.",

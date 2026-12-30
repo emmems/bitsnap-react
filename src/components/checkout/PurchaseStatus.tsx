@@ -82,7 +82,7 @@ export const showPurchase = (purchase: Purchase, from: Element | null): void => 
  * something to say. The region is on the page before it has something to say (one that is added with its text is often
  * silent) and stays the same through every state.
  */
-export function PurchaseStatus({ purchase }: { purchase: Purchase }) {
+export function PurchaseStatus({ purchase, hasGoods }: { purchase: Purchase; /** There is something in the cart to buy next. */ hasGoods?: boolean }) {
   const { blocks, refusal, check, end } = usePurchase(purchase);
   const text = useCheckoutTextResolver();
   const locale = useCheckoutTextsConfig().locale ?? getLocale();
@@ -123,13 +123,17 @@ export function PurchaseStatus({ purchase }: { purchase: Purchase }) {
     const day = new Date(at).toDateString() === new Date().toDateString() ? {} : ({ day: "numeric", month: "long" } as const);
     return `${name}, ${new Intl.DateTimeFormat(locale, { ...day, hour: "2-digit", minute: "2-digit" }).format(at)}${letters}`;
   };
-  const draw = ({ id, news, payments }: PurchaseBlock, at: number) => {
+  const draw = ({ id, news, payments, isLeft }: PurchaseBlock, at: number) => {
     const areAlike = new Set(payments.map(({ state }) => stateKey(state))).size < 2;
     return (
       <React.Fragment key={id}>
         <p data-bitsnap-checkout-part="wallet-busy">
           {news.some((word) => WAITING.has(word)) ? <span className="bsc-spinner" aria-hidden="true" /> : null}
-          {[...(at === 0 && refusal != null ? [refusal] : []), ...news].map((word) => text(PURCHASE_TEXTS[word])).join(" ")}
+          {[
+            ...(at === 0 && refusal != null ? [PURCHASE_TEXTS[refusal]] : []),
+            ...(isLeft && hasGoods ? ["walletEarlier" as const] : []),
+            ...news.map((word) => PURCHASE_TEXTS[word]),
+          ].map((key) => text(key)).join(" ")}
         </p>
         {payments.length > 0 && !(news.length === 1 && (UNNAMED.has(news[0]!) || WAITING.has(news[0]!))) && (
           <ul data-bitsnap-checkout-part="purchase-payments">

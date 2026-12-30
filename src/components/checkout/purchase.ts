@@ -105,7 +105,7 @@ export type KeptPurchase = {
 export type PurchaseRefusal = "price" | "cart" | "delivery" | "method" | "point" | "free" | "failed";
 
 /** What there is to say of one purchase, and the payments and orders it is about. */
-export type PurchaseBlock = { id: string; news: PurchaseNews[]; payments: Payment[] };
+export type PurchaseBlock = { id: string; news: PurchaseNews[]; payments: Payment[]; /** What is in the cart now is for another one. */ isLeft?: true };
 export type PurchaseView = {
   /** Why the last press charged nothing. It never takes the place of a warning. */
   refusal?: PurchaseRefusal;
@@ -389,7 +389,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       if (bought > 0) spokenOf.set(one.id, spokenOf.get(one.id));
       // Beside something that is bought nobody is sent to finish anything.
       const isToFinish = bought === 0 && (news[0] === "bank" || news[0] === "page");
-      return [{ id: one.id, news, payments: payments.map(({ url, ...rest }) => (url != null && (isToFinish || rest.state === State.PLACED) ? { ...rest, url } : rest)) }];
+      return [{ id: one.id, ...(one.isLeft && { isLeft: one.isLeft }), news, payments: payments.map(({ url, ...rest }) => (url != null && (isToFinish || rest.state === State.PLACED) ? { ...rest, url } : rest)) }];
     });
     return {
       ...(refusal != null ? { refusal: refusal.why } : {}),

@@ -132,7 +132,7 @@ defaults, overridable through `texts`).
   `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`,
   `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletAsking`, `walletAtBank`, `walletOtherPage`,
   `walletTwice`, `walletEnded`, `walletNoPoint`, `walletFinish`, `walletAnotherWay`, `walletCheck`, `walletContact`,
-  `walletCodeUnchecked`, `walletDeliveryReplaced`, `walletMayPass`, `walletAcceptedToo`, `walletPaidTwice`,
+  `walletCodeUnchecked`, `walletDeliveryReplaced`, `walletEarlier`, `walletMayPass`, `walletAcceptedToo`, `walletPaidTwice`,
   `walletPaidAndPlaced`, `walletPaidTwiceAndPlaced`, `walletPlaced`, `walletPlacedTwice`, `walletUnconfirmed`, `walletOrder`,
   `paymentCard`, `paymentOnline`, `paymentPaid`, `paymentLater`, `paymentAccepted`, `paymentOpen`. New words:
   `expressPendingLong`, `expressFailed`.

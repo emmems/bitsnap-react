@@ -280,6 +280,21 @@ describe("Apple Pay in the cart", () => {
     assert.deepEqual([said(), canPay()], [ENDED, [true, true, true]]);
   });
 
+  it("beside goods that were not bought, the cart says that the payment is of an earlier purchase", async () => {
+    await openCart("lato");
+    const checkout = () => page.win.document.querySelector<HTMLButtonElement>('[data-bitsnap-checkout-slot="checkoutButton"]')!;
+    const [{ id }] = JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!) as { id: string }[];
+    // Another product was paid in another tab, and the mug came later.
+    shop.take(id!, { id: "c_other", method: "google_pay", lines: [] });
+    await settle(1200);
+    await React.act(async () => checkout().click());
+    await until(() => said() !== "");
+    shop.attempt("c_other")!.state = State.PAID;
+    await React.act(async () => void (await purchaseOf().look()));
+    await settle();
+    assert.deepEqual([said(), stored().products?.length], [`Poprzednie zakupy: ${PAID}`, 1]);
+  });
+
   it("the price changed and the new total is not known: the button goes and the text stays", async () => {
     await openCart("lato");
     await press();
