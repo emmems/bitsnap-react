@@ -1176,10 +1176,13 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual([here.news(), asked.includes("end")], ["paid", false]);
   });
 
-  it("another tab told of the end and forgot the purchase while this one asked: it does not ask forever", async () => {
+  it("the next purchase begins while the question about a paid one still waits: it does not ask forever", async () => {
     const { here, there, shop } = world();
     await REACH.lost!({ here, there, shop } as World);
+    // The server has not been heard since, so what is ended is asked about first.
+    shop.isDown = true;
     await pass(60_000, 5000);
+    shop.isDown = false;
     const { ask } = shop;
     const held: (() => void)[] = [];
     shop.ask = async (...args) => {
@@ -1190,20 +1193,19 @@ describe("what the buyer reads and may do", () => {
     const asking = here.purchase.payAnotherWay();
     await quiet();
     assert.equal(here.news(), "asking");
+    // Another tab hears that it is paid, and this one tells of it at once. The buyer goes on to the next purchase.
     shop.ask = ask;
     only(shop.live()).state = State.PAID;
     await there.purchase.look();
-    assert.equal(there.news(), "paid");
+    await pass(1000);
+    assert.equal(here.news(), "paid");
     fill();
     shop.next = "accept";
-    assert.equal(await there.pay(there.openSheet()), "accepted");
-    await pass(1000);
-    assert.equal(here.kept().some((one) => one.id === id), false, "the purchase is forgotten");
+    assert.equal(await here.pay(here.openSheet()), "accepted");
+    assert.equal(here.kept().some((one) => one.id === id), false, "the paid one is forgotten");
     for (const go of held) go();
     await asking.catch(() => {});
-    assert.notEqual(here.news(), "asking");
-    await here.purchase.check();
-    assert.equal(here.news(), there.news());
+    assert.equal(here.news(), "confirming");
   });
 
   it("an end is not offered while a payment beside it cannot be ended: nobody could pay after it", async () => {
