@@ -152,6 +152,14 @@ const isOver = (one: KeptPurchase) => isIn(one, State.PAID, State.PLACED);
 /** Something can still be told of it: a charge can come long after a payment stopped being in the way, or beside an order that waits. */
 const isPending = (one: KeptPurchase) => one.sent.length > 0 || isIn(one, State.UNKNOWN, State.OPEN, State.ACCEPTED, State.PLACED);
 
+/** Read before the one we have, whichever was asked for first: what is paid or placed never waits again. */
+const isOlder = (answer: PurchaseAnswer, before: PurchaseAnswer | undefined) =>
+  answer.attempts.some(
+    ({ id, state }) =>
+      [State.UNKNOWN, State.OPEN, State.ACCEPTED].includes(state as 0) &&
+      before?.attempts.some((one) => one.id === id && [State.PAID, State.PLACED].includes(one.state as 2)),
+  );
+
 /** What the server would say of an order that is known to be paid, and of nothing else. */
 export const paidAnswer = (orders: SettledOrder[]): PurchaseAnswer => ({
   ...NOTHING,
@@ -251,6 +259,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     change(id, (before) => {
       // A clock that was set back is not an older question.
       if (askedAt < before.askedAt && before.askedAt <= Date.now()) return before;
+      if (isOlder(answer, before.answer)) return before;
       return {
         ...before,
         ...(answer.attempts.length > (before.answer?.attempts.length ?? 0) ? { at: Date.now() } : {}),

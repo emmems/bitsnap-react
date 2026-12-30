@@ -598,6 +598,30 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual([here.news(), here.isOpen(), lines()], ["paid", false, []]);
   });
 
+  for (const state of [State.OPEN, State.ACCEPTED, State.UNKNOWN])
+    it(`a later question that was read earlier changes nothing either: paid does not go back to ${state}`, async () => {
+      const { here, shop } = world();
+      await REACH.taken!({ here, shop } as World);
+      const { ask } = shop;
+      const answers: ((answer: PurchaseAnswer) => void)[] = [];
+      shop.ask = () => new Promise((resolve) => answers.push(resolve));
+      const [purchase] = JSON.parse(here.browser.data.get(KEY)!) as KeptPurchase[];
+      const early = await ask(purchase!);
+      const first = here.purchase.look();
+      await pass(1000);
+      const second = here.purchase.look();
+      await quiet();
+      assert.equal(answers.length, 2);
+      only(shop.live()).state = State.PAID;
+      answers[0]!(await ask(purchase!));
+      await first;
+      assert.deepEqual([here.news(), here.isOpen(), lines()], ["paid", false, []]);
+      // The gateway had the money then, and the order was not written as paid yet.
+      answers[1]!({ ...early, news: "accepted", isHeld: true, attempts: early.attempts.map((one) => ({ ...one, state })) });
+      await second;
+      assert.deepEqual([here.news(), here.isOpen(), lines()], ["paid", false, []]);
+    });
+
   it("paid, and the other payment is charged as well, but nobody hears of it for more than a day: it is still said", async () => {
     const { here, shop } = world();
     await REACH.warned!({ here, shop } as World);
