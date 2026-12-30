@@ -363,9 +363,11 @@ export function createPurchase(key: string, env: PurchaseEnv) {
 
   const askAbout = (one: KeptPurchase) => ask(one, env.read(one, spokenOf.get(one.id)));
   /** What the server has not heard of is closed there. */
-  async function closeLost({ id }: KeptPurchase, olderThanMs = 0) {
-    for (const lost of now(id)?.sent.filter(isUnknown) ?? [])
-      if (Date.now() - lost.at >= olderThanMs) await ask(now(id)!, env.close(now(id)!, lost.id));
+  async function closeLost(id: string, olderThanMs = 0) {
+    for (const lost of now(id)?.sent.filter(isUnknown) ?? []) {
+      const one = now(id);
+      if (one != null && Date.now() - lost.at >= olderThanMs) await ask(one, env.close(one, lost.id));
+    }
   }
 
   /** `false`: at least one question has no answer. `isRefused`: the server knows of a payment that this browser does not. */
@@ -376,7 +378,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
         .filter((one) => (isRefused || one.isStarted) && !isDone(one))
         .map(async (one) => {
           const isAnswered = await askAbout(one);
-          if (isAnswered) await closeLost(one, MISSING_MS);
+          if (isAnswered) await closeLost(one.id, MISSING_MS);
           return isAnswered;
         }),
     );
@@ -473,9 +475,12 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     if (isAsking) return;
     isAsking = true;
     tell();
-    await work();
-    isAsking = false;
-    tell();
+    try {
+      await work();
+    } finally {
+      isAsking = false;
+      tell();
+    }
   }
 
   /** Whether something else than a payment of this method for the same cart is open. */
@@ -662,13 +667,14 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       return whileAsking(async () => {
         refusal = undefined;
         for (const { id: purchaseID } of read()) {
-          const isToEnd = (id: string) => end.includes(id) && statusOf(now(purchaseID)!).end.includes(id);
-          if (!end.some(isToEnd)) continue;
+          // Another tab can have told of its end meanwhile, and forgotten it.
+          const toEnd = (one = now(purchaseID)) => (one == null ? [] : statusOf(one).end.filter((id) => end.includes(id)));
+          if (toEnd().length === 0) continue;
           if (now(purchaseID)!.sent.length > 0) {
             await askAbout(now(purchaseID)!);
-            await closeLost(now(purchaseID)!);
+            await closeLost(purchaseID);
           }
-          for (const id of end) if (isToEnd(id)) await ask(now(purchaseID)!, env.end(now(purchaseID)!, id));
+          for (const id of end) if (toEnd().includes(id)) await ask(now(purchaseID)!, env.end(now(purchaseID)!, id));
         }
       });
     },

@@ -1176,6 +1176,36 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual([here.news(), asked.includes("end")], ["paid", false]);
   });
 
+  it("another tab told of the end and forgot the purchase while this one asked: it does not ask forever", async () => {
+    const { here, there, shop } = world();
+    await REACH.lost!({ here, there, shop } as World);
+    await pass(60_000, 5000);
+    const { ask } = shop;
+    const held: (() => void)[] = [];
+    shop.ask = async (...args) => {
+      await new Promise<void>((go) => held.push(go));
+      return ask(...args);
+    };
+    const { id } = here.purchase.view().blocks[0]!;
+    const asking = here.purchase.payAnotherWay();
+    await quiet();
+    assert.equal(here.news(), "asking");
+    shop.ask = ask;
+    only(shop.live()).state = State.PAID;
+    await there.purchase.look();
+    assert.equal(there.news(), "paid");
+    fill();
+    shop.next = "accept";
+    assert.equal(await there.pay(there.openSheet()), "accepted");
+    await pass(1000);
+    assert.equal(here.kept().some((one) => one.id === id), false, "the purchase is forgotten");
+    for (const go of held) go();
+    await asking.catch(() => {});
+    assert.notEqual(here.news(), "asking");
+    await here.purchase.check();
+    assert.equal(here.news(), there.news());
+  });
+
   it("an end is not offered while a payment beside it cannot be ended: nobody could pay after it", async () => {
     const { here, shop } = world();
     await REACH.bank!({ here, shop } as World);
