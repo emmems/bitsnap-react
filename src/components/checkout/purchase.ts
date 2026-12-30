@@ -362,16 +362,12 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       if (Date.now() - lost.at >= olderThanMs) await ask(now(id)!, env.close(now(id)!, lost.id));
   }
 
-  /**
-   * `false`: at least one question has no answer. `refused`: the name of a hand-over whose order the server did not take, as
-   * it knows of a payment that this browser does not.
-   */
-  async function look(refused?: string): Promise<boolean> {
-    if (refused != null) env.named(refused);
+  /** `false`: at least one question has no answer. `isRefused`: the server knows of a payment that this browser does not. */
+  async function look(isRefused = false): Promise<boolean> {
     lookedAt = Date.now();
     const answers = await Promise.all(
       read()
-        .filter((one) => (refused != null || one.isStarted) && !isDone(one))
+        .filter((one) => (isRefused || one.isStarted) && !isDone(one))
         .map(async (one) => {
           const isAnswered = await askAbout(one);
           if (isAnswered) await closeLost(one, MISSING_MS);
@@ -639,6 +635,11 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     },
 
     look,
+    /** The server took no order for the hand-over `key`. When it did not say so, there can be one. */
+    async refused(code: string, key: string) {
+      if (!/^(internal|network)/.test(code)) env.named(key);
+      if (code === "payment-open" || code === "already-paid") await look(true);
+    },
     /** The buyer asks now. */
     check: () => whileAsking(look),
 

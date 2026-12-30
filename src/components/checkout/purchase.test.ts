@@ -928,7 +928,7 @@ describe("what the buyer reads and may do", () => {
       assert.deepEqual(here.kept().flatMap(({ sent }) => sent), []);
     });
 
-    it("the number was changed in its app, and another press was refused meanwhile: what the buyer added since stays", async () => {
+    for (const why of ["payment-open", "price-changed"]) it(`the number was changed in its app, and another press was refused meanwhile (${why}): what the buyer added since stays`, async () => {
       const { here, shop } = world();
       cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
       const id = here.purchase.start("inpost_pay")!.request.purchaseId;
@@ -936,10 +936,20 @@ describe("what the buyer reads and may do", () => {
       await pass(3000);
       const { key } = here.purchase.start()!;
       shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.OPEN, lines: [{ id: "mug", quantity: 2 }] });
-      await here.purchase.look(key);
+      await here.purchase.refused(why, key);
       only(shop.live()).state = State.PAID;
       await here.purchase.look();
       assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
+    });
+
+    it("the shop did not say whether it made an order: when it did, what was bought leaves the cart", async () => {
+      const { here, shop } = world();
+      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
+      const { key, request } = here.purchase.start()!;
+      shop.take(request.purchaseId, { id: "a_1", orderId: "o_1", method: "page", state: State.PAID, lines: [{ id: "mug", quantity: 1 }] });
+      await here.purchase.refused("internal-error", key);
+      await here.purchase.look();
+      assert.deepEqual(cart.getCartLines(), []);
     });
 
     it("and the server knows it already: nothing changes", async () => {

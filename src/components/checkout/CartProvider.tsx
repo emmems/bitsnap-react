@@ -1270,7 +1270,7 @@ export const getCheckoutMethods: (
 
       if (isErr(paymentResponse)) {
         console.warn("cannot create payment URL", paymentResponse.error);
-        if (paymentResponse.error === "payment-open" || paymentResponse.error === "already-paid") await purchase.look(key);
+        await purchase.refused(`${paymentResponse.error}`, key);
         return paymentResponse;
       }
       const order = resolvePendingOrder(paymentResponse);
