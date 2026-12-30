@@ -326,13 +326,15 @@ const unnamedOf = (handed: Handed, purchaseID: string) =>
     .filter(([key, one]) => one.purchaseID === purchaseID && isUnnamed(key))
     .sort(([, one], [, other]) => one.at - other.at);
 
-/** What is in the cart now is what the order `key` is for. Without a key the last hand-over of the purchase was changed. */
-export function handOverCart(purchaseID: string, key?: string) {
+/** What is in the cart now is what the order `key` is for. Without a key the last hand-over of this button (of any
+ * button) was changed. */
+export function handOverCart(purchaseID: string, key?: string, by?: string, known?: string[]) {
   const handed = Object.fromEntries(Object.entries(readHanded() ?? {}).filter(([, { at }]) => Date.now() - at < HANDED_MS));
   const checkout = getCheckout();
   const lines = countsOf(checkout.products);
-  const name = key ?? unnamedOf(handed, purchaseID).at(-1)?.[0] ?? purchaseID;
-  writeCheckout(checkout, { ...handed, [name]: { purchaseID, lines, ordered: lines, at: Date.now() } });
+  const name = key ?? unnamedOf(handed, purchaseID).filter(([, one]) => (by == null ? one.by != null : one.by === by)).at(-1)?.[0] ?? purchaseID;
+  const before = handed[name];
+  writeCheckout(checkout, { ...handed, [name]: { purchaseID, by: by ?? before?.by, known: before?.known ?? known, lines, ordered: lines, at: Date.now() } });
 }
 
 /** Without an order there is none for it: the server refused it. */
@@ -349,16 +351,18 @@ const isSame = (one: Record<string, number>, other: Record<string, number>) =>
  * does it, once for an order, whoever hears of it first. Each order takes only what the cart handed over to it: what the
  * buyer added since, or took out and put back, stays.
  */
-export function takeOrderOut(purchaseID: string, { orderId, lines, code }: SettledOrder, began = Date.now()): void {
+export function takeOrderOut(purchaseID: string, { orderId, lines, code }: SettledOrder, { at: began, method } = { at: Date.now(), method: "" }): void {
   const checkout = getCheckout();
   const now = countsOf(checkout.products);
   const bought = countsOf(lines.map(({ id: productID, quantity }) => ({ productID, quantity })));
   // A tab with an older version writes the cart without what was handed over. Then nobody knows what came later.
   const handed = readHanded() ?? { [orderId]: { purchaseID, lines: now, ordered: now, at: Date.now() } };
-  // The answer that names the order can be lost: it is the one of these lines, and of that time (the server tells the second).
+  // The answer that names the order can be lost: it is the one of this button, of these lines, and of that time (the server
+  // tells the second).
   const awayFrom = ([, { at }]: [string, { at: number }]) => Math.abs(Math.floor((at - began) / 1000));
-  const unnamed = unnamedOf(handed, purchaseID).reverse().sort((one, other) => awayFrom(one) - awayFrom(other));
-  const key = handed[orderId] != null ? orderId : (unnamed.find(([, { ordered }]) => isSame(ordered, bought)) ?? unnamed[0])?.[0];
+  const unnamed = unnamedOf(handed, purchaseID).filter(([, { known }]) => !known?.includes(orderId)).reverse().sort((one, other) => awayFrom(one) - awayFrom(other));
+  const [its = unnamed] = [method, undefined].map((by) => unnamed.filter(([, one]) => one.by === by)).filter(({ length }) => length > 0);
+  const key = handed[orderId] != null ? orderId : (its.find(([, { ordered }]) => isSame(ordered, bought)) ?? its[0])?.[0];
   const own = key != null ? handed[key] : undefined;
   if (key == null || own == null || own.isTaken) return;
   for (const id of Object.keys(bought)) bought[id] = Math.min(bought[id]!, own.lines[id] ?? 0);
@@ -941,13 +945,14 @@ function removeProductFromCheckout(ids: string[]) {
 }
 
 /**
- * What the cart handed over to each order (`ordered`), and which of these pieces are still in it (`lines`); until the order
+ * What the cart handed over to each order (`ordered`; `by`: the button of a provider that did it;
+ * `known`: the orders there were before, so it is not theirs), and which of these pieces are still in it (`lines`); until the order
  * has a name, under the one its start got. It is written with the cart, in one step, so two tabs that learn of a payment at
  * once take it out once.
  */
 type Handed = Record<
   string,
-  { purchaseID: string; lines: Record<string, number>; ordered: Record<string, number>; at: number; isTaken?: true }
+  { purchaseID: string; by?: string; known?: string[]; lines: Record<string, number>; ordered: Record<string, number>; at: number; isTaken?: true }
 >;
 
 function readHanded(): Handed | undefined {

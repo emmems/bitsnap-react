@@ -179,7 +179,8 @@ export async function startProviderForCart(
       ),
   });
   // A refusal leaves the open payment with what it was made for.
-  if (result.ok && started?.isAgain) purchase?.changed();
+  // InPost makes an order when the buyer confirms in its app, so another press is for another one.
+  if (result.ok && started?.isAgain) purchase?.changed(method, provider === "inpostPay" ? started.key : undefined);
   // The payment is open now. Without an answer nobody can pay it: its window needs what the answer brings.
   if (result.ok) void purchase?.look();
   else if (started != null) void purchase?.refused(result.code, started.key, true);
