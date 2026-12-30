@@ -15,7 +15,7 @@ import { isErr } from "./lib/err";
 import { linkSpelling } from "./link-coupon";
 import { newID } from "./order-id";
 import { getReferenceIfPossible } from "./methods";
-import type { Purchase, PurchaseRefusal } from "./purchase";
+import { LATE_MS, type Purchase, type PurchaseRefusal } from "./purchase";
 import { within } from "./within";
 
 /**
@@ -68,8 +68,6 @@ export const failureOf = (error: unknown): WalletFailure => (error instanceof Wa
 
 /** Both sheets give up after 30 seconds, whatever was asked meanwhile. */
 const SHEET_MS = 25_000;
-/** An answer that took longer than this may come after the buyer went on in another tab. */
-const LATE_MS = 5_000;
 /** What is left of them after a payment took its time. */
 const NEW_PRICE_MS = 4_000;
 

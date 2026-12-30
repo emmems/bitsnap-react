@@ -12,8 +12,9 @@ import type { PendingOrder } from "./pending-order";
  * | a payment that the server has not told of (`beside`)  | beside what is paid or placed: `paidWithOpen`, `placedWithOpen`; |
  * |                                                       | else `bank`, `page`, `confirming`, `checking`, `unchecked`       |
  * | a purchase of this cart that is not over              | the server's, when it holds or warns        | as it says      |
- * | one that is over, and something in it is not settled  | the server's                                | of the next one |
- * | one this page told of                                 | the server's: how it ended                  | yes             |
+ * | the newest that is over, and something in it is not   | the server's                                | of the next one |
+ * | settled, or no page has said its end, or this one did |                                             |                 |
+ * | one that ended without a payment, spoken of here      | the server's: how it ended                  | yes             |
  *
  * A purchase that is paid or placed is over, and never goes back: the next one has another id. The id is made before the first
  * payment, so tabs that start at once name the same purchase and the server takes one of them. Nothing is locked here: every
@@ -84,6 +85,8 @@ export type KeptPurchase = {
   isStarted?: true;
   /** The cart was emptied: it is asked about, and the next payment is of another purchase. */
   isLeft?: true;
+  /** Over, and no page has said so: there was something newer to say. */
+  isUntold?: true;
   /** When the last answer was asked for: an older one says less. */
   askedAt: number;
   answer?: PurchaseAnswer;
@@ -136,6 +139,8 @@ const KEPT_MS = 30 * 24 * 60 * 60_000;
 const WAITS_MS = 45_000;
 const LOOKS_MS = [2_000, 7_000, 17_000, 31_000, 47_000];
 const NEXT_LOOK_MS = 60_000;
+/** An answer that took longer than this may come after the buyer went on in another tab. */
+export const LATE_MS = 5_000;
 /** Longer than a payment waits for its answer: what the server has not heard of by then is closed. */
 const MISSING_MS = 30_000;
 
@@ -195,6 +200,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   let spokenOf: string | undefined;
   const seen = new Set<string>();
   let told: string | undefined;
+  /** The purchase that is over and that the view speaks of. */
+  let toldNow: string | undefined;
   /** When something began to be open: from then on the looks are counted. */
   let since = 0;
   let lookedAt = 0;
@@ -262,6 +269,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       if (isOlder(answer, before.answer)) return before;
       return {
         ...before,
+        ...(before.isStarted && !isOver(before) && isIn({ answer }, State.PAID, State.PLACED) ? { isUntold: true as const } : {}),
         ...(answer.attempts.length > (before.answer?.attempts.length ?? 0) ? { at: Date.now() } : {}),
         askedAt,
         answer,
@@ -338,17 +346,18 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       spokenOf = about;
       since = Date.now();
     }
+    toldNow = undefined;
     if (held != null) {
       refusal = undefined;
       return say([held]);
     }
     if (warned.length > 0) return say(warned);
     const last =
-      kept.find(({ isOver, status }) => isOver && TOLD_ALWAYS.has(status.news)) ??
-      kept.find(({ one, isOver }) => isOver && one.id === told) ??
+      kept.find(({ one, isOver, status }) => isOver && (one.isUntold || one.id === told || TOLD_ALWAYS.has(status.news))) ??
       (refusal == null
         ? ofCart.find(({ status: { news, about } }) => (news === "ended" || news === "failed") && about[0] === spokenOf)
         : undefined);
+    if (last?.isOver) toldNow = last.one.id;
     return last != null
       ? say([last])
       : { ...(refusal != null ? { refusal: refusal.why } : {}), payments: [], isOpen: false, canCheck: false, canPayAnotherWay: false };
@@ -367,7 +376,11 @@ export function createPurchase(key: string, env: PurchaseEnv) {
 
   const tell = () => {
     // What is open now is remembered, so that its end can be told, also when nothing is drawn.
-    view();
+    const { news } = view();
+    if (news !== "asking" && toldNow != null && now(toldNow)?.isUntold) {
+      told = toldNow;
+      write(stored().map((one) => (one.id === told ? { ...one, isUntold: undefined } : one)));
+    }
     listeners.forEach((listener) => listener());
   };
 
@@ -454,7 +467,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       const acceptedAttemptIds = accepted();
       if (payment != null && acceptedAttemptIds.some((id) => !payment.accepted.includes(id))) return undefined;
       // What was paid is told of until the next purchase, or until the end of its other payments is known.
-      write(stored().filter((one) => !isOver(one) || isPending(one)));
+      write(stored().filter((one) => !isOver(one) || isPending(one) || one.isUntold));
       const { id: purchaseId } = current();
       refusal = told = spokenOf = undefined;
       env.handOver(purchaseId);
@@ -496,9 +509,11 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       change(purchaseID, (one) => ({ ...one, sent: one.sent.filter((a) => a.id !== id) }));
     },
 
-    /** Whether the buyer may go to the bank for this payment now: it is still the one to be paid. No answer is a no. */
+    /** Whether the buyer may go to the bank for this payment now: it is still the one to be paid. No answer, or a late one, is a no. */
     async mayLeave(purchaseID: string, id: string): Promise<boolean> {
+      const askedAt = Date.now();
       await look();
+      if (Date.now() - askedAt >= LATE_MS) return false;
       const one = now(purchaseID);
       return one != null && !isOver(one) && !isIn(one, State.ACCEPTED) && one.answer?.attempts.find((a) => a.id === id)?.state === State.OPEN;
     },

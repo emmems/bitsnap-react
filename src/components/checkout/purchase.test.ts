@@ -120,6 +120,9 @@ class Shop extends FakePurchases {
   };
 }
 
+/** They ask until they are closed, also while the next test runs. */
+const openTabs = new Set<Tab>();
+
 /** The browser: one storage for its tabs. `lagMs`: a tab reads what another one wrote only then. */
 class Browser {
   tabs = new Set<Tab>();
@@ -169,6 +172,7 @@ class Tab {
     });
     this.leave = this.purchase.subscribe(() => (this.drawn = this.purchase.view()));
     browser.tabs.add(this);
+    openTabs.add(this);
     const { start } = this.purchase;
     this.purchase.start = (...args) => {
       const read = this.drawn?.news === "warned" ? this.drawn.payments.map(({ id }) => id) : [];
@@ -201,6 +205,7 @@ class Tab {
     this.isGone = true;
     this.leave();
     this.browser.tabs.delete(this);
+    openTabs.delete(this);
   }
   reload(): Tab {
     this.close();
@@ -256,6 +261,7 @@ function world({ lagMs = 0 } = {}) {
 }
 
 beforeEach(() => {
+  for (const tab of openTabs) tab.close();
   page.win.localStorage.clear();
   fill();
 });
@@ -740,6 +746,70 @@ describe("what the buyer reads and may do", () => {
     await quiet();
     await pass(100, 50);
     assert.deepEqual([lines(), here.news(), there.news(), here.isOpen()], [[], "placed", "placed", false]);
+  });
+
+  for (const isPaidAgain of [false, true])
+    it(`paid while a newer purchase is at the bank${isPaidAgain ? ", and once more after a warning" : ""}: the next page says it when that is over, and then no more`, async () => {
+      const { here, there, shop } = world();
+      there.close();
+      const { purchaseId } = here.purchase.start("revolut_pay")!;
+      empty();
+      here.purchase.emptied();
+      fill();
+      shop.next = "bank";
+      await here.pay();
+      shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines: [], method: "revolut_pay", state: State.PAID });
+      await here.purchase.look();
+      assert.equal(here.news(), "bank");
+      if (isPaidAgain) {
+        shop.canEnd = false;
+        await here.purchase.payAnotherWay();
+        assert.equal(here.news(), "warned");
+        await here.pay(here.openSheet());
+        assert.equal(here.news(), "bank");
+      }
+      here.close();
+      for (const one of shop.live()) one.state = State.ENDED;
+      const back = new Tab(here.browser, shop);
+      await quiet();
+      assert.deepEqual([back.news(), back.purchase.view().payments.map(({ id }) => id)], ["paid", ["a_1"]]);
+      const later = back.reload();
+      await quiet();
+      assert.notEqual(later.news(), "paid");
+    });
+
+  it("an order that waits beside an open payment, and the next purchase is paid: the newest is said first, and the older one after it", async () => {
+    const { here, shop } = world();
+    await REACH.warned!({ here, shop } as World);
+    const given = only(shop.live());
+    const { purchaseId, orderId, lines: bought, code } = here.buy()!;
+    shop.take(purchaseId, { id: orderId, orderId, lines: bought, code, method: "bank_transfer", state: State.PLACED }, [given.id]);
+    await here.purchase.look();
+    assert.equal(here.news(), "placedWithOpen");
+    fill();
+    shop.next = "accept";
+    await here.pay();
+    const paid = shop.live().find(({ id }) => id !== given.id)!;
+    paid.state = State.PAID;
+    await here.purchase.look();
+    assert.deepEqual([here.news(), here.purchase.view().payments.map(({ id }) => id)], ["paid", [paid.id]]);
+    const back = here.reload();
+    await quiet();
+    assert.equal(back.news(), "placedWithOpen");
+  });
+
+  it("whether the buyer may leave for the bank: a yes that took too long is a no", async () => {
+    const { here, shop } = world();
+    await REACH.bank!({ here, shop } as World);
+    const { id } = only(shop.live());
+    const { ask } = shop;
+    const may = async (tookMs: number) => {
+      shop.ask = (...args) => new Promise((resolve) => setTimeout(() => void ask(...args).then(resolve), tookMs));
+      const answer = here.purchase.mayLeave(here.kept()[0]!.id, id);
+      await pass(tookMs + 1000);
+      return answer;
+    };
+    assert.deepEqual([await may(1000), await may(6000)], [true, false]);
   });
 
   it("a payment that was given up, then an order for a transfer, and the payment is charged: both are named, with the way to each", async () => {
