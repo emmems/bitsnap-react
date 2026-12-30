@@ -88,7 +88,7 @@ function proto<T extends DescMessage>(schema: T, init: MessageInitShape<T>) {
 }
 const refuse = (code: string, message: string) =>
   new Response(JSON.stringify({ code, message }), { status: 400, headers: { "Content-Type": "application/json" } });
-const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
+const FAILED = "Płatność się nie udała. Możesz zapłacić jeszcze raz.";
 const stored = () => JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as { country?: string };
 const store = (couponCode: string | undefined, quantity = 1) =>
   page.win.localStorage.setItem(

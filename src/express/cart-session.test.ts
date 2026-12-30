@@ -91,18 +91,6 @@ function localCart(initial: LocalCartLineId[]) {
         }
       }
     },
-    removeLines: (removed) => {
-      for (const line of removed) {
-        const existing = lines.find((el) => el.id === line.id);
-        if (existing == null) {
-          continue;
-        }
-        existing.quantity -= line.quantity;
-        if (existing.quantity <= 0) {
-          lines = lines.filter((el) => el !== existing);
-        }
-      }
-    },
     replaceLines: (next) => {
       lines = next.map((line) => ({ ...line }));
     },
@@ -551,9 +539,9 @@ describe("express cart session", () => {
       { id: "p1", quantity: 1 },
       { id: "p2", quantity: 2 },
     ]);
-    session.completePurchase();
-    assert.deepEqual(local.lines, [{ id: "p2", quantity: 2 }]);
+    session.complete();
     assert.equal(session.getRecord(), undefined, "the paid cart is forgotten");
+    assert.equal(local.lines.length, 2, "what was bought is the business of its purchase");
   });
 
   it("adopts the server snapshot on reconcile and re-uploads new additions", async () => {

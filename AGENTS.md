@@ -413,11 +413,13 @@ Contributors, code in `src/components/search/` (entry `src/search/index.ts`):
   `placeholderData` without `cod` (`withoutCod`); a click then fetches the new
   answer and buys only if it still offers the selected method.
 - `src/gen/proto/public/v1/public_api_pb.ts` comes from `node scripts/gen-public-api.mjs <proto folder of Bitsnap>`, which
-  leaves out the methods that `src/` never calls: the descriptor is a part of every bundle.
+  leaves out the methods that `src/` never calls, and what it does not need of `audiobooks_pb.ts` and
+  `push_notifications_pb.ts`: the descriptors are a part of every bundle.
 - What was paid (`purchase.ts`, with its state table, and `purchase-server.ts`): the cart has the id of its purchase, and
-  only the server says how a payment of it ended. No answer is "unknown", never "failed". `FakePurchases`
-  (`purchase-testing.ts`) is that server in tests. `pending-order.ts` only reads the order of a page address and the record
-  of 1.61 and older.
+  only the server says how a payment of it ended, what the buyer reads and what they may do. No answer is "unknown", never
+  "failed". `FakePurchases` (`purchase-testing.ts`) is that server in tests, and `fixtures/purchase-answers.json` (byte-equal
+  in Bitsnap, which records it) checks it. Bought lines and the code of a link leave the cart in one place, `takeOrderOut`
+  (`CartProvider.tsx`). `pending-order.ts` only reads the order of a page address and the record of 1.61 and older.
 - The cart is kept until a `/payment/common/...` order is paid, or `placed` (a `cod` order the buyer
   accepted on the order's details form; it is paid to the courier). A
   `/payment/manualPayment/<project>/<order>` page is a placed order paid

@@ -54,12 +54,12 @@ const json = (body: unknown, status = 200) =>
 const applied = (discountMinor: number) => json({ isValid: true, cart: { status: "applied", code: "lato", discountMinor } });
 
 /** The checkout made an order of these lines, and it is paid; the page hears of it with the next look. */
-function payOrder(lines: ReturnType<typeof provider.getCartLines>, code: string | null) {
+function payOrder(lines: ReturnType<typeof provider.getCartLines>, code: string) {
   const purchase = provider.purchaseOf();
   const { purchaseId } = purchase.start()!;
-  purchase.ordered(purchaseId, { id: "o1", lines, code });
+  purchase.ordered(purchaseId, { orderId: "o1", lines, code });
   const shop = new FakePurchases();
-  shop.take(purchaseId, { id: "a_1", orderId: "o1", method: "page", state: State.PAID });
+  shop.take(purchaseId, { id: "a_1", orderId: "o1", method: "page", state: State.PAID, lines, code });
   const shopFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string, init?: RequestInit) =>
     (await shop.fetch(String(input).split("/").at(-1)!, init)) ?? shopFetch(input, init)) as typeof fetch;
@@ -651,7 +651,7 @@ describe("a coupon link and the cart", () => {
       await mount();
       payOrder([], "lato");
       await closePage();
-      const { at } = JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!)[0].orders[0] as { at: number };
+      const [{ at }] = Object.values((stored() as { handed: Record<string, { at: number }> }).handed) as [{ at: number }];
       await provider.purchaseOf().look();
       assert.deepEqual(JSON.parse(page.win.localStorage.getItem(PAID)!), { code: "lato", at });
       page.win.sessionStorage.clear();

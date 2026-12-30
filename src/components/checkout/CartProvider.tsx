@@ -45,10 +45,10 @@ import {
   type SnapshotAnswer,
 } from "./cart-snapshot";
 import { useCheckoutTextsConfig } from "./texts.context";
-import { clearPendingOrder, readPendingOrder, resolvePendingOrder, subtractOrderLines, type PendingOrderLine } from "./pending-order";
+import { clearPendingOrder, readPendingOrder, resolvePendingOrder, type PendingOrderLine } from "./pending-order";
 import type { PaymentMethod, PaymentMethodChoice } from "./payment-method";
-import { createPurchase, type Purchase, type PurchaseOrder } from "./purchase";
-import { endAttempt, readPurchase } from "./purchase-server";
+import { createPurchase, type Purchase, type SettledOrder } from "./purchase";
+import { closeAttempt, endAttempt, readPurchase } from "./purchase-server";
 import { newID } from "./order-id";
 import { createWalletAvailability } from "./wallet-availability";
 
@@ -265,8 +265,10 @@ export function purchaseOf(key: string = PURCHASE_KEY): Purchase {
       },
       read: readPurchase,
       end: endAttempt,
+      close: closeAttempt,
       // A button with its own products leaves the cart and its code alone.
-      paid: key === PURCHASE_KEY ? removePaidOrder : () => {},
+      handOver: key === PURCHASE_KEY ? handOverCart : () => {},
+      bought: key === PURCHASE_KEY ? takeOrderOut : () => {},
       listen(changed, arrived) {
         const hear = (event: StorageEvent) => {
           if (event.key == null || event.key === key) changed();
@@ -297,13 +299,8 @@ export function getCheckoutSelection() {
   return { country, couponCode, selectedDeliveryMethod, postalCode, email };
 }
 
-/** The lines of the cart right now, for the order that is about to be paid. */
-export function getCartLines(): PendingOrderLine[] {
-  return (getCheckout()?.products ?? []).map((el) => ({
-    id: el.id,
-    quantity: el.quantity,
-  }));
-}
+/** The products of the cart right now, for the order that is about to be paid. */
+export const getCartLines = (): SettledOrder["lines"] => readLocalCartLines().map(({ productID: id, quantity }) => ({ id, quantity }));
 
 /** The coupon code of the stored cart, for the code of a link (`link-coupon.ts`). */
 export const storedCoupon = {
@@ -311,28 +308,56 @@ export const storedCoupon = {
   write: (couponCode: string | undefined): void => saveCheckout({ ...getCheckout(), couponCode }),
 };
 
-/** Takes the lines of a paid order out of the cart, with the code of a link it was paid with; what was added since stays. */
-export function removePaidOrder(purchaseID: string, order: PurchaseOrder | undefined) {
-  if (order == null || takenPurchases().includes(purchaseID)) return;
-  const { lines, code, at } = order;
+const countsOf = (lines: readonly { productID: string; quantity: number }[] = []) => {
+  const counts: Record<string, number> = {};
+  for (const { productID, quantity } of lines) counts[productID] = (counts[productID] ?? 0) + quantity;
+  return counts;
+};
+
+/** Longer than a purchase is asked about after the last thing that happened to it (`purchase.ts`). */
+const HANDED_MS = 90 * 24 * 60 * 60_000;
+
+/** What is in the cart now is what this purchase is for. */
+export function handOverCart(purchaseID: string) {
+  const handed = Object.fromEntries(Object.entries(readHanded() ?? {}).filter(([, { at }]) => Date.now() - at < HANDED_MS));
   const checkout = getCheckout();
+  const { taken = [] } = handed[purchaseID] ?? {};
+  writeCheckout(checkout, { ...handed, [purchaseID]: { lines: countsOf(checkout.products), taken, at: Date.now() } });
+}
+
+/**
+ * An order of the purchase is paid or placed: what was bought leaves the cart, with the code of a link it was paid with. The
+ * one place that does it, once for an order, whoever hears of it first. What the buyer added since the payment stays.
+ */
+export function takeOrderOut(purchaseID: string, { orderId, lines, code }: SettledOrder): void {
+  const checkout = getCheckout();
+  // A tab with an older version writes the cart without what was handed over. Then nobody knows what came later.
+  const handed = readHanded() ?? { [purchaseID]: { lines: countsOf(checkout.products), taken: [], at: Date.now() } };
+  const own = handed[purchaseID];
+  if (own == null || own.taken.includes(orderId)) return;
+  const bought = countsOf(lines.map(({ id: productID, quantity }) => ({ productID, quantity })));
+  for (const id of Object.keys(bought)) bought[id] = Math.min(bought[id]!, own.lines[id] ?? 0);
+  const left = { ...bought };
+  const products = (checkout.products ?? []).flatMap((line) => {
+    const gone = Math.min(line.quantity, left[line.productID] ?? 0);
+    if (gone === 0) return [line];
+    left[line.productID]! -= gone;
+    return line.quantity > gone ? [{ ...line, quantity: line.quantity - gone }] : [];
+  });
   const projectID = getProjectID();
-  // An older version did not write down the code of its order.
-  const paidWith = (code === undefined ? checkout.couponCode : code) ?? undefined;
-  if (projectID != null && paidWith != null) rememberPaidCoupon(projectID, paidWith, code === undefined ? Date.now() : at);
+  if (projectID != null && code != null) rememberPaidCoupon(projectID, code, own.at);
   // Not "removed": the buyer has bought, not changed their mind. A code that came after the order stays.
   const isPaidWithLink =
-    projectID != null && checkout.couponCode === paidWith && forgetLinkCoupon(projectID, paidWith, { tell: false });
-  saveCheckout(
-    {
-      ...checkout,
-      couponCode: isPaidWithLink ? undefined : checkout.couponCode,
-      products: subtractOrderLines(checkout?.products ?? [], lines),
-    },
-    purchaseID,
-  );
+    projectID != null &&
+    checkout.couponCode?.toLowerCase() === code?.toLowerCase() &&
+    forgetLinkCoupon(projectID, checkout.couponCode, { tell: false });
+  // The same pieces can be a part of another purchase that is not paid.
+  for (const one of Object.values(handed))
+    one.lines = Object.fromEntries(Object.entries(one.lines).map(([id, count]) => [id, Math.max(0, count - (bought[id] ?? 0))]));
+  own.taken = [orderId, ...own.taken];
+  writeCheckout({ ...checkout, couponCode: isPaidWithLink ? undefined : checkout.couponCode, products }, handed);
   updateNumberOfProductsInCart();
-  if (projectID != null) tellCartPaid(projectID, paidWith);
+  if (projectID != null) tellCartPaid(projectID, code);
 }
 
 /**
@@ -692,35 +717,6 @@ export function replaceLocalCartLines(
   updateNumberOfProductsInCart();
 }
 
-/**
- * Removes only the lines that were purchased. Quantities and products added
- * while the payment was underway stay in the cart. Express snapshots identify
- * a line by its product/variant id, not by the local line handle.
- */
-export function removeLocalCartLines(
-  lines: { id: string; quantity: number }[],
-  purchaseID?: string,
-): void {
-  if (purchaseID != null && takenPurchases().includes(purchaseID)) return;
-  const ordered = new Map<string, number>();
-  for (const line of lines) {
-    ordered.set(line.id, (ordered.get(line.id) ?? 0) + line.quantity);
-  }
-  const checkout = getCheckout();
-  const kept = (checkout.products ?? []).flatMap((line) => {
-    const purchased = ordered.get(line.productID);
-    if (purchased == null) {
-      return [line];
-    }
-    if (line.quantity <= purchased) {
-      return [];
-    }
-    return [{ ...line, quantity: line.quantity - purchased }];
-  });
-  saveCheckout({ ...checkout, products: kept }, purchaseID);
-  updateNumberOfProductsInCart();
-}
-
 /** Adds new lines to the local cart without touching the existing ones. */
 export function appendLocalCartLines(
   lines: { id: string; quantity: number }[],
@@ -919,26 +915,35 @@ function removeProductFromCheckout(ids: string[]) {
 }
 
 /**
- * The purchases whose lines were taken out of the cart, the last ones. They are written with the lines, in one step, so two
- * tabs that learn of a payment at the same time take them out once.
+ * What the cart handed over to each purchase: the pieces that are for it, and the orders that were
+ * taken out. It is written with the lines, in one step, so two tabs that learn of a payment at once take it out once.
  */
-function takenPurchases(): string[] {
+type Handed = Record<string, { lines: Record<string, number>; taken: string[]; at: number }>;
+
+function readHanded(): Handed | undefined {
   try {
-    const { taken } = JSON.parse(localStorage.getItem(checkoutKey) ?? "{}") as { taken?: unknown };
-    return Array.isArray(taken) ? taken : [];
+    return (JSON.parse(localStorage.getItem(checkoutKey) ?? "{}") as { handed?: Handed }).handed;
   } catch {
-    return [];
+    return undefined;
   }
 }
 
-function saveCheckout(model: Checkout, takenPurchase?: string) {
+function writeCheckout(model: Checkout, handed: Handed = {}) {
   const before = readLocalCartSignature();
-  const taken = [...(takenPurchase != null ? [takenPurchase] : []), ...takenPurchases()].slice(0, 5);
-  localStorage.setItem(checkoutKey, JSON.stringify(taken.length > 0 ? { ...model, taken } : model));
-  if (takenPurchase == null && before !== "" && !model.products?.length) purchaseOf().emptied();
+  // A piece that the buyer took out of the cart, and may put back, is not for the purchase any more.
+  const counts = countsOf(model.products);
+  for (const one of Object.values(handed))
+    one.lines = Object.fromEntries(Object.entries(one.lines).map(([id, count]) => [id, Math.min(count, counts[id] ?? 0)]));
+  localStorage.setItem(checkoutKey, JSON.stringify(Object.keys(handed).length > 0 ? { ...model, handed } : model));
   // Other lines only: a wallet saves the address here while the buyer pays.
   if (readLocalCartSignature() !== before) forgetCheckoutStarted();
   notifyLocalCartChanged();
+}
+
+function saveCheckout(model: Checkout) {
+  const isEmptied = !model.products?.length && readLocalCartLines().length > 0;
+  writeCheckout(model, readHanded());
+  if (isEmptied) purchaseOf().emptied();
 }
 
 /**
@@ -1227,10 +1232,9 @@ export const getCheckoutMethods: (
 
       // The server says no to an order for something that is paid, or may still be.
       const purchase = purchaseOf();
+      const lines = getCartLines();
       const request = purchase.start();
       if (request == null) return Err("payment-open", "badInput");
-      // Only these lines go once it is paid.
-      const lines = getCartLines();
       const paymentResponse = await requestPaymentURL({ ...payload, ...request });
 
       if (isErr(paymentResponse)) {
@@ -1239,7 +1243,7 @@ export const getCheckoutMethods: (
         return paymentResponse;
       }
       const order = resolvePendingOrder(paymentResponse);
-      if (order != null) purchase.ordered(request.purchaseId, { id: order.orderId, lines, code: checkout.couponCode ?? null });
+      if (order != null) purchase.ordered(request.purchaseId, { orderId: order.orderId, lines, code: checkout.couponCode });
 
       return {
         url: paymentResponse.url,

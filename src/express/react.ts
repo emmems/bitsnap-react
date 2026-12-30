@@ -129,7 +129,6 @@ export function expressCartLocal(
       ),
     adoptSnapshot: () => {},
     appendLines: () => {},
-    removeLines: () => {},
   };
 }
 

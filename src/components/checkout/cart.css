@@ -1489,18 +1489,18 @@
     outline-offset: 2px;
 }
 
-/* Paid, and the cart is empty: the confirmation comes first and is the largest thing there. */
-[data-bitsnap-checkout] .bsc-scroll:where(:has([data-bitsnap-checkout-purchase="paid"])):where(:has(.bsc-state)) {
+/* Paid or placed, and the cart is empty: the confirmation comes first and is the largest thing there. */
+[data-bitsnap-checkout] .bsc-scroll:where(:has(:is([data-bitsnap-checkout-purchase="paid"], [data-bitsnap-checkout-purchase="placed"]))):where(:has(.bsc-state)) {
     display: flex;
     flex-direction: column;
 }
 
-[data-bitsnap-checkout] .bsc-options:where(.bsc-scroll:has(.bsc-state) > :has([data-bitsnap-checkout-purchase="paid"])) {
+[data-bitsnap-checkout] .bsc-options:where(.bsc-scroll:has(.bsc-state) > :has(:is([data-bitsnap-checkout-purchase="paid"], [data-bitsnap-checkout-purchase="placed"]))) {
     order: -1;
     padding: 32px 24px 0;
 }
 
-[data-bitsnap-checkout] [data-bitsnap-checkout-purchase="paid"]:where(.bsc-scroll:has(.bsc-state) *) {
+[data-bitsnap-checkout] :is([data-bitsnap-checkout-purchase="paid"], [data-bitsnap-checkout-purchase="placed"]):where(.bsc-scroll:has(.bsc-state) *) {
     padding: 0;
     border: 0;
     font-size: var(--bsc-t20);

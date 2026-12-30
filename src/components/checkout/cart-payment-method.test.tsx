@@ -264,7 +264,7 @@ describe("payment method choice in the cart", () => {
     assert.equal(JSON.parse(buyBodies[0]).paymentMethod, "cod");
     assert.equal(JSON.parse(page.win.localStorage.getItem("checkout")!).products.length, 1, "the cart stays");
     const [purchase] = JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!);
-    assert.deepEqual(purchase.orders.map(({ id }: { id: string }) => id), ["ord_7"]);
+    assert.deepEqual(purchase.orders.map(({ orderId }: { orderId: string }) => orderId), ["ord_7"]);
   });
 
   it("keeps the choice without cod while a new country is asked for, and buys on one click", async () => {

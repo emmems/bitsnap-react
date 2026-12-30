@@ -159,6 +159,8 @@ function seedCart(items: Array<{ id: string; quantity: number }>) {
         productID: item.id,
         quantity: item.quantity,
       })),
+      // What was handed over to a purchase stays when the buyer changes the cart.
+      handed: JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}").handed,
     }),
   );
 }
@@ -269,14 +271,14 @@ describe("Revolut Pay button", () => {
 
     assert.deepEqual(cartOf(), [["p2", 2]]);
     assert.deepEqual(results, ["completed"]);
-    const status = container.querySelector("[data-bitsnap-express-status]");
-    assert.equal(status?.getAttribute("data-bitsnap-express-status"), "confirmed");
+    const status = container.querySelector("[data-bitsnap-checkout-purchase]");
+    assert.equal(status?.getAttribute("data-bitsnap-checkout-purchase"), "paid");
     assert.match(status?.textContent ?? "", /Płatność potwierdzona/);
   });
 
   // The window says only that it closed. Whether the payment ended is the server's word.
   for (const [name, state, phase, news, text] of [
-    ["and the server knows that it ended", State.ENDED, undefined, "ended", /anulowana i nic nie pobraliśmy/],
+    ["and the server knows that it ended", State.ENDED, undefined, "ended", /anulowana, więc za nią nie zapłacisz/],
     ["and it can still be paid", State.OPEN, undefined, "checking", /Nie wiemy jeszcze/],
     ["and the server gives no answer", undefined, "unchecked", undefined, /Nadal nie wiemy/],
   ] as const) {

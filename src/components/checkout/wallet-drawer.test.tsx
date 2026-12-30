@@ -57,10 +57,10 @@ before(async () => {
 
 const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
 const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
-const ENDED = "Poprzednia płatność jest anulowana i nic nie pobraliśmy. Możesz zapłacić jeszcze raz.";
+const ENDED = "Poprzednia płatność jest anulowana, więc za nią nie zapłacisz. Możesz zapłacić jeszcze raz.";
 const UNCHECKED = "Nadal nie wiemy, czy płatność przeszła. Sprawdź ją jeszcze raz, zanim zapłacisz inaczej.";
 const PAID = "Płatność potwierdzona. Dziękujemy!";
-const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
+const FAILED = "Płatność się nie udała. Możesz zapłacić jeszcze raz.";
 const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
 const product = {
   id: "prod1", ownerID: "o", name: "Mug", description: null, price: 2500, currency: "PLN", metadata: {}, image_url: null,

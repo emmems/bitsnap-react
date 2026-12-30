@@ -27,7 +27,7 @@ import { getLocale } from "@/src/components/checkout/locale";
 import { currentProjectID } from "@/src/components/checkout/project-id";
 import type { CheckoutTexts } from "@/src/components/checkout/texts";
 import { CheckoutTextsProvider } from "@/src/components/checkout/texts.context";
-import { createExpressSession, getInpostStatus, startProviderForCart } from "@/src/express/cart-adapter";
+import { completeExpress, createExpressSession, getInpostStatus, startProviderForCart } from "@/src/express/cart-adapter";
 import type { CartSnapshot, ProviderStart } from "@/src/express/contracts";
 import type { FetchLike } from "@/src/express/client";
 import {
@@ -395,16 +395,8 @@ function InPostPayButtonInner(props: InPostPayButtonProps & { projectID: string 
       }
       const providerOrderId = pending.providerOrderId;
       if (status?.ok === true && status.status === "completed") {
-        const snapshot = await active.reconcileFromServer();
-        const lines = snapshot.ok
-          ? snapshot.value.lines.map((line) => ({
-              id: line.productId,
-              quantity: line.quantity,
-            }))
-          : pending.lines;
-        if (lines.length > 0) {
-          active.completePurchase(lines);
-        }
+        await completeExpress(purchase, active, status.orderId);
+        if (!mounted.current) return;
         setPhase("confirmed");
         instrument.track("payment_returned", {
           gateway: "inpost_pay",

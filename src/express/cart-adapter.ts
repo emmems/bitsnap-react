@@ -2,11 +2,9 @@ import { reportCheckoutStarted } from "@/src/analytics/shop-tools";
 import {
   appendLocalCartLines,
   buildLocalCartUpload,
-  getCartLines,
-  getCheckoutSelection,
+  purchaseOf,
   readLocalCartLines,
   readLocalCartSignature,
-  removeLocalCartLines,
   replaceLocalCartLines,
 } from "@/src/components/checkout/CartProvider";
 import { HOST } from "@/src/components/checkout/constants";
@@ -67,9 +65,10 @@ export function sdkLocalCart(options: {
           quantity: line.quantity,
         })),
       );
+      // The provider takes the money for what its app shows. What the buyer added here meanwhile comes after this.
+      purchaseOf().changed();
     },
     appendLines: appendLocalCartLines,
-    removeLines: removeLocalCartLines,
     replaceLines: (lines) => {
       replaceLocalCartLines(
         lines.map((line) => ({
@@ -158,8 +157,6 @@ export async function startProviderForCart(
       message: "Another payment of this purchase is open.",
     };
   }
-  const lines = getCartLines();
-  const { couponCode } = getCheckoutSelection();
   const result = await session.start(provider, {
     locale: options.locale,
     ...(options.environment != null
@@ -181,14 +178,9 @@ export async function startProviderForCart(
         { ...cart, ...request },
       ),
   });
-  if (purchase != null && request != null) {
-    if (result.ok) {
-      purchase.ordered(request.purchaseId, { method, lines, code: couponCode ?? null });
-    }
-    // Revolut's payment is open now, and a refusal is about one that was.
-    if (result.ok || result.code === "payment-open" || result.code === "already-paid") {
-      void purchase.look(!result.ok);
-    }
+  // Revolut's payment is open now, and a refusal is about one that was.
+  if (result.ok || result.code === "payment-open" || result.code === "already-paid") {
+    void purchase?.look(!result.ok);
   }
   // The buyer pays in the provider's own window: no page of Bitsnap reports it.
   if (result.ok) {
@@ -204,6 +196,24 @@ export async function startProviderForCart(
     });
   }
   return result;
+}
+
+/**
+ * The provider confirmed the payment of this cart. The server's purchase names the order and what was in it; without that
+ * answer it is what the cart was started with.
+ */
+export async function completeExpress(
+  purchase: Purchase,
+  session: ExpressCartSession,
+  orderID?: string,
+): Promise<void> {
+  const pending = session.getPendingAttempt();
+  session.complete();
+  if ((await purchase.look()) || pending?.purchaseID == null) return;
+  purchase.trust(pending.purchaseID, {
+    orderId: orderID ?? pending.providerOrderId ?? pending.purchaseID,
+    lines: pending.lines,
+  });
 }
 
 export function getRevolutStatus(

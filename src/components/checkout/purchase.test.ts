@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it, mock } from "node:test";
+import { create } from "@bufbuild/protobuf";
 import { setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
 import {
   OneClickAuthorizePaymentRequestSchema,
   OneClickAuthorizePaymentResponse_Outcome as Outcome,
   OneClickAuthorizePaymentResponseSchema,
+  PaymentAttempt_State as PaymentState,
+  Purchase_News as News,
+  PurchaseSchema,
   type OneClickAuthorizePaymentRequest,
 } from "src/gen/proto/public/v1/public_api_pb";
-import { type Attempt, type KeptPurchase, type Purchase, type PurchaseNews, type PurchaseView, State } from "./purchase";
-import { FakePurchases, proto, readRequest, refusal } from "./purchase-testing";
+import { type KeptPurchase, type Purchase, type PurchaseAnswer, type PurchaseNews, type PurchaseView, State } from "./purchase";
+import { FakePurchases, newsOf, proto, readRequest, refusal } from "./purchase-testing";
+import recorded from "./fixtures/purchase-answers.json";
 import type { WalletSession } from "./wallet-session";
 
 /*
@@ -22,6 +27,7 @@ const OLD_KEY = "bitsnap-pending-order";
 const DAY_MS = 24 * 60 * 60_000;
 const MUG = { id: "line", productID: "mug", quantity: 2 };
 
+let answerOf: typeof import("./purchase-server.ts").answerOf;
 let createPurchase: typeof import("./purchase.ts").createPurchase;
 let startWalletSession: typeof import("./wallet-session.ts").startWalletSession;
 let newID: typeof import("./order-id.ts").newID;
@@ -31,6 +37,7 @@ const original = { error: console.error, warn: console.warn };
 
 before(async () => {
   ({ createPurchase } = await import("./purchase.ts"));
+  ({ answerOf } = await import("./purchase-server.ts"));
   ({ startWalletSession } = await import("./wallet-session.ts"));
   ({ newID } = await import("./order-id.ts"));
   pendingOrders = await import("./pending-order.ts");
@@ -62,21 +69,19 @@ class Shop extends FakePurchases {
   next: "accept" | "refuse" | "bank" | "page" | "lostBefore" | "lostAfter" | "late" | "mute" = "accept";
   isDown = false;
   requests: OneClickAuthorizePaymentRequest[] = [];
+  /** What the cart was told of as bought. */
+  heard: ({ purchaseId: string } & PurchaseAnswer["settled"][number])[] = [];
   /** What a request accepted and its page did not show. */
   unread: string[][] = [];
   /** Payments that began while another one could be paid, with what the request accepted. */
   second: { id: string; live: string[]; accepted: string[] }[] = [];
 
-  ask = async (purchase: KeptPurchase, end?: string): Promise<Attempt[]> => {
+  ask = async (purchase: KeptPurchase, about?: string, how?: "end" | "close"): Promise<PurchaseAnswer> => {
     await turn();
     if (this.isDown) throw new Error("down");
     this.looks++;
-    if (end != null) this.end(purchase.id, end);
-    return this.answer(purchase.id).attempts.map(({ ageSeconds, finishUrl: url, ...one }) => ({
-      ...one,
-      ...(url != null ? { url } : {}),
-      at: Date.now() - Number(ageSeconds) * 1000,
-    }));
+    if (how != null) this[how](purchase.id, about!);
+    return answerOf(create(PurchaseSchema, this.answer(purchase.id, about)));
   };
 
   /** The payment arrives. */
@@ -93,7 +98,7 @@ class Shop extends FakePurchases {
     }
     const at = how === "bank" || how === "page" ? how : undefined;
     const redirectUrl = at && `https://pay.example/${orderId}`;
-    Object.assign(attempt, { state: State.OPEN, finishUrl: redirectUrl });
+    Object.assign(attempt, { state: State.OPEN, finishUrl: redirectUrl, isCardRefused: at === "page" });
     const outcome = at == null ? Outcome.ACCEPTED : at === "bank" ? Outcome.NEXT_STEP : Outcome.OTHER_PAGE;
     return proto(OneClickAuthorizePaymentResponseSchema, { isSuccess: true, orderId, outcome, redirectUrl });
   }
@@ -126,7 +131,7 @@ class Tab {
   purchase: Purchase;
   /** What this tab has read. */
   private seen = new Map<string, string>();
-  private isGone = false;
+  isGone = false;
   isVisible = true;
   sessions: WalletSession[] = [];
   /** What the buyer has in front of them. */
@@ -147,9 +152,14 @@ class Tab {
         if (order != null) pendingOrders.clearPendingOrder(page.win.localStorage);
         return order;
       },
-      read: (purchase) => alive(shop.ask(purchase)),
-      end: (purchase, id) => alive(shop.ask(purchase, id)),
-      paid: cart.removePaidOrder,
+      read: (purchase, about) => alive(shop.ask(purchase, about)),
+      end: (purchase, id) => alive(shop.ask(purchase, id, "end")),
+      close: (purchase, id) => alive(shop.ask(purchase, id, "close")),
+      handOver: cart.handOverCart,
+      bought: (purchaseId, order) => {
+        shop.heard.push({ purchaseId, ...order });
+        cart.takeOrderOut(purchaseId, order);
+      },
       listen: (changed, arrived) => {
         this.changed = changed;
         this.arrived = arrived;
@@ -199,11 +209,12 @@ class Tab {
 
   openSheet(method: "apple_pay" | "google_pay" = "apple_pay"): WalletSession | undefined {
     const { purchase } = this;
-    if (purchase.view().isOpen || cart.readLocalCartLines().length === 0) return undefined;
+    const items = cart.getCartLines();
+    if (purchase.view().isOpen || items.length === 0) return undefined;
     const session = startWalletSession({
-      projectID: TEST_KEY, locale: "pl-PL", items: [{ id: "mug", quantity: 2 }], isCart: true, purchase, method,
+      projectID: TEST_KEY, locale: "pl-PL", items, isCart: true, purchase, method,
       quote: {
-        asked: { country: "PL", code: "lato" }, totalMinor: 4500, currency: "PLN", country: "PL", goods: [], methods: [],
+        asked: { country: "PL", code: cart.storedCoupon.read() }, totalMinor: 4500, currency: "PLN", country: "PL", goods: [], methods: [],
         delivery: undefined, couponMinor: 500, isReplaced: false,
       },
     });
@@ -218,8 +229,10 @@ class Tab {
   /** `/buy`: an order of the cart, for the order page. */
   buy(orderId = newID("c_")) {
     const request = this.purchase.start();
-    if (request != null) this.purchase.ordered(request.purchaseId, { id: orderId, lines: cart.getCartLines(), code: "lato" });
-    return request && { ...request, orderId };
+    // What the shop makes the order of.
+    const order = { orderId, lines: cart.getCartLines(), code: cart.storedCoupon.read() };
+    if (request != null) this.purchase.ordered(request.purchaseId, order);
+    return request && { ...request, ...order };
   }
   kept = () => JSON.parse(this.seen.get(KEY) ?? "[]") as KeptPurchase[];
   news = () => this.purchase.view().news;
@@ -227,8 +240,12 @@ class Tab {
 }
 
 const lines = () => cart.readLocalCartLines().map(({ id }) => id);
-const fill = (products = [MUG]) =>
-  page.win.localStorage.setItem("checkout", JSON.stringify({ products, country: "PL", couponCode: "lato" }));
+/** The buyer changes the cart; what it handed over to a purchase is kept beside it. */
+const fill = (products = [MUG]) => {
+  const { handed } = JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as { handed?: unknown };
+  page.win.localStorage.setItem("checkout", JSON.stringify({ products, country: "PL", couponCode: "lato", handed }));
+};
+const empty = () => cart.replaceLocalCartLines([]);
 
 function world({ lagMs = 0 } = {}) {
   const shop = new Shop();
@@ -248,6 +265,38 @@ const only = <T,>(items: readonly T[]): T => {
   return items[0]!;
 };
 
+describe("the shop of these tests", () => {
+  it("answers what Bitsnap answers about every pair of payments", () => {
+    const kinds = recorded.kinds as { state: string; method: string; age: number; hasPage?: true; isStopAsked?: true; isCardRefused?: true }[];
+    const names = { sent: State.UNKNOWN, open: State.OPEN, accepted: State.ACCEPTED, placed: State.PLACED, paid: State.PAID, ended: State.ENDED, refused: State.REFUSED };
+    const now = Date.now();
+    const wrong: string[] = [];
+    for (const [pair, said] of Object.entries(recorded.answers)) {
+      const shop = new FakePurchases();
+      const attempts = pair.split(" ").map((kind, at) => {
+        const { state, method, age, hasPage, isStopAsked = false, isCardRefused } = kinds[Number(kind)]!;
+        return {
+          id: `at_000${at}`, orderId: `o_${at}`, state: names[state as keyof typeof names], method, at: now - age * 1000,
+          finishUrl: hasPage && `https://bank/${at}`, isStopAsked, isCardRefused,
+        };
+      });
+      shop.of("pu_1").push(...attempts);
+      const answer = shop.answer("pu_1", attempts.at(-1)!.id);
+      const at = (ids: string[]) => ids.map((id) => id.at(-1)).join("");
+      const those = (is: (one: (typeof answer.attempts)[number]) => boolean) => at(answer.attempts.filter(is).map(({ id }) => id));
+      const can = [answer.isHeld && "held", answer.canCheck && "check", answer.canPayAnotherWay && "another"].filter(Boolean).join(" ");
+      const own = [
+        News[answer.news], at(answer.aboutAttemptIds), at(answer.acceptAttemptIds), can,
+        those(({ finishUrl }) => finishUrl != null), those(({ shortName }) => shortName != null),
+        answer.attempts.map(({ state }) => PaymentState[state]).join(" "),
+      ].join("|");
+      if (own !== said) wrong.push(`${pair}: ${own}, and Bitsnap says ${said}`);
+    }
+    assert.deepEqual(wrong, []);
+    assert.equal(Object.keys(recorded.answers).length, kinds.length * (kinds.length + 1));
+  });
+});
+
 describe("what the buyer reads and may do", () => {
   type World = ReturnType<typeof world>;
   /** Brings a payment to the state, in `here`. */
@@ -257,7 +306,12 @@ describe("what the buyer reads and may do", () => {
       void here.pay();
       await quiet();
     },
-    accepted: ({ here }) => here.pay(),
+    taken: ({ here }) => here.pay(),
+    accepted: async ({ here, shop }) => {
+      await here.pay();
+      only(shop.live()).state = State.ACCEPTED;
+      await here.purchase.look();
+    },
     lost: ({ here, shop }) => ((shop.next = "lostAfter"), here.pay()),
     bank: ({ here, shop }) => ((shop.next = "bank"), here.pay()),
     page: ({ here, shop }) => ((shop.next = "page"), here.pay()),
@@ -269,15 +323,16 @@ describe("what the buyer reads and may do", () => {
     },
     // The order page of another tab went to the bank.
     ordered: async ({ here, shop }) => {
-      const { purchaseId, orderId } = here.buy()!;
-      shop.take(purchaseId, { id: "a_1", orderId, method: "page", state: State.OPEN, finishUrl: "https://pay.example/a_1" });
+      const { purchaseId, orderId, lines, code } = here.buy()!;
+      shop.take(purchaseId, { id: "a_1", orderId, lines, code, method: "page", state: State.OPEN, finishUrl: "https://pay.example/a_1" });
       await here.purchase.look();
     },
   };
   const TABLE: Record<string, { news: PurchaseNews; later?: PurchaseNews; isOpen: boolean }> = {
-    sent: { news: "checking", later: "accepted", isOpen: true },
-    accepted: { news: "confirming", later: "accepted", isOpen: true },
-    lost: { news: "checking", later: "accepted", isOpen: true },
+    sent: { news: "checking", later: "unconfirmed", isOpen: true },
+    taken: { news: "confirming", later: "unconfirmed", isOpen: true },
+    lost: { news: "checking", later: "unconfirmed", isOpen: true },
+    accepted: { news: "accepted", isOpen: true },
     bank: { news: "bank", isOpen: true },
     page: { news: "page", isOpen: true },
     warned: { news: "warned", isOpen: false },
@@ -318,8 +373,8 @@ describe("what the buyer reads and may do", () => {
         const w = world();
         await REACH[state]!(w);
         await pass(31_000);
-        const { id } = w.here.kept().find(({ attempts }) => attempts.length > 0)!;
-        only(w.shop.live()).state = end;
+        const { id } = w.here.kept().find(({ answer }) => answer != null && answer.attempts.length > 0)!;
+        only(w.shop.unfinished()).state = end;
         await pass(65_000, 5000);
         for (const tab of [w.here, w.there]) assert.deepEqual([tab.isOpen(), tab.news()], [false, said]);
         assert.deepEqual(lines(), end === State.PAID ? [] : ["line"]);
@@ -339,7 +394,7 @@ describe("what the buyer reads and may do", () => {
       const back = w.here.reload();
       await quiet();
       for (const tab of [back, w.there]) {
-        assert.ok(["accepted", "unchecked", "bank", "page", "warned"].includes(tab.news()!), tab.news());
+        assert.ok(["accepted", "unchecked", "unconfirmed", "bank", "page", "warned"].includes(tab.news()!), tab.news());
         await tab.purchase.check();
         assert.equal(tab.isOpen(), isOpen);
       }
@@ -402,6 +457,73 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual(shop.requests.at(-1)!.acceptedAttemptIds, [given!.id]);
   });
 
+  describe("the way to the bank", () => {
+    /** One payment given up in vain, then one that needs the bank, and its answer is on the way. */
+    async function secondAtTheBank() {
+      const { shop, here } = world();
+      shop.canEnd = false;
+      shop.next = "bank";
+      await here.pay();
+      await quiet();
+      await here.purchase.payAnotherWay();
+      assert.equal(here.news(), "warned");
+      const [first] = shop.live();
+      const { fetch: send } = globalThis;
+      let answer = () => {};
+      globalThis.fetch = (async (input: string, init?: RequestInit) => {
+        const got = await send(input, init);
+        await new Promise<void>((resolve) => (answer = resolve));
+        return got;
+      }) as typeof fetch;
+      const paying = here.pay(here.openSheet());
+      await quiet();
+      return { shop, here, first: first!, paying, answer: () => answer() };
+    }
+
+    it("is open after a warning, while nothing else happened", async () => {
+      const { shop, paying, answer } = await secondAtTheBank();
+      answer();
+      assert.equal(await paying, shop.live().find(({ isStopAsked }) => !isStopAsked)!.finishUrl);
+    });
+
+    for (const [name, change] of Object.entries<(first: { state: number }, shop: Shop) => void>({
+      "the first payment was charged meanwhile": (first) => (first.state = State.PAID),
+      "the first payment waits for the bank meanwhile": (first) => (first.state = State.ACCEPTED),
+      "nobody can say what became of the first one": (_, shop) => (shop.isDown = true),
+    }))
+      it(`is closed when ${name}: the buyer stays and reads it`, async () => {
+        const { shop, here, first, paying, answer } = await secondAtTheBank();
+        change(first, shop);
+        answer();
+        assert.equal(await paying, "accepted", "no address");
+        await quiet();
+        const { news, payments, isOpen } = here.purchase.view();
+        assert.equal(news, first.state === State.PAID ? "paidWithOpen" : first.state === State.ACCEPTED ? "accepted" : "bank");
+        assert.ok(isOpen || first.state === State.PAID);
+        // The way there is on the page only while the payment is the one to be paid.
+        assert.equal(payments.some(({ url }) => url != null), news === "bank");
+      });
+
+    it("is closed to an answer that took long, when the payment was ended in another tab", async () => {
+      const { shop, here } = world();
+      shop.next = "bank";
+      const { fetch: send } = globalThis;
+      let answer = () => {};
+      globalThis.fetch = (async (input: string, init?: RequestInit) => {
+        const got = await send(input, init);
+        await new Promise<void>((resolve) => (answer = resolve));
+        return got;
+      }) as typeof fetch;
+      const paying = here.pay();
+      await quiet();
+      await pass(6_000);
+      Object.assign(shop.live()[0]!, { state: State.ENDED, finishUrl: undefined });
+      answer();
+      assert.equal(await paying, "accepted", "no address");
+      assert.equal(here.news(), "ended");
+    });
+  });
+
   it("while a tab asks, a warning of another tab is not on its screen, so nothing starts there", async () => {
     const { here, there, shop } = world();
     shop.next = "bank";
@@ -424,19 +546,20 @@ describe("what the buyer reads and may do", () => {
   });
 
   for (const [name, end, said] of [["ended", State.ENDED, undefined], ["failed", State.REFUSED, undefined], ["paid", State.PAID, "paid"]] as const) {
-    it(`why the last press charged nothing, after a payment that ${name}: it takes the place of any end but "paid"`, async () => {
+    it(`why the last press charged nothing, after a payment that ${name}: it takes the place of any end but "paid", and that one is said alone`, async () => {
       const { here, shop } = world();
-      await REACH.accepted!({ here, shop } as World);
+      await REACH.taken!({ here, shop } as World);
       only(shop.live()).state = end;
       await here.purchase.look();
       here.purchase.say("price");
-      assert.deepEqual([here.news(), here.purchase.view().refusal], [said, "price"]);
+      if (end === State.PAID) return assert.equal(here.news(), "paid");
+      assert.deepEqual([here.news(), here.purchase.view().refusal], [said, said == null ? "price" : undefined]);
     });
   }
 
   it("an answer to an earlier question that comes last changes nothing", async () => {
     const { here, shop } = world();
-    await REACH.accepted!({ here, shop } as World);
+    await REACH.taken!({ here, shop } as World);
     const { ask } = shop;
     let answer = () => {};
     shop.ask = async (...args) => {
@@ -518,7 +641,7 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual([here.news(), there.news(), lines()], ["paid", "paid", []]);
   });
 
-  it("back after a day: the payment holds nobody up any more, and it is still found when it was paid", async () => {
+  it("back after a day: the payment holds nobody up any more, but its warning stays, and it is still found when it was paid", async () => {
     for (const end of [State.PAID, State.OPEN]) {
       fill();
       const { here, there, shop } = world();
@@ -528,11 +651,11 @@ describe("what the buyer reads and may do", () => {
       await pass(DAY_MS + 60_000, 60 * 60_000);
       attempt.state = end;
       const back = new Tab(here.browser, shop);
-      assert.equal(back.isOpen(), false);
       await quiet();
+      assert.equal(back.isOpen(), false);
       assert.deepEqual(lines(), end === State.PAID ? [] : ["line"]);
       // An empty cart without a word would look like a lost one.
-      assert.equal(back.news(), end === State.PAID ? "paid" : undefined);
+      assert.equal(back.news(), end === State.PAID ? "paid" : "warned");
     }
   });
 
@@ -546,36 +669,92 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual([here.news(), here.isOpen(), shop.live()], ["ended", false, []]);
   });
 
-  it("a cart that is emptied is another purchase, unless the one before can still be paid", async () => {
+  it("a cart that is emptied is another purchase, unless the one before is in the way; its order is still asked about", async () => {
     const { here, shop } = world();
-    const { purchaseId } = here.buy()!;
+    const { purchaseId, orderId, lines: bought, code } = here.buy()!;
+    empty();
     here.purchase.emptied();
+    // The same mug again, and it was not in that order.
+    fill();
     assert.notEqual(here.buy()!.purchaseId, purchaseId);
+    shop.take(purchaseId, { id: "a_1", orderId, lines: bought, code, method: "page", state: State.PAID });
+    await here.purchase.look();
+    assert.deepEqual([here.news(), lines()], ["paid", ["line"]]);
     shop.next = "bank";
     await here.pay(here.openSheet());
     here.purchase.emptied();
     assert.equal(here.news(), "bank");
   });
 
-  it("an order for cash on delivery: it is placed, so its lines go, and nothing is said about a payment", async () => {
+  it("an order for cash on delivery: it is placed, so its lines go, and both tabs say why", async () => {
     const { here, there, shop } = world();
-    const { purchaseId, orderId } = here.buy()!;
-    shop.take(purchaseId, { id: orderId, method: "cash_on_delivery", state: State.OPEN });
+    const { purchaseId, orderId, lines: bought, code } = here.buy()!;
+    await pass(100, 50);
+    shop.take(purchaseId, { id: orderId, lines: bought, code, method: "cash_on_delivery", state: State.PLACED });
     here.come();
     await pass(6000);
     here.come();
     await quiet();
-    assert.deepEqual([lines(), here.news(), there.news(), here.isOpen()], [[], undefined, undefined, false]);
+    await pass(100, 50);
+    assert.deepEqual([lines(), here.news(), there.news(), here.isOpen()], [[], "placed", "placed", false]);
+  });
+
+  it("a payment that was given up, then an order for a transfer, and the payment is charged: both are named, with the way to each", async () => {
+    const { here, shop } = world();
+    await REACH.warned!({ here, shop } as World);
+    const given = only(shop.live());
+    const { purchaseId, orderId, lines: bought, code } = here.buy()!;
+    const placed = { id: orderId, orderId, lines: bought, code, method: "bank_transfer", state: State.PLACED, finishUrl: "https://shop.example/order" };
+    assert.equal(shop.take(purchaseId, placed, [given.id]), undefined);
+    await here.purchase.look();
+    assert.deepEqual([here.news(), here.isOpen(), lines(), here.purchase.view().canCheck], ["placedWithOpen", false, [], true]);
+    given.state = State.PAID;
+    await here.purchase.check();
+    const { news, payments } = here.purchase.view();
+    assert.deepEqual([news, payments.map(({ id, url }) => [id, url])], ["paidAndPlaced", [[given.id, undefined], [orderId, "https://shop.example/order"]]]);
+  });
+
+  it("the quantity was changed on the order page: what was paid for leaves the cart, and the rest stays", async () => {
+    for (const [paid, left] of [[1, [1]], [3, []]] as const) {
+      fill();
+      const { here, shop } = world();
+      const { purchaseId, orderId, code } = here.buy()!;
+      shop.take(purchaseId, { id: "a_1", orderId, lines: [{ id: "mug", quantity: paid }], code, method: "page", state: State.PAID });
+      await here.purchase.look();
+      assert.deepEqual(cart.readLocalCartLines().map(({ quantity }) => quantity), left);
+      page.win.localStorage.clear();
+    }
+  });
+
+  it("two payments of one provider, and the earlier one is confirmed last: each takes out its own", async () => {
+    const { here, shop } = world();
+    const take = async (id: string) => {
+      const { purchaseId, acceptedAttemptIds } = here.purchase.start("revolut_pay")!;
+      assert.equal(shop.take(purchaseId, { id, method: "revolut_pay", state: State.OPEN, lines: cart.getCartLines() }, acceptedAttemptIds), undefined);
+      await here.purchase.look();
+    };
+    await take("r_1");
+    await pass(50_000);
+    shop.canEnd = false;
+    await here.purchase.payAnotherWay();
+    cart.appendLocalCartLines([{ id: "cup", quantity: 1 }]);
+    await take("r_2");
+    shop.attempt("r_1")!.state = State.PAID;
+    await here.purchase.look();
+    assert.deepEqual(cart.getCartLines(), [{ id: "cup", quantity: 1 }]);
+    shop.attempt("r_2")!.state = State.PAID;
+    await here.purchase.look();
+    assert.deepEqual([cart.getCartLines(), here.news()], [[], "paidTwice"]);
   });
 
   it("two tabs learn of a payment at the same time: its lines are taken out once", async () => {
     const { here, there, shop } = world({ lagMs: 5000 });
     here.buy();
-    const { purchaseId, orderId } = here.buy()!;
+    const { purchaseId, orderId, lines: bought, code } = here.buy()!;
     await pass(6000);
-    shop.take(purchaseId, { id: "a_1", orderId, method: "page", state: State.PAID });
+    shop.take(purchaseId, { id: "a_1", orderId, lines: bought, code, method: "page", state: State.PAID });
     // One more of the same mug since the order.
-    fill([{ ...MUG, quantity: 3 }]);
+    cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
     await Promise.all([here.purchase.look(), there.purchase.look()]);
     assert.deepEqual(cart.readLocalCartLines().map(({ quantity }) => quantity), [1]);
   });
@@ -583,8 +762,7 @@ describe("what the buyer reads and may do", () => {
   it("only InPost's own button goes on with a payment of InPost that is open", async () => {
     const { here, shop } = world();
     const { purchaseId } = here.purchase.start("inpost_pay")!;
-    here.purchase.ordered(purchaseId, { method: "inpost_pay", lines: cart.getCartLines(), code: null });
-    shop.take(purchaseId, { id: "ip_1", method: "inpost_pay", state: State.OPEN });
+    shop.take(purchaseId, { id: "ip_1", method: "inpost_pay", state: State.OPEN, lines: cart.getCartLines() });
     await here.purchase.look();
     assert.deepEqual([here.isOpen(), here.purchase.isHeldFor("inpost_pay"), here.purchase.isHeldFor("revolut_pay")], [true, false, true]);
     only(shop.live()).state = State.PAID;
@@ -635,7 +813,7 @@ describe("what the buyer reads and may do", () => {
     assert.equal(here.news(), "paid");
   });
 
-  it("an order of a version before this one is taken over once, and paid with the code of the cart", async () => {
+  it("an order of a version before this one is taken over once", async () => {
     const { shop, browser, here, there } = world();
     for (const tab of [here, there]) tab.close();
     const order = { orderId: "c_old", projectId: TEST_KEY, cartProjectId: TEST_KEY, lines: [{ id: "line", quantity: 2 }], ts: Date.now() };
@@ -643,7 +821,7 @@ describe("what the buyer reads and may do", () => {
     const tab = new Tab(browser, shop);
     await quiet();
     assert.deepEqual([tab.isOpen(), tab.news(), page.win.localStorage.getItem(OLD_KEY)], [false, undefined, null]);
-    shop.take("c_old", { id: "a_1", orderId: "c_old", method: "page", state: State.PAID });
+    shop.take("c_old", { id: "a_1", orderId: "c_old", method: "page", state: State.PAID, lines: cart.getCartLines() });
     await pass(61_000, 10_000);
     tab.come();
     await quiet();
@@ -663,8 +841,13 @@ describe("two tabs and one buyer who does anything", () => {
   const FIRST = Number(process.env.PURCHASE_FIRST ?? 1);
   const ACTIONS = [
     "sheet", "sheets", "sheets", "both", "both", "pay", "pay", "pay", "check", "other", "other", "finish", "reload", "hide", "come",
-    "time", "time", "day", "confirm", "confirm all", "cancel", "again", "again", "buy", "order page", "order page", "down", "empty",
+    "time", "time", "day", "month", "confirm", "confirm all", "wait for the bank", "cancel", "again", "again", "again", "buy", "order page",
+    "order page", "down", "empty", "add", "add", "take out", "link",
   ] as const;
+
+  /** The pieces in the cart, one by one: what was bought is known without the code that is tested. */
+  type Piece = { id: number; product: string };
+  const PRODUCTS = ["mug", "cup"];
 
   const reached = new Map<string, number>();
   for (const lagMs of [0, 40, 5000]) {
@@ -672,24 +855,79 @@ describe("two tabs and one buyer who does anything", () => {
       for (let seed = FIRST; seed < FIRST + SEQUENCES; seed++) {
         const pick = random(seed * 7919 + lagMs);
         const one = <T,>(items: readonly T[]) => items[Math.floor(pick() * items.length)]!;
-        fill();
+        page.win.localStorage.clear();
+        cart.replaceLocalCartLines([]);
         const { shop, here, there } = world({ lagMs });
         const tabs = [here, there];
-        const orders: { purchaseId: string; orderId: string }[] = [];
+        const orders: NonNullable<ReturnType<Tab["buy"]>>[] = [];
         const log: string[] = [];
         const fail = (why: string): never => assert.fail(`sequence ${seed}: ${why}\n${log.join("\n")}`);
+
+        let pieces: Piece[] = [];
+        let made = 0;
+        const add = (product: string) => {
+          pieces.push({ id: ++made, product });
+          cart.appendLocalCartLines([{ id: product, quantity: 1 }]);
+        };
+        /** The buyer takes out what came last. */
+        const takeOut = (product: string) => {
+          const last = pieces.findLast((piece) => piece.product === product);
+          if (last == null) return;
+          pieces = pieces.filter((piece) => piece !== last);
+          const line = cart.readLocalCartLines().findLast(({ productID }) => productID === product)!;
+          cart.replaceLocalCartLines(
+            cart.readLocalCartLines().flatMap(({ id, productID, quantity }) => (id !== line.id ? [{ productId: productID, quantity }] : quantity > 1 ? [{ productId: productID, quantity: quantity - 1 }] : [])),
+          );
+        };
+        /** What was in the cart at the last press that named the purchase: that is for it. */
+        const handed = new Map<string, Piece[]>();
+        const taken = new Set<string>();
+        const link = () => cart.storedCoupon.write("lato");
+        for (const tab of tabs) watch(tab);
+        function watch(tab: Tab) {
+          const { start } = tab.purchase;
+          tab.purchase.start = (...args) => {
+            const request = start(...args);
+            if (request != null) handed.set(request.purchaseId, [...pieces]);
+            return request;
+          };
+        }
+        function checkCart() {
+          for (const { purchaseId, orderId, lines: bought } of shop.heard) {
+            if (taken.has(orderId)) continue;
+            taken.add(orderId);
+            for (const { id: product, quantity } of bought) {
+              const own = (handed.get(purchaseId) ?? []).filter((piece) => piece.product === product && pieces.includes(piece));
+              const gone = own.slice(0, quantity);
+              pieces = pieces.filter((piece) => !gone.includes(piece));
+            }
+          }
+          const count = (list: { product: string }[]) => PRODUCTS.map((product) => list.filter((piece) => piece.product === product).length).join();
+          const inCart = cart.getCartLines().flatMap(({ id, quantity }) => Array.from({ length: quantity }, () => ({ product: id })));
+          if (count(inCart) !== count(pieces)) fail(`the cart has ${count(inCart)} and not ${count(pieces)} of ${PRODUCTS.join()}`);
+        }
+
+        add("mug");
+        add("mug");
+        link();
         const pay = (tab: Tab, session: WalletSession | undefined) => {
           if (session != null) void tab.pay(session);
         };
-        let paidMug = false;
+        const paidAt = new Map<string, number>();
 
-        for (let step = 0; step < 16; step++) {
+        for (let step = 0; step < 18; step++) {
           const at = pick() < 0.5 ? 0 : 1;
           const tab = tabs[at]!;
-          const what = one(ACTIONS);
+          // Often the buyer does what the text says.
+          const { news: said, canPayAnotherWay } = tab.purchase.view();
+          const sensible = said === "warned" ? "again" : canPayAnotherWay ? "other" : "sheet";
+          const what = pick() < 0.3 ? sensible : one(ACTIONS);
           shop.next = one(["accept", "accept", "refuse", "bank", "page", "lostBefore", "lostAfter", "late", "mute"]);
           shop.canEnd = pick() < 0.5;
-          log.push(`${at} ${what} ${shop.next}${shop.canEnd ? "" : " cannot end"} | ${tabs.map((one) => `${one.news() ?? "-"}${one.isOpen() ? " open" : ""}`).join(" / ")}`);
+          log.push(`${at} ${what} ${shop.next}${shop.canEnd ? "" : " cannot end"} | ${tabs.map((one) => `${one.news() ?? "-"}${one.isOpen() ? " open" : ""}`).join(" / ")} | ${pieces.map(({ product }) => product).join()}`);
+          if (what === "add") add(one(PRODUCTS));
+          if (what === "take out") takeOut(one(PRODUCTS));
+          if (what === "link") link();
           if (what === "sheet") tab.openSheet();
           if (what === "sheets") for (const each of tabs) each.openSheet();
           if (what === "both") for (const each of tabs) pay(each, each.sessions.at(-1));
@@ -704,77 +942,96 @@ describe("two tabs and one buyer who does anything", () => {
             const attempt = id == null ? undefined : shop.attempt(id);
             if (attempt?.state === State.OPEN) attempt.state = State.PAID;
           }
-          if (what === "reload") tabs[at] = tab.reload();
+          if (what === "reload") watch((tabs[at] = tab.reload()));
           if (what === "hide") tab.come(false);
           if (what === "come") tab.come();
           if (what === "time") await pass(one([2000, 20_000, 60_000]), 2000);
-          if (what === "day" && pick() < 0.4) {
-            await pass(DAY_MS + 60_000, 6 * 60 * 60_000);
-          }
-          if (what === "confirm" || what === "cancel") {
-            const open = shop.live().filter(({ state }) => state === State.OPEN);
-            if (open.length > 0) one(open).state = what === "confirm" ? State.PAID : one([State.ENDED, State.REFUSED]);
+          // Around the day a page takes a payment, and the month the browser asks for.
+          if (what === "day" && pick() < 0.4) await pass(DAY_MS + one([-60_000, 60_000]), 6 * 60 * 60_000);
+          if (what === "month" && pick() < 0.15) await pass(29 * DAY_MS, 5 * DAY_MS);
+          if (what === "confirm" || what === "cancel" || what === "wait for the bank") {
+            const open = shop.unfinished().filter(({ state }) => state !== State.UNKNOWN);
+            if (open.length > 0) one(open).state = what === "confirm" ? State.PAID : what === "cancel" ? one([State.ENDED, State.REFUSED]) : State.ACCEPTED;
           }
           // The bank confirms everything at once, also what the buyer gave up.
-          if (what === "confirm all") for (const each of shop.live()) if (each.state === State.OPEN) each.state = State.PAID;
-          if (what === "buy" && lines().length > 0) {
+          if (what === "confirm all") for (const each of shop.unfinished()) if (each.state !== State.UNKNOWN) each.state = State.PAID;
+          if (what === "buy" && pieces.length > 0) {
             const made = tab.buy();
             // `/buy` asks the server as well.
             if (made != null) orders.push(made);
           }
           if (what === "order page" && orders.length > 0) {
-            // The buyer reads the warning there, and accepts it or not.
-            const { purchaseId, orderId } = one(orders);
-            const accepted = pick() < 0.5 ? shop.of(purchaseId).filter(({ isStopAsked }) => isStopAsked).map(({ id }) => id) : [];
-            shop.take(purchaseId, { id: `a_${seed}_${step}`, orderId, method: "page", state: State.OPEN, finishUrl: "https://pay.example/a" }, accepted);
+            // The buyer reads the warning there, and accepts it or not. The quantity can be changed there as well.
+            const { purchaseId, orderId, lines, code } = one(orders);
+            const same = shop.of(purchaseId).find((one) => one.orderId === orderId)?.lines;
+            const bought = same ?? lines.map(({ id, quantity }) => ({ id, quantity: pick() < 0.3 ? one([1, quantity + 1]) : quantity }));
+            const accepted = pick() < 0.5 ? newsOf(shop.of(purchaseId)).accept.map(({ id }) => id) : [];
+            const isLater = pick() < 0.35;
+            const how = isLater ? { method: "bank_transfer", state: State.PLACED } : { method: "page", state: State.OPEN, finishUrl: "https://pay.example/a" };
+            shop.take(purchaseId, { id: `a_${seed}_${step}`, orderId, lines: bought, code, ...how }, accepted);
           }
           if (what === "down") shop.isDown = !shop.isDown;
-          if (what === "empty" && pick() < 0.3) {
-            page.win.localStorage.setItem("checkout", JSON.stringify({ products: [], country: "PL" }));
+          if (what === "empty" && pick() < 0.4) {
+            pieces = [];
+            cart.replaceLocalCartLines([]);
+            // The tab the buyer is in does it (`saveCheckout`).
             tab.purchase.emptied();
-            fill();
           }
           // A person needs a moment, and a request can take longer than that.
           await pass(50, 50);
           if (pick() < 0.5) await quiet();
+          checkCart();
+          for (const each of shop.all()) if (each.state === State.PAID && !paidAt.has(each.id)) paidAt.set(each.id, step);
           for (const each of tabs) {
-            const { news = "-", payments, isOpen } = each.purchase.view();
+            const { news = "-", payments, isOpen, refusal } = each.purchase.view();
             reached.set(news, (reached.get(news) ?? 0) + 1);
             const states = payments.map(({ id }) => shop.attempt(id)?.state);
-            if (news === "paid" && states[0] !== State.PAID) fail(`"paid" about a payment that is ${states[0]}`);
+            if (news === "paid" && !([State.PAID] as unknown[]).includes(states[0])) fail(`"paid" about a payment that is ${states[0]}`);
             // Paid wins later over an end.
             if ((news === "ended" || news === "failed") && ![State.ENDED, State.REFUSED, State.PAID].includes(states[0] as 2)) fail(`"${news}" about a payment that is ${states[0]}`);
             if (news === "ended" && states[0] === State.REFUSED) fail("a refusal is no cancellation");
-            if (isOpen && lines().length === 0 && news === "paid") fail("a paid purchase holds the next one");
+            if ((news === "paid" || news === "placed") && isOpen) fail("a purchase that is over holds the next one");
+            if (refusal != null && news.startsWith("paid") && news === "paid" && refusal === "failed") fail("paid and not paid at once");
           }
-          paidMug ||= shop.all().some(({ state }) => state === State.PAID);
-          if (lines().length === 0 && !paidMug) fail("the cart is empty and nothing is paid");
-          if (lines().length === 0) fill();
           if (shop.unread.length > 0) fail(`a payment accepts what the buyer did not read: ${shop.unread[0]!.join()}`);
+          if (pieces.length === 0 && pick() < 0.7) {
+            add("mug");
+            add("mug");
+          }
         }
         for (const { live, accepted, id } of shop.second) {
-          const purchase = [...new Set(shop.all())].find((one) => one.id === id);
-          const same = live.filter((other) => shop.of([...orders, ...shop.requests].find(({ orderId }) => orderId === (purchase?.orderId ?? id))?.purchaseId ?? "").some((one) => one.id === other));
-          const unread = same.filter((other) => !accepted.includes(other) && Date.now() - shop.attempt(other)!.at < DAY_MS);
+          const purchase = [...orders, ...shop.requests].find(({ orderId }) => orderId === shop.attempt(id)?.orderId)?.purchaseId ?? "";
+          const unread = live.filter((other) => shop.of(purchase).some((one) => one.id === other) && !accepted.includes(other));
           if (unread.length > 0) fail(`${id} began while ${unread.join()} could be paid, without its warning`);
         }
 
         // Everything answers again, sometimes the bank confirms what is left, and the time passes.
         shop.isDown = false;
-        if (pick() < 0.3) for (const each of shop.live()) if (each.state === State.OPEN) each.state = State.PAID;
+        if (pick() < 0.3) for (const each of shop.unfinished()) if (each.state !== State.UNKNOWN) each.state = State.PAID;
+        await pass(6000);
         for (const tab of tabs) tab.come();
         await pass(130_000, 5000);
+        checkCart();
         const views = tabs.map(({ purchase }) => purchase.view());
         for (const { news = "-" } of views) reached.set(news, (reached.get(news) ?? 0) + 1);
         if (views[0]!.isOpen !== views[1]!.isOpen) fail(`the tabs do not agree: ${JSON.stringify(views)}`);
-        for (const { news, isOpen } of views)
-          if (isOpen && !["accepted", "unchecked", "bank", "page"].includes(news!)) fail(`the buyer has nothing to press: ${news}`);
+        for (const { news, isOpen, canCheck, canPayAnotherWay } of views)
+          if (isOpen && !canCheck && !canPayAnotherWay) fail(`the buyer has nothing to press: ${news}`);
+        // What the browser still knows of is what the shop says, and everything that was paid was taken out.
+        for (const { id, answer, sent } of here.isGone ? [] : tabs.flatMap((tab) => tab.kept())) {
+          if (sent.length > 0) fail(`nobody was told of ${sent[0]!.id}`);
+          const really = shop.of(id).filter(({ state }) => state === State.PAID).map(({ id }) => id).join();
+          const known = (answer?.attempts ?? []).filter(({ state }) => state === State.PAID).map(({ id }) => id).join();
+          if (really !== known) fail(`paid is ${really}, and the cart knows ${known}`);
+        }
+        const code = cart.storedCoupon.read();
+        log.push(`the code is ${code}`);
         for (const tab of tabs) tab.close();
       }
     });
   }
   it("the sequences reach everything the buyer can read", () => {
-    for (const news of ["confirming", "checking", "accepted", "unchecked", "bank", "page", "warned", "ended", "paid", "failed", "paidWithOpen", "paidTwice"])
+    for (const news of ["confirming", "checking", "accepted", "unconfirmed", "unchecked", "bank", "page", "warned", "ended", "paid", "failed", "paidWithOpen", "paidTwice", "placed", "placedWithOpen"])
       assert.ok((reached.get(news) ?? 0) > 2, `${news}: ${JSON.stringify([...reached])}`);
   });
 });

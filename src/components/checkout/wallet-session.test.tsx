@@ -9,11 +9,12 @@ import {
   GetPreOrderDetailsResponseSchema,
   IsOneClickPaymentAvailableResponseSchema,
   OneClickAuthorizePaymentRequestSchema,
+  OneClickAuthorizePaymentResponse_Outcome as Outcome,
   OneClickAuthorizePaymentResponseSchema,
   type GetPreOrderDetailsRequest,
   type OneClickAuthorizePaymentRequest,
 } from "src/gen/proto/public/v1/public_api_pb";
-import { type KeptPurchase, State } from "./purchase";
+import { type KeptPurchase, paidAnswer, State } from "./purchase";
 import { FakePurchases, proto, readRequest as read, refusal } from "./purchase-testing";
 
 /*
@@ -134,19 +135,20 @@ before(async () => {
   ({ useCheckoutStore } = await import("./state.ts"));
 });
 
-const FAILED = "Płatność się nie udała. Koszyk pozostał bez zmian.";
+const FAILED = "Płatność się nie udała. Możesz zapłacić jeszcze raz.";
 const PRICE = "Cena się zmieniła, więc nic nie pobraliśmy. Sprawdź nową kwotę i zapłać jeszcze raz.";
 const CART_CHANGED = "Koszyk się zmienił, więc nic nie pobraliśmy. Sprawdź go i zapłać jeszcze raz.";
 const NO_DELIVERY = "Nie dostarczamy pod ten adres. Wybierz inny adres lub przejdź do kasy.";
 const METHOD = "Ta dostawa nie jest już dostępna, więc nic nie pobraliśmy. Wybierz inną i zapłać jeszcze raz.";
-const FREE = "Te produkty są teraz za darmo, więc nic nie pobraliśmy. Żeby je zamówić, napisz do sprzedawcy.";
+const FREE = "Te produkty są teraz za darmo, więc nic nie pobraliśmy. Żeby je zamówić, napisz do sklepu.";
 const CONFIRMING = "Potwierdzamy płatność…";
-const ACCEPTED = "Płatność została przyjęta, ale bank musi ją jeszcze potwierdzić. Nie płać drugi raz. Gdy ją potwierdzi, dostaniesz e-mail.";
+const ACCEPTED = "Płatność została przyjęta i\u00a0czeka na potwierdzenie. Nie płać drugi raz. Gdy ją potwierdzimy, dostaniesz e-mail.";
+const UNCONFIRMED = "Bank jeszcze nie potwierdził tej płatności. Sprawdź ją jeszcze raz, zanim zapłacisz inaczej.";
 const CHECKING = "Nie wiemy jeszcze, czy płatność przeszła. Sprawdzamy to, więc nie płać teraz drugi raz.";
 const UNCHECKED = "Nadal nie wiemy, czy płatność przeszła. Sprawdź ją jeszcze raz, zanim zapłacisz inaczej.";
 const AT_BANK = "Ta płatność nie jest dokończona. Dokończ ją albo zapłać inaczej.";
 const OTHER_PAGE = "Karta została odrzucona, więc nic nie pobraliśmy. Możesz zapłacić na stronie operatora płatności.";
-const ENDED = "Poprzednia płatność jest anulowana i nic nie pobraliśmy. Możesz zapłacić jeszcze raz.";
+const ENDED = "Poprzednia płatność jest anulowana, więc za nią nie zapłacisz. Możesz zapłacić jeszcze raz.";
 const TWICE = "Nie mamy potwierdzenia anulowania. Jeśli zapłacisz jeszcze raz, a\u00a0wcześniejsza płatność też przejdzie, zapłacisz dwa razy.";
 const REPLACED = "Wybrana wcześniej dostawa nie jest tu dostępna.";
 const PAID = "Płatność potwierdzona. Dziękujemy!";
@@ -285,7 +287,7 @@ beforeEach(() => {
     if (typeof how === "function" && ["GetOrder", "GetPurchase", "EndPaymentAttempt"].includes(method)) return how();
     if (method === "GetPurchase" || method === "EndPaymentAttempt") {
       await mayLookUp;
-      if (method === "GetPurchase") for (const attempt of shop.live()) attempt.state = becomes;
+      if (method === "GetPurchase") for (const attempt of shop.unfinished()) attempt.state = becomes;
       return (await shop.fetch(method, init))!;
     }
     if (method === "IsOneClickPaymentAvailable") {
@@ -327,14 +329,18 @@ const MUGS = { id: "line", productID: "mug", quantity: 2 };
 type Stored = { products: { id: string; productID: string; quantity: number }[]; country?: string; couponCode?: string; googlePayConfig?: unknown };
 const store = (change: Partial<Stored> = {}) =>
   page.win.localStorage.setItem("checkout", JSON.stringify({ products: [MUGS], country: "PL", couponCode: "lato", ...change }));
-/** The stored cart, without what the shop's Google Pay account is. */
+/** The stored cart, without the shop's Google Pay account and what was handed over to a purchase. */
 const stored = () => {
-  const { googlePayConfig: _, ...rest } = JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as Stored;
+  const { googlePayConfig: _, handed: __, ...rest } = JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as Stored & { handed?: unknown };
   return rest;
 };
 const kept = () => JSON.parse(page.win.localStorage.getItem("bitsnap-purchase") ?? "[]") as KeptPurchase[];
 /** The payment that can still go through, as the cart knows it. */
-const pending = () => kept().flatMap(({ attempts }) => attempts).find(({ isInTheWay }) => isInTheWay) ?? null;
+const pending = () =>
+  kept()
+    .flatMap(({ answer, sent }) => [...sent, ...(answer?.attempts ?? [])])
+    .map((one) => ({ orderId: one.id, state: State.UNKNOWN as number, ...one }))
+    .find(({ state }) => [State.UNKNOWN, State.OPEN, State.ACCEPTED].includes(state)) ?? null;
 /** A payment of another tab for the cart, which this one has not heard of. */
 const payElsewhere = (attempt: Parameters<FakePurchases["take"]>[1] = { id: "c_other", method: "google_pay" }) =>
   assert.equal(shop.take(kept()[0]!.id, attempt), undefined);
@@ -344,7 +350,7 @@ const CART = [{ id: "mug", name: "Kubek", price: 2500, quantity: 2 }];
 const toBank = (outcome = 2, url = "https://bank.example/3ds") => {
   const { orderId } = charges.at(-1)!;
   shop.takeRequest(charges.at(-1)!);
-  Object.assign(shop.attempt(orderId!)!, { state: State.OPEN, finishUrl: url });
+  Object.assign(shop.attempt(orderId!)!, { state: State.OPEN, finishUrl: url, isCardRefused: outcome === Outcome.OTHER_PAGE });
   return proto(OneClickAuthorizePaymentResponseSchema, { isSuccess: true, outcome, redirectUrl: url, orderId });
 };
 /** A button of a cart; `isCart: false` for one on the page of a product. */
@@ -482,12 +488,12 @@ for (const wallet of WALLETS) {
       store();
       const { press, pay, said } = await show(wallet);
       const { purchaseId } = cart.purchaseOf().start()!;
-      cart.purchaseOf().ordered(purchaseId, { id: "c_checkout", lines: [{ id: "x", quantity: 1 }], code: "stary" });
+      cart.purchaseOf().ordered(purchaseId, { orderId: "c_checkout", lines: [{ id: "x", quantity: 1 }], code: "stary" });
       broken.AuthorizeOneClickPayment = refuse("invalid_argument", "payment_refused");
       const before = stored();
       await press();
       await pay();
-      const order = kept()[0]!.orders.find(({ id }) => id === "c_checkout");
+      const order = kept()[0]!.orders.find(({ orderId }) => orderId === "c_checkout");
       assert.deepEqual([order?.lines, order?.code], [[{ id: "x", quantity: 1 }], "stary"]);
       assert.deepEqual([stored(), said()], [before, FAILED]);
     });
@@ -496,7 +502,8 @@ for (const wallet of WALLETS) {
       ["and paid", State.PAID, PAID, false],
       ["and cancelled by the bank", State.ENDED, ENDED, false],
       ["and refused by the bank", State.REFUSED, FAILED, false],
-      ["and nobody hears of it for long", State.OPEN, ACCEPTED, true],
+      ["and nobody hears of it for long", State.OPEN, UNCONFIRMED, true],
+      ["and it waits to be confirmed", State.ACCEPTED, ACCEPTED, true],
     ] as const) {
       it(`accepted is not paid: the cart waits for the order, ${name}`, async () => {
         store();
@@ -565,10 +572,13 @@ for (const wallet of WALLETS) {
       await press();
       await pay();
       const [purchase] = kept();
-      const attempts = purchase!.attempts.map((one) => ({ ...one, state: State.PAID, isInTheWay: false }));
-      page.win.localStorage.setItem("bitsnap-purchase", JSON.stringify([{ ...purchase, askedAt: Date.now(), attempts }]));
+      const { id, answer: _, sent, ...rest } = purchase!;
+      const orderId = sent[0]!.id;
+      const answer = paidAnswer([{ orderId, lines: [{ id: "mug", quantity: 2 }] }]);
+      page.win.localStorage.setItem("bitsnap-purchase", JSON.stringify([{ ...rest, id, askedAt: Date.now(), answer, sent: [] }]));
       const next = [{ ...MUGS, quantity: 1 }];
-      page.win.localStorage.setItem("checkout", JSON.stringify({ products: next, country: "PL", taken: [purchase!.id] }));
+      const handed = { [id]: { lines: { mug: 0 }, taken: [orderId], at: 0 } };
+      page.win.localStorage.setItem("checkout", JSON.stringify({ products: next, country: "PL", handed }));
       await tellTabs();
       assert.deepEqual([said(), stored().products], [PAID, next]);
       answerLookUps();
@@ -743,7 +753,7 @@ for (const wallet of WALLETS) {
       assert.equal(useCheckoutStore.getState().priceRound, priceRound + 1);
       assert.deepEqual([said(), stored(), pending(), shop.looks], [FREE, before, null, 0]);
       await settle(4);
-      assert.equal(action("Napisz do sprzedawcy")?.getAttribute("href"), "mailto:sklep@example.com");
+      assert.equal(action("Napisz do sklepu")?.getAttribute("href"), "mailto:sklep@example.com");
     });
 
     it("the goods become free before the delivery is picked in the sheet: the text says so and the cart asks for the price", async () => {

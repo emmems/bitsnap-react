@@ -54,8 +54,9 @@ three-way merge against the last confirmed lines: disjoint edits are combined,
 and a line both sides changed differently is reported as a cart conflict
 instead of being overwritten. The cart token stays in `localStorage` scoped to
 the project, host and environment. Cancel and failure keep the cart. Only a
-server-confirmed payment removes the purchased lines, so products added while
-paying survive; the next attempt starts a new cart from what is left.
+server-confirmed payment removes the purchased lines, with the quantities the
+order really has, so products added while paying survive; the next attempt
+starts a new cart from what is left.
 
 Delivery is quoted through the public pre-order API and sent with both the
 availability call and the provider start, so a deliverable cart is never
@@ -106,9 +107,14 @@ defaults, overridable through `texts`).
   Pay and those of the order page. While one of them can still go through, it takes no other, whatever tab or page asks. One
   message names the payment, says where it stands and what the buyer can do: check it, complete it, or pay another way. The
   last one first cancels the earlier payment; when that cannot be confirmed, the buyer reads that both can be charged. How a
-  payment ended is only what Bitsnap answers. Against a Bitsnap that does not know this yet, the text says that it is not
-  known, never that a payment failed. The browser keeps the id of the purchase and the last answer under
-  `bitsnap-purchase` in `localStorage`, for at most 30 days.
+  payment ended, what the buyer reads and what they may do is only what Bitsnap answers. Against a Bitsnap that does not
+  know this yet, the text says that it is not known, never that a payment failed. The browser keeps the id of the purchase
+  and the last answer under `bitsnap-purchase` in `localStorage`, for 30 days after the last thing that happened to it.
+- **Fixed: what was bought leaves the cart, whatever way it was paid.** Bitsnap names the lines and quantities of the order,
+  also when they were changed on the order page or in the InPost app. They leave the cart once, with the code of the link,
+  whoever hears of the payment first. What was added later stays. The cart keeps what it handed over to a purchase in
+  `handed` of the `checkout` record in `localStorage`.
+- **An order for a transfer or for cash on delivery is said in the cart**, with a link to it, instead of an empty cart alone.
 - **Smaller bundles.** The package carries only the methods of the Bitsnap API that it calls.
 - **Fixed: the amount, its currency and the code belong to the open sheet.** When the code or the country of the cart is
   changed from outside meanwhile, nothing is charged before the buyer agrees again.
@@ -126,8 +132,9 @@ defaults, overridable through `texts`).
   `walletNoDelivery`, `walletFree`, `walletChecking`, `walletUnchecked`, `walletCodeInvalid`, `walletSubtotal`,
   `walletNewPrice` (with `{amount}`), `walletMethodGone`, `walletAsking`, `walletAtBank`, `walletOtherPage`,
   `walletTwice`, `walletEnded`, `walletNoPoint`, `walletFinish`, `walletAnotherWay`, `walletCheck`, `walletContact`,
-  `walletCodeUnchecked`, `walletDeliveryReplaced`, `walletPaidWithOpen`, `walletPaidTwice`, `paymentCard`,
-  `paymentOnline`. New words: `expressPendingLong`.
+  `walletCodeUnchecked`, `walletDeliveryReplaced`, `walletPaidWithOpen`, `walletPaidTwice`, `walletPaidAndPlaced`,
+  `walletPlaced`, `walletPlacedWithOpen`, `walletUnconfirmed`, `walletOrder`, `paymentCard`, `paymentOnline`. New words:
+  `expressPendingLong`, `expressFailed`.
 - **Fixed: the lines of the sheets.** Google Pay shows the price of the whole line and the discount as a minus, in the
   buyer's language; both sheets add up to their total, also when the page still has an older price. Apple Pay shows the name
   of the shop next to the total, and real dates of a delivery only when the shop has set its days.

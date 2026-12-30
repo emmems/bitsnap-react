@@ -20,6 +20,7 @@ import { currentProjectID } from "@/src/components/checkout/project-id";
 import type { CheckoutTexts } from "@/src/components/checkout/texts";
 import { CheckoutTextsProvider } from "@/src/components/checkout/texts.context";
 import {
+  completeExpress,
   createExpressSession,
   getRevolutStatus,
   startProviderForCart,
@@ -234,7 +235,9 @@ function RevolutPayButtonInner(
         settled = true;
         // Purchased lines only; what the buyer added meanwhile stays and a
         // later express attempt uploads it as a new cart.
-        activeSession.completePurchase();
+        await completeExpress(purchase, activeSession, status.orderId);
+        // Not `cancelled`: the button is made again, because these lines are gone.
+        if (!mounted.current) return;
         setPhase("confirmed");
         props.onPaymentResult?.({
           status: "completed",

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, describe, it } from "node:test";
 import { resetTracker } from "@/src/analytics/core";
+import { create } from "@bufbuild/protobuf";
+import { PurchaseSchema } from "src/gen/proto/public/v1/public_api_pb";
 import { setupReactPage, teardownReactPage, TEST_KEY } from "@/src/analytics/react-testing";
+import { FakePurchases } from "./purchase-testing";
 
 const page = setupReactPage();
 
@@ -418,15 +421,20 @@ describe("what became of a payment", () => {
     assert.deepEqual([status.textContent, status.children.length], ["", 0]);
     assert.equal(status.closest("[data-bitsnap-checkout]"), null, "no checkout root: the part attributes style it");
     const { State } = await import("./purchase.ts");
+    const { answerOf } = await import("./purchase-server.ts");
     const write = (state: number, ageMs: number) => {
       const at = Date.now() - ageMs;
-      const attempts = [{ id: "c_1", orderId: "c_1", state, method: "apple_pay", isInTheWay: state < State.PAID, at }];
-      page.win.localStorage.setItem("a-button", JSON.stringify([{ id: "pu_1", projectId: TEST_KEY, at, askedAt: Date.now(), attempts, orders: [] }]));
+      const shop = new FakePurchases();
+      shop.of("pu_1").push({ id: "c_1", orderId: "c_1", state, method: "apple_pay", isStopAsked: false, at });
+      const answer = answerOf(create(PurchaseSchema, shop.answer("pu_1")));
+      const purchase = { id: "pu_1", projectId: TEST_KEY, at, isStarted: true, askedAt: Date.now(), answer, sent: [], orders: [] };
+      page.win.localStorage.setItem("a-button", JSON.stringify([purchase]));
       page.win.dispatchEvent(new page.win.StorageEvent("storage", { key: "a-button" }));
     };
     for (const [state, ageMs, text, isWaiting, actions] of [
       [State.OPEN, 0, "Confirming your payment…", true, 0],
-      [State.OPEN, 50_000, "Your payment was accepted", false, 1],
+      [State.OPEN, 50_000, "The bank hasn't confirmed this payment yet", false, 2],
+      [State.ACCEPTED, 50_000, "Your payment was accepted", false, 1],
       [State.UNKNOWN, 50_000, "We still don't know", false, 2],
       [State.PAID, 50_000, "Payment confirmed", false, 0],
     ] as const) {
@@ -439,6 +447,42 @@ describe("what became of a payment", () => {
     await render("pl-PL");
     assert.equal(status.textContent, "Płatność potwierdzona. Dziękujemy!");
   });
+
+  for (const why of ["price", "failed", "delivery"] as const)
+    it(`a sheet that charged nothing (${why}) gives the focus to the reason, unless the buyer went elsewhere`, async () => {
+      const { PurchaseStatus, showPurchase } = await import("./PurchaseStatus.tsx");
+      const { CheckoutTextsProvider } = await import("./texts.context.tsx");
+      const { purchaseOf } = await import("./CartProvider.tsx");
+      const container = doc().createElement("div");
+      doc().body.appendChild(container);
+      const root = createRoot(container);
+      roots.push(root);
+      const purchase = purchaseOf(`button-${why}`);
+      await React.act(async () =>
+        root.render(
+          <CheckoutTextsProvider locale="en-US">
+            <button type="button" id="pay">Pay</button>
+            <button type="button" id="other">Other</button>
+            <PurchaseStatus purchase={purchase} />
+          </CheckoutTextsProvider>,
+        ),
+      );
+      const [pay, other] = ["pay", "other"].map((id) => container.querySelector<HTMLElement>(`#${id}`)!);
+      const region = container.querySelector<HTMLElement>("[data-bitsnap-checkout-part=purchase]")!;
+      const refuse = () =>
+        React.act(async () => {
+          purchase.say(why);
+          showPurchase(purchase, pay!);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        });
+      pay!.focus();
+      await refuse();
+      assert.ok(doc().activeElement === region, "on the reason");
+      assert.notEqual(region.textContent, "");
+      other!.focus();
+      await refuse();
+      assert.ok(doc().activeElement === other, "the buyer is somewhere else");
+    });
 });
 
 describe("cart product links", () => {
@@ -597,8 +641,8 @@ describe("cart after the redirect to the payment", () => {
     assert.equal(storedProducts().length, 1);
     const [purchase] = JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!);
     const [order] = purchase.orders;
-    assert.deepEqual([purchase.projectId, order.id, typeof order.at], [TEST_KEY, "ord1", "number"]);
-    assert.deepEqual(order.lines, [{ id: (storedProducts()[0] as { id: string }).id, quantity: 1 }]);
+    assert.deepEqual([purchase.projectId, order.orderId], [TEST_KEY, "ord1"]);
+    assert.deepEqual(order.lines, [{ id: (storedProducts()[0] as { productID: string }).productID, quantity: 1 }]);
   });
 
   it("clears the cart before the redirect when it cannot tell the order", async () => {

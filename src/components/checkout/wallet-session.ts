@@ -68,6 +68,8 @@ export const failureOf = (error: unknown): WalletFailure => (error instanceof Wa
 
 /** Both sheets give up after 30 seconds, whatever was asked meanwhile. */
 const SHEET_MS = 25_000;
+/** An answer that took longer than this may come after the buyer went on in another tab. */
+const LATE_MS = 5_000;
 /** What is left of them after a payment took its time. */
 const NEW_PRICE_MS = 4_000;
 
@@ -202,7 +204,7 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
   /** Called once, when it is known what became of the payment. */
   onEnd?: (end: "paid" | "failed") => void;
 }) {
-  const lines = (isCart ? readLocalCartLines() : items).map(({ id, quantity }) => ({ id, quantity }));
+  const lines = items.map(({ id, quantity }) => ({ id, quantity }));
   let choice = quote.asked;
   let last = quote;
   let latest = Promise.resolve(quote);
@@ -295,6 +297,8 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
       const id = newID("c_");
       const request = purchase.start(method, { id, lines, code: asked.code, accepted });
       if (request == null) throw new WalletProblem("busy");
+      const { purchaseId } = request;
+      const sentAt = Date.now();
       if (onEnd != null) purchase.whenSettled(id, onEnd);
       const { email: buyersEmail = email, phone, postCode, ...rest } = payment;
       const reference = getReferenceIfPossible();
@@ -322,14 +326,16 @@ export function startWalletSession({ projectID, locale, items, quote, isCart, pu
         const url = answer.redirectUrl || undefined;
         const isAccepted = answer.outcome !== OneClickAuthorizePaymentResponse_Outcome.OTHER_PAGE;
         // An older server names no order, so nobody could ever ask about it.
-        if (answer.orderId == null) purchase.trust(id);
-        else purchase.answered(id, { ...(url != null ? { url } : {}), ...(isAccepted ? {} : { isCardRefused: true }) });
-        return { url, isAccepted };
+        if (answer.orderId == null) purchase.trust(purchaseId, { orderId: id, lines, code: asked.code });
+        else purchase.answered(purchaseId, id, { ...(url != null ? { url } : {}), ...(isAccepted ? {} : { isCardRefused: true }) });
+        // Another payment could be charged meanwhile. Without a yes the buyer stays, and reads what is known and the way there.
+        const isSure = answer.orderId == null || (request.acceptedAttemptIds.length === 0 && Date.now() - sentAt < LATE_MS);
+        return { url: url == null || isSure || (await purchase.mayLeave(purchaseId, id)) ? url : undefined, isAccepted };
       } catch (error) {
         console.error("the wallet payment did not go through", error);
         const why = error instanceof WalletProblem ? error.why : paymentProblem(error);
         // Without an answer it stays open here, and the server is asked.
-        if (why !== "unknown") purchase.drop(id, why === "busy" ? undefined : why);
+        if (why !== "unknown") purchase.drop(purchaseId, id, why === "busy" ? undefined : why);
         if (why === "busy") void purchase.look(true);
         throw new WalletProblem(why, { cause: error });
       }
