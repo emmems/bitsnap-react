@@ -255,17 +255,24 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   let shownAs = "";
   /** Blocked storage: the purchase lives as long as the page, and so does the cart. */
   let memory: KeptPurchase[] | undefined;
+  /** What this tab knew last. */
+  let known: KeptPurchase[] = [];
 
   function stored(): KeptPurchase[] {
     if (memory != null) return memory;
+    let kept: KeptPurchase[] = [];
     try {
-      const kept = JSON.parse(env.storage().getItem(key) ?? "[]") as KeptPurchase[];
-      return Array.isArray(kept) ? kept.filter(({ at, sent }) => Date.now() - at < KEPT_MS && Array.isArray(sent)) : [];
+      const read = JSON.parse(env.storage().getItem(key) ?? "[]") as KeptPurchase[];
+      if (Array.isArray(read)) kept = read;
     } catch {
-      return [];
+      // Nothing readable.
     }
+    // A tab that writes at the same moment does not know of a purchase that began here: it is put back.
+    const lost = known.filter((one) => one.isStarted && !isDone(one) && !kept.some(({ id }) => id === one.id));
+    return (known = [...lost, ...kept].filter(({ at, sent }) => Date.now() - at < KEPT_MS && Array.isArray(sent)));
   }
   function write(kept: KeptPurchase[]) {
+    known = kept;
     try {
       env.storage().setItem(key, JSON.stringify(kept));
     } catch {

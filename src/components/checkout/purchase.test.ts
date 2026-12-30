@@ -1098,6 +1098,19 @@ describe("what the buyer reads and may do", () => {
   });
 });
 
+describe("two tabs that write at the same moment", () => {
+  it("the payment that began in one of them stays known, and the other one learns of it", async () => {
+    const { shop, here, there } = world({ lagMs: 40 });
+    shop.next = "bank";
+    await here.pay(here.openSheet());
+    // It has not read yet what the first one wrote, and writes over it.
+    assert.ok(there.buy());
+    assert.equal(there.news(), "");
+    await pass(90_000, 5000);
+    for (const tab of [here, there, here.reload()]) assert.deepEqual([tab.news(), tab.payments().map(({ id }) => id)], ["bank", shop.live().map(({ id }) => id)]);
+  });
+});
+
 describe("two tabs and one buyer who does anything", () => {
   /** A small generator, so a sequence that fails can be run again by its number. */
   const random = (seed: number) => () => {
@@ -1108,6 +1121,7 @@ describe("two tabs and one buyer who does anything", () => {
   };
   const SEQUENCES = Number(process.env.PURCHASE_SEQUENCES ?? 150);
   const FIRST = Number(process.env.PURCHASE_FIRST ?? 1);
+  const SHOWN = Number(process.env.PURCHASE_SHOWN ?? 3);
   const ACTIONS = [
     "sheet", "sheets", "sheets", "both", "both", "pay", "pay", "pay", "check", "other", "other", "finish", "reload", "hide", "come",
     "time", "time", "day", "month", "confirm", "confirm all", "wait for the bank", "cancel", "again", "again", "again", "buy", "order page",
@@ -1121,7 +1135,14 @@ describe("two tabs and one buyer who does anything", () => {
   const reached = new Map<string, number>();
   for (const lagMs of [0, 40, 5000]) {
     it(`${SEQUENCES} sequences, and a tab reads what the other one wrote after ${lagMs} ms`, async () => {
+      const wrong: string[] = [];
       for (let seed = FIRST; seed < FIRST + SEQUENCES; seed++) {
+        await sequence(seed).catch((error: Error) => void wrong.push(error.message));
+        for (const tab of openTabs) tab.close();
+      }
+      assert.equal(wrong.length, 0, `${wrong.length} of ${SEQUENCES}:\n${wrong.slice(0, SHOWN).join("\n\n")}`);
+
+      async function sequence(seed: number) {
         const pick = random(seed * 7919 + lagMs);
         const one = <T,>(items: readonly T[]) => items[Math.floor(pick() * items.length)]!;
         page.win.localStorage.clear();
@@ -1196,14 +1217,16 @@ describe("two tabs and one buyer who does anything", () => {
             for (const { news, payments } of blocks) {
               for (const word of news) reached.set(word, (reached.get(word) ?? 0) + 1);
               if (news[0] === "asking") continue;
-              const really = payments.map(({ id }) => shop.attempt(id)?.state);
+              // What only the app of the payment has confirmed is called by its order, or by its method.
+              const meant = payments.map(({ id }) => shop.attempt(id) ?? shop.all().find((one) => one.orderId === id || (one.method === id && one.state === State.PAID)));
+              const really = meant.map((attempt) => attempt?.state);
               const untrue = payments.find(({ state }, i) => state === State.PAID && really[i] !== State.PAID);
-              if (untrue != null) fail(`${untrue.id} is paid, says the drawer, and it is ${shop.attempt(untrue.id)?.state}`);
+              if (untrue != null) fail(`${untrue.id} is paid, says the drawer, and it is ${really[payments.indexOf(untrue)]}`);
               // Paid wins later over an end.
               if (/ended|failed/.test(news[0]!) && ![State.ENDED, State.REFUSED, State.PAID].includes(really[0] as 2)) fail(`"${news[0]}" about a payment that is ${really[0]}`);
               if (news[0] === "ended" && really[0] === State.REFUSED) fail("a refusal is no cancellation");
               if (/^paidTwice/.test(news[0]!) !== payments.filter(({ state }) => state === State.PAID).length > 1) fail(`"${news[0]}" about ${JSON.stringify(payments)}`);
-              if (each.isDrawn && each.isVisible) for (const { id, state } of payments) read.add(`${id}:${state}`);
+              if (each.isDrawn && each.isVisible) payments.forEach(({ id, state }, i) => read.add(`${meant[i]?.id ?? id}:${state}`));
             }
             if (isOpen && blocks.length > 0 && blocks.every(({ news }) => /^(paid|placed)/.test(news[0]!))) fail("a purchase that is over holds the next one");
             if (refusal === "failed" && blocks[0]?.news[0] === "paid" && isOpen) fail("paid and not paid at once");
@@ -1339,15 +1362,13 @@ describe("two tabs and one buyer who does anything", () => {
         if (views[0]!.isOpen !== views[1]!.isOpen) fail(`the tabs do not agree: ${JSON.stringify(views)}`);
         for (const { blocks, isOpen, check, end } of views) if (isOpen && check.length + end.length === 0) fail(`the buyer has nothing to press: ${JSON.stringify(blocks)}`);
         // Every payment that took money, or still can, is on the screen or was there as it is now.
-        const purchases = new Set([...shop.requests, ...orders].map(({ purchaseId }) => purchaseId));
-        for (const id of purchases)
-          for (const attempt of shop.of(id!)) {
-            const { state } = attempt;
-            if (state === State.ENDED || state === State.REFUSED || Date.now() - attempt.at > 28 * DAY_MS) continue;
-            const isNow = tabs[0]!.payments().some((one) => one.id === attempt.id && one.state === state);
-            const isSettled = state === State.PAID || state === State.PLACED;
-            if (!isNow && !(isSettled && read.has(`${attempt.id}:${state}`))) fail(`${attempt.id} is ${PaymentState[state]}, and nobody told the buyer`);
-          }
+        for (const attempt of shop.all()) {
+          const { state } = attempt;
+          if (state === State.ENDED || state === State.REFUSED || Date.now() - attempt.at > 28 * DAY_MS) continue;
+          const isNow = tabs[0]!.payments().some((one) => one.id === attempt.id && one.state === state);
+          const isSettled = state === State.PAID || state === State.PLACED;
+          if (!isNow && !(isSettled && read.has(`${attempt.id}:${state}`))) fail(`${attempt.id} is ${PaymentState[state]}, and nobody told the buyer`);
+        }
         // What the browser still knows of is what the shop says.
         for (const { id, answer, sent } of tabs.flatMap((tab) => tab.kept())) {
           if (sent.length > 0) fail(`nobody was told of ${sent[0]!.id}`);
@@ -1363,7 +1384,6 @@ describe("two tabs and one buyer who does anything", () => {
           const left = tab!.purchase.view().end.filter((id) => end.includes(id));
           if (left.length > 0 || tab!.isOpen()) fail(`"Pay another way" did nothing for ${left.join()}: ${tab!.news()}`);
         }
-        for (const tab of tabs) tab.close();
       }
     });
   }
