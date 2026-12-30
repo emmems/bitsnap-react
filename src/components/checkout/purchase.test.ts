@@ -531,6 +531,8 @@ describe("what the buyer reads and may do", () => {
       assert.equal(back.isOpen(), false);
       await quiet();
       assert.deepEqual(lines(), end === State.PAID ? [] : ["line"]);
+      // An empty cart without a word would look like a lost one.
+      assert.equal(back.news(), end === State.PAID ? "paid" : undefined);
     }
   });
 
@@ -645,7 +647,7 @@ describe("what the buyer reads and may do", () => {
     await pass(61_000, 10_000);
     tab.come();
     await quiet();
-    assert.deepEqual([lines(), tab.news()], [[], undefined]);
+    assert.deepEqual([lines(), tab.news()], [[], "paid"]);
   });
 });
 

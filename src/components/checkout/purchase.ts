@@ -213,6 +213,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       };
       if (isOver(after) && !isOver(before)) {
         const paid = after.attempts.find(isPaid) ?? after.attempts.find(isPlaced)!;
+        // The lines go now, so the buyer hears why, also about a payment that was not on this page before.
+        told = paid.id;
         env.paid(id, after.orders.find((one) => one.id === paid.orderId) ?? after.orders.find(({ method }) => method === paid.method));
       }
       return after;
