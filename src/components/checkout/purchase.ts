@@ -8,7 +8,7 @@ import type { PendingOrder } from "./pending-order";
  *
  * | what the page knows                                   | news                                        | another payment |
  * | ----------------------------------------------------- | ------------------------------------------- | --------------- |
- * | the buyer's question is on its way                    | `asking`                                    | no              |
+ * | the buyer's question is on its way, nothing is paid   | `asking`                                    | no              |
  * | a payment that the server has not told of (`beside`)  | beside what is paid or placed: `paidWithOpen`, `placedWithOpen`; |
  * |                                                       | else `bank`, `page`, `confirming`, `checking`, `unchecked`       |
  * | a purchase of this cart that is not over              | the server's, when it holds or warns        | as it says      |
@@ -348,8 +348,9 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   /** The same object for the same view, as React wants it. */
   function view(): PurchaseView {
     const now = compute();
-    // A question is on its way, so what the buyer would accept now is not on the screen.
-    if (isAsking) Object.assign(now, { news: "asking", isOpen: true, canCheck: false, canPayAnotherWay: false });
+    // A question is on its way, so what the buyer would accept now is not on the screen. That it is paid is told at once: the
+    // question can wait for its answer longer than the page is open.
+    if (isAsking && !now.news?.startsWith("paid")) Object.assign(now, { news: "asking", isOpen: true, canCheck: false, canPayAnotherWay: false });
     const as = JSON.stringify(now);
     if (as !== shownAs) [shown, shownAs] = [now, as];
     return shown;

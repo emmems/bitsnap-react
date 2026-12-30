@@ -545,6 +545,25 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual([there.news(), there.isOpen(), there.purchase.accepted().length], ["warned", false, 1]);
   });
 
+  it("paid while the buyer's question waits for its answer: it is said at once, before the page can be left", async () => {
+    const { here, there, shop } = world();
+    await REACH.taken!({ here, there, shop } as World);
+    await pass(100, 50);
+    const { ask } = shop;
+    let answer = () => {};
+    shop.ask = async (...args) => (await new Promise<void>((resolve) => (answer = resolve)), ask(...args));
+    const asking = here.purchase.check();
+    shop.ask = ask;
+    assert.equal(here.news(), "asking");
+    only(shop.live()).state = State.PAID;
+    await there.purchase.look();
+    await pass(100, 50);
+    assert.deepEqual([here.news(), here.isOpen(), lines()], ["paid", false, []]);
+    answer();
+    await asking;
+    assert.equal(here.news(), "paid");
+  });
+
   for (const [name, end, said] of [["ended", State.ENDED, undefined], ["failed", State.REFUSED, undefined], ["paid", State.PAID, "paid"]] as const) {
     it(`why the last press charged nothing, after a payment that ${name}: it takes the place of any end but "paid", and that one is said alone`, async () => {
       const { here, shop } = world();
