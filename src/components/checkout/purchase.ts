@@ -429,7 +429,9 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     clearTimeout(timer);
     if (listeners.size > 0) current();
     tell();
-    if (listeners.size === 0 || read().every((one) => one.sent.length === 0 && unknownOf(one).length === 0)) return;
+    // A payment of a provider's own page is known here only from the server.
+    const isToAsk = (one: KeptPurchase) => one.sent.length > 0 || unknownOf(one).length > 0 || (one.isStarted === true && one.askedAt < one.at);
+    if (listeners.size === 0 || !read().some(isToAsk)) return;
     const age = Date.now() - since;
     const next = LOOKS_MS.find((at) => at > age);
     timer = setTimeout(() => (env.isVisible() ? void look() : wake()), next != null ? next - age : NEXT_LOOK_MS);
@@ -562,13 +564,14 @@ export function createPurchase(key: string, env: PurchaseEnv) {
      */
     confirmed(purchaseID: string, method: string, { orderId, lines = [], code }: Partial<SettledOrder>) {
       const its = now(purchaseID)?.answer?.attempts.filter((one) => (orderId != null ? [one.id, one.orderId].includes(orderId) : one.method === method)) ?? [];
-      const known = its.find(isUnknown) ?? its[0];
+      const known = its.find(isUnknown) ?? its.find(({ state }) => orderId != null || state === State.PAID);
       if (known?.state === State.PAID) return;
-      const paid: Sent = { id: known?.id ?? orderId ?? method, method, at: known?.at ?? Date.now(), state: State.PAID };
+      const paid: Sent = { id: orderId != null ? (known?.id ?? orderId) : method, method, at: known?.at ?? Date.now(), state: State.PAID };
       change(purchaseID, (kept) => ({
         ...kept,
+        isStarted: true,
         sent: [paid, ...kept.sent.filter(({ id }) => id !== paid.id)],
-        orders: [{ orderId: orderId ?? paid.id, lines, code }, ...kept.orders],
+        orders: [{ orderId: orderId ?? known?.orderId ?? method, lines, code }, ...kept.orders],
       }));
     },
 
@@ -612,6 +615,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       if (left.length === 0) return;
       write(stored().map((one) => (left.includes(one.id) ? { ...one, isLeft: true as const } : one)));
       wake();
+      void look();
     },
 
     look,

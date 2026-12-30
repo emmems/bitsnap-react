@@ -260,7 +260,8 @@ describe("ApplePayButton amount", () => {
         payment: { token: { paymentData: {}, paymentMethod: {}, transactionIdentifier: "tx" } },
       });
     });
-  const status = () => page.win.document.querySelector('[data-bitsnap-checkout-part="wallet-busy"]')?.textContent;
+  /** The region stays on the page, also with nothing to say. */
+  const status = () => page.win.document.querySelector('[data-bitsnap-checkout-part="purchase"]')?.textContent;
 
   it("sends the amount of the sheet: the first one, then the one of the last change with the delivery it has selected", async () => {
     const session = await start(false);

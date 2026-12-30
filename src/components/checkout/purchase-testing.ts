@@ -98,7 +98,7 @@ export class FakePurchases {
   };
   all = () => [...this.kept.values()].flat();
   /** The payments that can be paid. */
-  live = () => this.all().filter(isPending);
+  live = () => this.all().filter((one) => isPending(one) && isUnknown(one));
   /** And those whose end is not known. */
   unfinished = () => this.all().filter((one) => isPending(one) || one.state === State.ACCEPTED);
   attempt = (id: string) => this.all().find((one) => one.id === id);

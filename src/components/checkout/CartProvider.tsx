@@ -354,9 +354,9 @@ export function takeOrderOut(purchaseID: string, { orderId, lines, code }: Settl
   const bought = countsOf(lines.map(({ id: productID, quantity }) => ({ productID, quantity })));
   // A tab with an older version writes the cart without what was handed over. Then nobody knows what came later.
   const handed = readHanded() ?? { [orderId]: { purchaseID, lines: now, ordered: now, at: Date.now() } };
-  // The answer that names the order can be lost: it is the one of these lines, and of that time.
-  const awayFrom = ([, { at }]: [string, { at: number }]) => Math.abs(at - began);
-  const unnamed = unnamedOf(handed, purchaseID).sort((one, other) => awayFrom(one) - awayFrom(other));
+  // The answer that names the order can be lost: it is the one of these lines, and of that time (the server tells the second).
+  const awayFrom = ([, { at }]: [string, { at: number }]) => Math.abs(Math.floor((at - began) / 1000));
+  const unnamed = unnamedOf(handed, purchaseID).reverse().sort((one, other) => awayFrom(one) - awayFrom(other));
   const key = handed[orderId] != null ? orderId : (unnamed.find(([, { ordered }]) => isSame(ordered, bought)) ?? unnamed[0])?.[0];
   const own = key != null ? handed[key] : undefined;
   if (key == null || own == null || own.isTaken) return;

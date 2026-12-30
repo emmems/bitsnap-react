@@ -943,9 +943,9 @@ describe("what the buyer reads and may do", () => {
     cart.storedCoupon.write("lato");
     page.win.localStorage.setItem("bitsnap_link_coupon_cart", JSON.stringify({ projectID: TEST_KEY, code: "lato", at: Date.now(), since: Date.now() }));
     await pass(5000);
-    const { purchaseId, lines } = here.purchase.start()!.request;
+    const { purchaseId } = here.purchase.start()!.request;
     await pass(5000);
-    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines, code: "lato", method: "page", state: State.PAID });
+    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines: cart.getCartLines(), code: "lato", method: "page", state: State.PAID });
     await here.purchase.look();
     assert.deepEqual([cart.getCartLines(), cart.storedCoupon.read()], [[], undefined]);
   });
@@ -1139,8 +1139,8 @@ describe("two tabs and one buyer who does anything", () => {
   const SHOWN = Number(process.env.PURCHASE_SHOWN ?? 3);
   const ACTIONS = [
     "sheet", "sheets", "sheets", "both", "both", "pay", "pay", "pay", "check", "other", "other", "finish", "reload", "hide", "come",
-    "time", "time", "day", "month", "confirm", "confirm all", "wait for the bank", "cancel", "again", "again", "again", "buy", "order page",
-    "order page", "down", "empty", "add", "add", "take out", "link", "drawer", "express", "express", "provider", "provider", "pay the placed one",
+    "time", "time", "day", "month", "confirm", "confirm all", "wait for the bank", "cancel", "again", "again", "again", "buy", "buy", "order page",
+    "order page", "order page", "order page", "down", "empty", "add", "add", "take out", "link", "drawer", "express", "express", "provider", "provider", "pay the placed one",
   ] as const;
 
   /** The pieces in the cart, one by one: what was bought is known without the code that is tested. */
@@ -1270,8 +1270,8 @@ describe("two tabs and one buyer who does anything", () => {
           log.push(`${at} ${what} ${shop.next}${shop.canEnd ? "" : " cannot end"} | ${tabs.map((one) => `${one.news() || "-"}${one.isOpen() ? " open" : ""}`).join(" / ")} | ${pieces.map(({ product }) => product).join()}`);
           if (what === "add") add(one(PRODUCTS));
           if (what === "take out") takeOut(one(PRODUCTS));
-          // Later than the press before it.
-          if (what === "link") (await pass(1, 1), link());
+          // Nobody presses, opens a link and presses again within a second, which is all that the server tells of a time.
+          if (what === "link") (await pass(1100), link(), await pass(1100));
           if (what === "sheet") tab.openSheet();
           if (what === "sheets") for (const each of tabs) each.openSheet();
           if (what === "both") for (const each of tabs) pay(each, each.sessions.at(-1));
@@ -1339,7 +1339,7 @@ describe("two tabs and one buyer who does anything", () => {
             const same = shop.of(purchaseId).find((one) => one.orderId === orderId)?.lines;
             const bought = same ?? lines.map(({ id, quantity }) => ({ id, quantity: pick() < 0.3 ? one([1, quantity + 1]) : quantity }));
             const accepted = pick() < 0.5 ? newsOf(shop.of(purchaseId)).accept.map(({ id }) => id) : [];
-            const isLater = pick() < 0.35;
+            const isLater = pick() < 0.5;
             const how = isLater ? { method: "bank_transfer", state: State.PLACED } : { method: "page", state: State.OPEN, finishUrl: "https://pay.example/a" };
             shop.take(purchaseId, { id: `a_${seed}_${step}`, orderId, lines: bought, code, ...how }, accepted);
           }
