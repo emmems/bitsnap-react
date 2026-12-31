@@ -597,7 +597,6 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     confirmed(purchaseID: string, method: string, { orderId, lines = [], code }: Partial<SettledOrder>) {
       const its = now(purchaseID)?.answer?.attempts.filter((one) => (orderId != null ? [one.id, one.orderId].includes(orderId) : one.method === method)) ?? [];
       const known = its.find(isUnknown) ?? its.find(({ state }) => orderId != null || state === State.PAID);
-      if (known?.state === State.PAID) return;
       const paid: Sent = { id: orderId != null ? (known?.id ?? orderId) : method, method, at: known?.at ?? Date.now(), state: State.PAID };
       mine.set(paid.id, true);
       change(purchaseID, (kept) => ({

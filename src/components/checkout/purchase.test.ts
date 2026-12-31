@@ -964,6 +964,19 @@ describe("what the buyer reads and may do", () => {
       assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
     });
 
+    it("the number was changed in its app, and another press of the same button was refused: what the buyer added since stays", async () => {
+      const { here, shop } = world();
+      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
+      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
+      cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
+      await pass(3000);
+      const { key } = here.purchase.start("inpost_pay")!;
+      await here.purchase.refused("price-changed", key);
+      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.PAID, lines: [{ id: "mug", quantity: 2 }] });
+      await here.purchase.look(true);
+      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
+    });
+
     it("the number was changed in its app, and a press of the cart got no clear answer: what the buyer added since stays", async () => {
       const { here, shop } = world();
       cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
@@ -1204,8 +1217,32 @@ describe("what the buyer reads and may do", () => {
     assert.equal(await here.pay(here.openSheet()), "accepted");
     assert.equal(here.kept().some((one) => one.id === id), false, "the paid one is forgotten");
     for (const go of held) go();
-    await asking.catch(() => {});
+    await asking;
     assert.equal(here.news(), "confirming");
+  });
+
+  it("a question that breaks is over as well", async () => {
+    const { here, shop } = world();
+    await REACH.bank!({ here, shop } as World);
+    const { ask } = shop;
+    shop.ask = () => {
+      throw new Error("broken");
+    };
+    await assert.rejects(here.purchase.check());
+    shop.ask = ask;
+    assert.equal(here.news(), "bank");
+  });
+
+  it("another tab writes over a payment that was just sent, and the server cannot be asked: this one still tells of it", async () => {
+    const { here, there, shop } = world({ lagMs: 5000 });
+    shop.next = "mute";
+    void here.pay();
+    await quiet();
+    shop.isDown = true;
+    // It has not heard of that payment yet.
+    assert.ok(there.purchase.start("page"));
+    await pass(6000);
+    assert.deepEqual([here.isOpen(), here.payments().length], [true, 1]);
   });
 
   it("an end is not offered while a payment beside it cannot be ended: nobody could pay after it", async () => {
