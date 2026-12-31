@@ -268,7 +268,6 @@ export function purchaseOf(key: string = PURCHASE_KEY): Purchase {
       close: closeAttempt,
       // A button with its own products leaves the cart and its code alone.
       handOver: key === PURCHASE_KEY ? handOverCart : () => {},
-      named: key === PURCHASE_KEY ? nameHandOver : () => {},
       bought: key === PURCHASE_KEY ? takeOrderOut : () => {},
       listen(changed, arrived) {
         const hear = (event: StorageEvent) => {
@@ -287,6 +286,7 @@ export function purchaseOf(key: string = PURCHASE_KEY): Purchase {
         };
       },
       isVisible: () => document.visibilityState !== "hidden",
+      hasFocus: () => document.hasFocus(),
     });
     purchases.set(key, purchase);
   }
@@ -318,63 +318,38 @@ const countsOf = (lines: readonly { productID: string; quantity: number }[] = []
 /** Longer than a purchase is asked about after the last thing that happened to it (`purchase.ts`). */
 const HANDED_MS = 90 * 24 * 60 * 60_000;
 
-/** A purchase starts with an order that has no name yet: this one is called by the start. */
-const isUnnamed = (key: string) => key.startsWith("pu_");
-/** The hand-overs of a purchase whose orders have no name yet, the oldest first. */
-const unnamedOf = (handed: Handed, purchaseID: string) =>
-  Object.entries(handed)
-    .filter(([key, one]) => one.purchaseID === purchaseID && isUnnamed(key))
-    .sort(([, one], [, other]) => one.at - other.at);
-
-/** What is in the cart now is what the order `key` is for. Without a key the last hand-over of this button (of any
- * button) was changed. */
-export function handOverCart(purchaseID: string, key?: string, by?: string, known?: string[]) {
-  const handed = Object.fromEntries(Object.entries(readHanded() ?? {}).filter(([, { at }]) => Date.now() - at < HANDED_MS));
+/** What is in the cart now is what the hand-over `key` is for. Without a key the last one of a provider's button was changed in
+ * its app. */
+export function handOverCart(purchaseID: string, key?: string, by?: string) {
+  const handed = Object.fromEntries(Object.entries(readHanded()).filter(([, { at }]) => Date.now() - at < HANDED_MS));
+  const isIts = (one: Handed[string]) => one.purchaseID === purchaseID && !one.isTaken && one.by != null;
+  const name = key ?? Object.keys(handed).filter((id) => isIts(handed[id]!)).at(-1);
+  if (name == null) return;
   const checkout = getCheckout();
-  const lines = countsOf(checkout.products);
-  const name = key ?? unnamedOf(handed, purchaseID).filter(([, one]) => (by == null ? one.by != null : one.by === by)).at(-1)?.[0] ?? purchaseID;
-  const before = handed[name];
-  writeCheckout(checkout, { ...handed, [name]: { purchaseID, by: by ?? before?.by, known: before?.known ?? known, lines, ordered: lines, at: Date.now() } });
+  const lines = Object.fromEntries((checkout.products ?? []).map(({ id, quantity }) => [id, quantity]));
+  writeCheckout(checkout, { ...handed, [name]: { purchaseID, by, at: Date.now(), ...(key == null ? handed[name] : {}), lines } });
 }
-
-/** Without an order there is none for it: the server refused it. */
-export function nameHandOver(key: string, orderID?: string) {
-  const { [key]: own, ...handed } = readHanded() ?? {};
-  if (own != null && key !== orderID) writeCheckout(getCheckout(), orderID != null ? { ...handed, [orderID]: own } : handed);
-}
-
-const isSame = (one: Record<string, number>, other: Record<string, number>) =>
-  Object.keys({ ...one, ...other }).every((id) => one[id] === other[id]);
 
 /**
  * An order is paid or placed: what was bought leaves the cart, with the code of the visit it was made in. The one place that
- * does it, once for an order, whoever hears of it first. Each order takes only what the cart handed over to it: what the
- * buyer added since, or took out and put back, stays.
+ * does it, once for an order, whoever hears of it first. Each order takes only what the cart handed over to it, by the name
+ * that the server keeps with the order: what the buyer added since, or took out and put back, stays. Without a hand-over
+ * nothing leaves the cart.
  */
-export function takeOrderOut(purchaseID: string, { orderId, lines, code }: SettledOrder, { at: began, method } = { at: Date.now(), method: "" }): void {
+export function takeOrderOut({ orderId, lines, code, handOverId = orderId }: SettledOrder): void {
+  const handed = readHanded();
+  const own = handed[handOverId];
+  if (own == null || own.isTaken) return;
   const checkout = getCheckout();
-  const now = countsOf(checkout.products);
-  const bought = countsOf(lines.map(({ id: productID, quantity }) => ({ productID, quantity })));
-  // A tab with an older version writes the cart without what was handed over. Then nobody knows what came later.
-  const handed = readHanded() ?? { [orderId]: { purchaseID, lines: now, ordered: now, at: Date.now() } };
-  // The answer that names the order can be lost: it is the one of this button, of these lines, and of that time (the server
-  // tells the second). In InPost's app it comes minutes after its press, and never before.
-  const awayFrom = ([, { at, by }]: [string, Handed[string]]) => {
-    const away = Math.floor((at - began) / 1000);
-    return Math.abs(away) + (away > 0 && by === "inpost_pay" ? HANDED_MS : 0);
-  };
-  const unnamed = unnamedOf(handed, purchaseID).filter(([, { known }]) => !known?.includes(orderId)).reverse().sort((one, other) => awayFrom(one) - awayFrom(other));
-  const [its = unnamed] = [method, undefined].map((by) => unnamed.filter(([, one]) => one.by === by)).filter(({ length }) => length > 0);
-  const key = handed[orderId] != null ? orderId : (its.find(([, { ordered }]) => isSame(ordered, bought)) ?? its[0])?.[0];
-  const own = key != null ? handed[key] : undefined;
-  if (key == null || own == null || own.isTaken) return;
-  for (const id of Object.keys(bought)) bought[id] = Math.min(bought[id]!, own.lines[id] ?? 0);
-  const left = { ...bought };
+  const left = countsOf(lines.map(({ id: productID, quantity }) => ({ productID, quantity })));
   const products = (checkout.products ?? []).flatMap((line) => {
-    const gone = Math.min(line.quantity, left[line.productID] ?? 0);
+    const { id, productID, quantity } = line;
+    const gone = Math.min(quantity, left[productID] ?? 0, own.lines[id] ?? 0);
     if (gone === 0) return [line];
-    left[line.productID]! -= gone;
-    return line.quantity > gone ? [{ ...line, quantity: line.quantity - gone }] : [];
+    left[productID]! -= gone;
+    // The same pieces can be a part of another order that is not paid.
+    for (const { lines } of Object.values(handed)) if (lines[id]) lines[id] = Math.max(0, lines[id] - gone);
+    return quantity > gone ? [{ ...line, quantity: quantity - gone }] : [];
   });
   const projectID = getProjectID();
   if (projectID != null && code != null) rememberPaidCoupon(projectID, code, own.at);
@@ -383,14 +358,10 @@ export function takeOrderOut(purchaseID: string, { orderId, lines, code }: Settl
     projectID != null &&
     checkout.couponCode?.toLowerCase() === code?.toLowerCase() &&
     forgetLinkCoupon(projectID, checkout.couponCode, { tell: false, usedAt: own.at });
-  delete handed[key];
-  // The same pieces can be a part of another order that is not paid.
-  for (const one of Object.values(handed))
-    one.lines = Object.fromEntries(Object.entries(one.lines).map(([id, count]) => [id, Math.max(0, count - (bought[id] ?? 0))]));
-  handed[orderId] = { purchaseID, lines: {}, ordered: {}, at: own.at, isTaken: true };
+  handed[handOverId] = { ...own, lines: {}, isTaken: true };
   writeCheckout({ ...checkout, couponCode: isPaidWithLink ? undefined : checkout.couponCode, products }, handed);
   updateNumberOfProductsInCart();
-  if (projectID != null) tellCartPaid(projectID, code);
+  if (projectID != null) tellCartPaid(projectID, code, own.at);
 }
 
 /**
@@ -736,7 +707,8 @@ export function replaceLocalCartLines(
   checkout.products = lines.map((line) => {
     const match = previous.get(line.productId)?.shift();
     return {
-      id: Math.random().toString(36).substring(7),
+      // The same line goes on: an order knows it by its id.
+      id: match?.id ?? Math.random().toString(36).substring(7),
       productID: line.productId,
       quantity: line.quantity,
       ...(match?.priceVersion != null
@@ -948,31 +920,29 @@ function removeProductFromCheckout(ids: string[]) {
 }
 
 /**
- * What the cart handed over to each order (`ordered`; `by`: the button of a provider that did it;
- * `known`: the orders there were before, so it is not theirs), and which of these pieces are still in it (`lines`); until the order
- * has a name, under the one its start got. It is written with the cart, in one step, so two tabs that learn of a payment at
- * once take it out once.
+ * What the cart handed over to each order, by the name the order keeps: which of its pieces are still in the cart (`lines`, by
+ * the line of the cart), when, and by the button of which provider (`by`). `isTaken`: they were taken out, once. It has a place
+ * of its own: a tab with an older version writes the cart without what it does not know.
  */
-type Handed = Record<
-  string,
-  { purchaseID: string; by?: string; known?: string[]; lines: Record<string, number>; ordered: Record<string, number>; at: number; isTaken?: true }
->;
+type Handed = Record<string, { purchaseID: string; by?: string; lines: Record<string, number>; at: number; isTaken?: true }>;
+const HANDED_KEY = "bitsnap-handed";
 
-function readHanded(): Handed | undefined {
+function readHanded(): Handed {
   try {
-    return (JSON.parse(localStorage.getItem(checkoutKey) ?? "{}") as { handed?: Handed }).handed;
+    return (JSON.parse(localStorage.getItem(HANDED_KEY) ?? "null") as Handed | null) ?? {};
   } catch {
-    return undefined;
+    return {};
   }
 }
 
-function writeCheckout(model: Checkout, handed: Handed = {}) {
+function writeCheckout(model: Checkout, handed = readHanded()) {
   const before = readLocalCartSignature();
   // A piece that the buyer took out of the cart, and may put back, is not for any order made before.
-  const counts = countsOf(model.products);
+  const now = Object.fromEntries((model.products ?? []).map(({ id, quantity }) => [id, quantity]));
   for (const one of Object.values(handed))
-    one.lines = Object.fromEntries(Object.entries(one.lines).map(([id, count]) => [id, Math.min(count, counts[id] ?? 0)]));
-  localStorage.setItem(checkoutKey, JSON.stringify(Object.keys(handed).length > 0 ? { ...model, handed } : model));
+    one.lines = Object.fromEntries(Object.entries(one.lines).flatMap(([id, count]) => (now[id] ? [[id, Math.min(count, now[id])]] : [])));
+  if (Object.keys(handed).length > 0) localStorage.setItem(HANDED_KEY, JSON.stringify(handed));
+  localStorage.setItem(checkoutKey, JSON.stringify(model));
   // Other lines only: a wallet saves the address here while the buyer pays.
   if (readLocalCartSignature() !== before) forgetCheckoutStarted();
   notifyLocalCartChanged();
@@ -980,7 +950,7 @@ function writeCheckout(model: Checkout, handed: Handed = {}) {
 
 function saveCheckout(model: Checkout) {
   const isEmptied = !model.products?.length && readLocalCartLines().length > 0;
-  writeCheckout(model, readHanded());
+  writeCheckout(model);
   if (isEmptied) purchaseOf().emptied();
 }
 
@@ -1273,16 +1243,16 @@ export const getCheckoutMethods: (
       const lines = getCartLines();
       const started = purchase.start();
       if (started == null) return Err("payment-open", "badInput");
-      const { key, request } = started;
+      const { request } = started;
       const paymentResponse = await requestPaymentURL({ ...payload, ...request });
 
       if (isErr(paymentResponse)) {
         console.warn("cannot create payment URL", paymentResponse.error);
-        await purchase.refused(`${paymentResponse.error}`, key);
+        await purchase.refused(`${paymentResponse.error}`);
         return paymentResponse;
       }
       const order = resolvePendingOrder(paymentResponse);
-      if (order != null) purchase.ordered(request.purchaseId, { orderId: order.orderId, lines, code: checkout.couponCode }, key);
+      if (order != null) purchase.ordered(request.purchaseId, { orderId: order.orderId, lines, code: checkout.couponCode, handOverId: request.handOverId });
 
       return {
         url: paymentResponse.url,

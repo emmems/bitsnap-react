@@ -142,8 +142,8 @@ export function installExpressMocks(options: ExpressMockOptions = {}) {
     if (answer != null) return answer;
     for (const [route, id] of [["inpost", "inpost_pay"], ["revolut", "revolut_pay"]] as const) {
       if (options.purchases == null || !url.includes(`/public-commerce/express/${route}/start`)) continue;
-      const { purchaseId, acceptedAttemptIds } = body as { purchaseId: string; acceptedAttemptIds: string[] };
-      const why = options.purchases.take(purchaseId, { id: `a_${calls.length}`, method: id, state: 1 }, acceptedAttemptIds);
+      const { purchaseId, acceptedAttemptIds, handOverId } = body as { purchaseId: string; acceptedAttemptIds: string[]; handOverId: string };
+      const why = options.purchases.take(purchaseId, { id: `a_${calls.length}`, method: id, state: 1, handOverId }, acceptedAttemptIds);
       if (why != null) return json({ success: false, code: why.replace("_", "-"), message: why }, 409);
     }
 

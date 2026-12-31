@@ -25,6 +25,8 @@ export type FakeAttempt = {
   /** What was in the order in the end, and the code it was made with. */
   lines?: { id: string; quantity: number }[];
   code?: string;
+  /** What the cart called the goods of its order. */
+  handOverId?: string;
   at: number;
 };
 
@@ -36,14 +38,21 @@ const isPending = ({ state }: FakeAttempt) => state === State.UNKNOWN || state =
 const isUnknown = (one: FakeAttempt) => (isPending(one) || one.state === State.ACCEPTED) && age(one) < 30 * DAY_MS;
 const isLive = (one: FakeAttempt) => isUnknown(one) || one.state === State.PLACED;
 /** The buyer may go on beside it once they have read of it. */
-const isAcceptable = (one: FakeAttempt) => one.state === State.PLACED || (isPending(one) && (one.isStopAsked || age(one) >= DAY_MS));
+const isAcceptable = (one: FakeAttempt) => one.state === State.PLACED || (isPending(one) && one.isStopAsked) || (isUnknown(one) && age(one) >= DAY_MS);
+
+/** Where the buyer finishes it, or sees the order they pay for later. */
+const wayTo = (one: FakeAttempt, attempts: readonly FakeAttempt[]) =>
+  one.state === State.PLACED ||
+  (one.state === State.OPEN && isUnknown(one) && !one.isStopAsked && !attempts.some((a) => a.state === State.PAID || (a.state === State.ACCEPTED && isUnknown(a) && !isAcceptable(a))))
+    ? one.finishUrl
+    : undefined;
 
 /** `purchase/news.ts`, for a buyer who is in the cart. */
 export function newsOf(attempts: readonly FakeAttempt[], about?: string) {
   const inState = (state: State) => attempts.filter((one) => one.state === state);
   const [paid, placed, open] = [inState(State.PAID), inState(State.PLACED), attempts.filter(isUnknown)];
   const isBought = paid.length + placed.length > 0;
-  const accepted = open.filter(({ state }) => state === State.ACCEPTED);
+  const accepted = open.filter((one) => one.state === State.ACCEPTED && (isBought || !isAcceptable(one)));
   const holding = open.filter((one) => !isAcceptable(one));
   const waiting = holding.find(({ state }) => state !== State.ACCEPTED);
   const isYoung = waiting != null && waiting.finishUrl == null && age(waiting) < 45_000;
@@ -54,8 +63,9 @@ export function newsOf(attempts: readonly FakeAttempt[], about?: string) {
     if (paid.length === 1) return placed.length > 0 ? News.PAID_AND_PLACED : News.PAID;
     return placed.length > 1 ? News.PLACED_TWICE : News.PLACED;
   };
-  const waits = ({ finishUrl, isCardRefused, state, method }: FakeAttempt) => {
-    if (finishUrl != null) return isCardRefused ? News.PAGE : News.BANK;
+  const waits = (one: FakeAttempt) => {
+    const { isCardRefused, state, method } = one;
+    if (wayTo(one, attempts) != null) return isCardRefused ? News.PAGE : News.BANK;
     if (state === State.OPEN && WALLETS.includes(method)) return isYoung ? News.CONFIRMING : News.UNCONFIRMED;
     return isYoung ? News.CHECKING : News.UNCHECKED;
   };
@@ -73,7 +83,7 @@ export function newsOf(attempts: readonly FakeAttempt[], about?: string) {
     about: isEnd ? [last] : [...paid, ...placed, ...open],
     isHeld,
     accept: isHeld ? [] : [...placed, ...open].filter(isAcceptable),
-    check: isYoung && !isBought ? [] : open,
+    check: isYoung && !isBought && accepted.length === 0 ? [] : open,
     end: paid.length > 0 || accepted.length > 0 || isYoung ? [] : holding,
   };
 }
@@ -113,6 +123,8 @@ export class FakePurchases {
     if (attempts.some(({ state }) => state === State.PAID)) return "already_paid";
     const isInTheWay = (one: FakeAttempt) => isLive(one) && !(isAcceptable(one) && accepted.includes(one.id));
     if (this.attempt(attempt.id) != null || attempts.some(isInTheWay)) return "payment_open";
+    // The buyer has read of these and goes another way.
+    for (const one of attempts) if (isPending(one) && isAcceptable(one) && accepted.includes(one.id)) one.isStopAsked = true;
     attempts.unshift({ orderId: attempt.id, state: State.UNKNOWN, isStopAsked: false, at: Date.now(), ...attempt });
     return undefined;
   }
@@ -132,10 +144,10 @@ export class FakePurchases {
     const attempts = this.of(id);
     const { news, about: told, accept, check, end, isHeld } = newsOf(attempts, about);
     const settled = attempts.filter(({ state }) => state === State.PAID || state === State.PLACED);
-    const isOver = settled.length > 0 || attempts.some(({ state }) => state === State.ACCEPTED);
     const minute = ({ at }: FakeAttempt) => Math.floor(at / 60_000);
     return {
       purchaseId: id,
+      revision: this.numberOf(id, attempts),
       news,
       aboutAttemptIds: told.map(({ id }) => id),
       acceptAttemptIds: accept.map(({ id }) => id),
@@ -144,19 +156,28 @@ export class FakePurchases {
       isHeld,
       settled: settled
         .filter(({ orderId }, at) => settled.findIndex((one) => one.orderId === orderId) === at)
-        .map(({ orderId, lines = [], code: couponCode }) => ({ orderId, lines, couponCode })),
+        .map(({ orderId, lines = [], code: couponCode, handOverId }) => ({ orderId, lines, couponCode, handOverId })),
       attempts: attempts.map((one) => ({
         id: one.id,
         orderId: one.orderId,
         state: one.state,
         method: one.method,
-        finishUrl: isOver && one.state !== State.PLACED ? undefined : one.finishUrl,
+        finishUrl: wayTo(one, attempts),
         beganAt: BigInt(Math.floor(one.at / 1000)),
         shortName: attempts.some((other) => other !== one && other.method === one.method && minute(other) === minute(one))
           ? one.id.slice(-4)
           : undefined,
       })),
     };
+  }
+
+  private numbers = new Map<string, { seen: string; at: number }>();
+  /** Higher with every change, also one that only the time makes. */
+  private numberOf(id: string, attempts: FakeAttempt[]) {
+    const { seen, at } = this.numbers.get(id) ?? { seen: "", at: 0 };
+    const now = JSON.stringify(attempts.map((one) => [one, isUnknown(one), isAcceptable(one), age(one) < 45_000]));
+    if (now !== seen) this.numbers.set(id, { seen: now, at: at + 1 });
+    return BigInt(attempts.length === 0 ? 0 : now === seen ? at : at + 1);
   }
 
   private nameOf = (request?: GetPurchaseRequest) => {

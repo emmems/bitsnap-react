@@ -159,8 +159,6 @@ function seedCart(items: Array<{ id: string; quantity: number }>) {
         productID: item.id,
         quantity: item.quantity,
       })),
-      // What was handed over to a purchase stays when the buyer changes the cart.
-      handed: JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}").handed,
     }),
   );
 }
@@ -322,7 +320,8 @@ describe("Revolut Pay button", () => {
       await settle();
       await React.act(async () => (cart.replaceLocalCartLines([{ productId: "p2", quantity: 1 }]), cart.replaceLocalCartLines([{ productId: "p1", quantity: 1 }])));
       await settle();
-      if (!isRefused) purchases.take = () => undefined;
+      // The server goes on with its order, which gets the name of what is handed over now.
+      if (!isRefused) purchases.take = (_, { handOverId }) => void Object.assign(purchases.live()[0]!, { handOverId });
       await React.act(async () => void (await (isRefused ? assert.rejects(press()) : press())));
       Object.assign(purchases.live()[0]!, { state: State.PAID, orderId: "order-1", lines: [{ id: "p1", quantity: 1 }] });
       await React.act(async () => void (await cart.purchaseOf().look()));

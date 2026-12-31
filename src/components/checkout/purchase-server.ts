@@ -16,7 +16,7 @@ const nameOf = ({ id, projectId }: KeptPurchase) => ({
 /** `PAID_TWICE` is `paidTwice`. What a newer server says in a word that is not known here is not known here. */
 const wordOf = (news: News) => (News[news]?.toLowerCase().replace(/_./g, ([, letter]) => letter!.toUpperCase()) ?? "unchecked") as ServerNews;
 
-export const answerOf = ({ attempts, news, aboutAttemptIds: about, acceptAttemptIds: accept, isHeld, checkAttemptIds: check, endAttemptIds: end, settled }: Answer): PurchaseAnswer => ({
+export const answerOf = ({ attempts, news, aboutAttemptIds: about, acceptAttemptIds: accept, isHeld, checkAttemptIds: check, endAttemptIds: end, settled, revision }: Answer): PurchaseAnswer => ({
   news: news.map(wordOf),
   about,
   accept,
@@ -32,10 +32,12 @@ export const answerOf = ({ attempts, news, aboutAttemptIds: about, acceptAttempt
     ...(shortName ? { shortName } : {}),
     at: Number(beganAt) * 1000,
   })),
-  settled: settled.map(({ orderId, lines, couponCode: code }) => ({
+  revision: Number(revision),
+  settled: settled.map(({ orderId, lines, couponCode: code, handOverId }) => ({
     orderId,
     lines: lines.map(({ id, quantity }) => ({ id, quantity })),
     ...(code ? { code } : {}),
+    ...(handOverId ? { handOverId } : {}),
   })),
 });
 

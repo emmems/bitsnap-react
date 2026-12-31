@@ -11,7 +11,11 @@ import type { PendingOrder } from "./pending-order";
  * - The pointer: the purchase of the next payment is the newest that is not `isLeft`. It moves on when something is bought or
  *   the cart is emptied, and with nothing else. The id is made before the first payment, so tabs that start at once name the
  *   same purchase and the server takes one of them.
- * - What the cart handed over is remembered by the cart, for each order on its own (`handOver`, `bought`).
+ * - What the cart handed over is remembered by the cart, for each order on its own (`handOver`, `bought`). The server keeps the
+ *   name of the hand-over with the order, so nothing is matched by time or quantity.
+ *
+ * The server numbers its answers (`revision`): an older one changes nothing, whichever was asked for first. Only an answer
+ * says where a payment is finished (`url`), and it is asked for once more before the buyer goes there.
  *
  * | a purchase that is not over                         | another payment                                               |
  * | --------------------------------------------------- | ------------------------------------------------------------- |
@@ -76,8 +80,14 @@ type Status = {
 };
 
 /** What was bought in the end: the lines by product or variant, and the code it was paid with. */
-export type SettledOrder = { orderId: string; lines: { id: string; quantity: number }[]; code?: string };
-export type PurchaseAnswer = Status & { attempts: Attempt[]; settled: SettledOrder[] };
+export type SettledOrder = {
+  orderId: string;
+  lines: { id: string; quantity: number }[];
+  code?: string;
+  /** What the cart called the goods of this order (`handOver`). Without: the order itself. */
+  handOverId?: string;
+};
+export type PurchaseAnswer = Status & { attempts: Attempt[]; settled: SettledOrder[]; /** 0: this server has none. */ revision?: number };
 
 /** Sent from here. `isTaken`: the gateway answered that it has it. PAID: its provider says so, and the server was not reached. */
 type Sent = Payment & { isTaken?: true; isCardRefused?: true };
@@ -129,16 +139,15 @@ export type PurchaseEnv = {
   end(purchase: KeptPurchase, attemptID: string): Promise<PurchaseAnswer>;
   /** Closes an id that never came, so that it cannot come later. One that came is left as it is. */
   close(purchase: KeptPurchase, attemptID: string): Promise<PurchaseAnswer>;
-  /** What is in the cart now is what an order is for. `key`: the order, or a name for it until it has one. Without: the last one of this method, or of any button.
-   * `known`: the orders that are known by now. */
-  handOver(purchaseID: string, key?: string, method?: string, known?: string[]): void;
-  /** The order has its name now. */
-  named(key: string, orderID?: string): void;
-  /** An order of the purchase is paid or placed, by this payment. Can be called again for the same one. */
-  bought(purchaseID: string, order: SettledOrder, by?: Attempt): void;
+  /** What is in the cart now is what an order is for. `key`: the name of the hand-over. Without: the last one of a provider's button. */
+  handOver(purchaseID: string, key?: string, method?: string): void;
+  /** An order is paid or placed. Can be called again for the same one. */
+  bought(order: SettledOrder): void;
   /** Another tab wrote something (`changed`), or the buyer came to this one (`arrived`). */
   listen(changed: () => void, arrived: () => void): () => void;
   isVisible(): boolean;
+  /** The buyer is on this page, and not in another window. */
+  hasFocus(): boolean;
 };
 
 export type Purchase = ReturnType<typeof createPurchase>;
@@ -163,11 +172,17 @@ const isUnknown = ({ state }: Payment) => [State.UNKNOWN, State.OPEN, State.ACCE
 /** Something was bought, as the server says it: it never goes back. */
 const isOver = (one: KeptPurchase) => isIn(one, State.PAID, State.PLACED);
 
-/** Read before the one we have, whichever was asked for first: what is paid or placed never waits again. */
-const isOlder = (answer: PurchaseAnswer, before = NOTHING) =>
-  answer.attempts.some(
-    (attempt) => isUnknown(attempt) && before.attempts.some((one) => one.id === attempt.id && isBought(one)),
+type Asked = Pick<KeptPurchase, "answer" | "askedAt">;
+/** Whether it knows less than the one we have. The higher number knows more; without a number what is paid or placed never waits again, and the later question counts. */
+function isOlder({ answer = NOTHING, askedAt }: Asked, { answer: before = NOTHING, askedAt: askedBefore }: Asked): boolean {
+  const newer = answer.revision && before.revision ? answer.revision - before.revision : 0;
+  if (newer !== 0) return newer < 0;
+  return (
+    // A clock that was set back is not an older question.
+    (askedAt < askedBefore && askedBefore <= Date.now()) ||
+    answer.attempts.some((attempt) => isUnknown(attempt) && before.attempts.some((one) => one.id === attempt.id && isBought(one)))
   );
+}
 
 /** What the server would say of an order that is known to be paid, and of nothing else. */
 export const paidAnswer = (orders: SettledOrder[]): PurchaseAnswer => ({
@@ -270,7 +285,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   function restored(one: KeptPurchase): KeptPurchase {
     const before = known.find(({ id }) => id === one.id);
     if (before == null) return one;
-    const { answer, askedAt } = isOlder(one.answer ?? NOTHING, before.answer) || (before.askedAt > one.askedAt && before.askedAt <= Date.now()) ? before : one;
+    const { answer, askedAt } = isOlder(one, before) ? before : one;
     const lost = before.sent.filter((a) => mine.get(a.id) && !one.sent.some(({ id }) => id === a.id));
     const sent = [...lost, ...one.sent].filter((a) => mine.get(a.id) !== false && !isTold(a, answer));
     return { ...before, ...one, answer, askedAt, at: Math.max(one.at, before.at), sent };
@@ -323,8 +338,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
 
   /** What is bought leaves the cart, and whoever waits for the end of a payment hears of it once. */
   function settle() {
-    for (const { id, answer = NOTHING } of read()) {
-      for (const order of answer.settled) env.bought(id, order, answer.attempts.find((one) => one.orderId === order.orderId && isBought(one)));
+    for (const { answer = NOTHING } of read()) {
+      answer.settled.forEach(env.bought);
       for (const { id, state } of answer.attempts) {
         if (![State.PAID, State.ENDED, State.REFUSED].includes(state as 2)) continue;
         waiting.get(id)?.(state === State.PAID ? "paid" : "failed");
@@ -336,9 +351,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
   /** An answer of the server. What was sent after the question, or has not reached it, stays. */
   const take = ({ id }: KeptPurchase, answer: PurchaseAnswer, askedAt: number) =>
     change(id, (before) => {
-      // A clock that was set back is not an older question.
-      if (askedAt < before.askedAt && before.askedAt <= Date.now()) return before;
-      if (isOlder(answer, before.answer)) return before;
+      if (isOlder({ answer, askedAt }, before)) return before;
       return {
         ...before,
         ...(isIn({ answer }, State.PAID, State.PLACED) ? { isLeft: true as const } : {}),
@@ -407,7 +420,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
         return [];
       }
       if (bought > 0) spokenOf.set(one.id, spokenOf.get(one.id));
-      // Beside something that is bought nobody is sent to finish anything.
+      // Beside a warning about it nobody is sent to finish anything.
       const isToFinish = bought === 0 && (news[0] === "bank" || news[0] === "page");
       return [{ id: one.id, ...(one.isLeft && { isLeft: one.isLeft }), news, payments: payments.map(({ url, ...rest }) => (url != null && (isToFinish || rest.state === State.PLACED) ? { ...rest, url } : rest)) }];
     });
@@ -492,16 +505,20 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     );
   };
 
-  /** An order was made for it. `key`: what its hand-over was called. A server that knows no purchases is asked about the order. */
-  const ordered = (purchaseID: string, order: SettledOrder, key?: string) => {
-    if (key != null) env.named(key, order.orderId);
+  /** An order was made for it. A server that knows no purchases is asked about the order. */
+  const ordered = (purchaseID: string, order: SettledOrder) =>
     change(purchaseID, (one) => ({ ...one, at: Date.now(), orders: [order, ...one.orders].slice(0, 10) }));
-  };
 
-  const handOver = (key?: string, method?: string) => {
-    const { id, answer = NOTHING } = current();
-    env.handOver(id, key, method, answer.attempts.map(({ orderId }) => orderId));
-  };
+  const told = (purchaseID: string, id: string) => now(purchaseID)?.answer?.attempts.find((one) => one.id === id);
+  /** Where this payment is finished, by an answer from now. Without one, or without a way, `undefined`. */
+  async function wayTo(purchaseID: string, id: string, isHere = () => false): Promise<string | undefined> {
+    const askedAt = Date.now();
+    const one = now(purchaseID);
+    spokenOf.set(purchaseID, id);
+    // Who waited longer can have gone on somewhere else.
+    if (one == null || !(await askAbout(one)) || !(Date.now() - askedAt < LATE_MS || isHere())) return undefined;
+    return told(purchaseID, id)?.url;
+  }
 
   /** What the buyer reads of now. */
   const readNow = (): string[] => {
@@ -545,10 +562,9 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     },
 
     /**
-     * What a request that starts a payment names, and the name of its hand-over until the order has one; `undefined` while
-     * another one is open, and the server refuses it then as well. `payment` is one that is sent now, under the id of its
-     * order. `isAgain`: a provider's button is pressed while its own payment is open. What that is for is `changed` only when
-     * the server goes on with it. `read`: what the buyer had read when the sheet opened. A
+     * What a request that starts a payment names; `undefined` while another one is open, and the server refuses it then as
+     * well. `payment` is one that is sent now, under the id of its order, which is the name of its hand-over too. `isAgain`:
+     * a provider's button is pressed while its own payment is open. `read`: what the buyer had read when the sheet opened. A
      * warning that came behind the sheet was read by nobody.
      */
     start(method?: string, payment?: Omit<SettledOrder, "orderId"> & { id: string; read: readonly string[] }) {
@@ -561,8 +577,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       const { id: purchaseId } = current();
       refusal = undefined;
       spokenOf.clear();
-      const key = payment?.id ?? env.newID("pu_");
-      if (!isOpen) handOver(key, method);
+      const handOverId = payment?.id ?? env.newID("pu_");
+      env.handOver(purchaseId, handOverId, method);
       const at = Date.now();
       if (payment != null) mine.set(payment.id, true);
       change(purchaseId, (one) => ({
@@ -572,17 +588,17 @@ export function createPurchase(key: string, env: PurchaseEnv) {
         ...(payment != null ? { sent: [{ id: payment.id, method: method!, at, state: State.OPEN }, ...one.sent] } : {}),
       }));
       if (payment != null) ordered(purchaseId, { orderId: payment.id, lines: payment.lines, code: payment.code });
-      return { key, isAgain: isOpen, request: { purchaseId, acceptedAttemptIds } };
+      return { isAgain: isOpen, request: { purchaseId, acceptedAttemptIds, handOverId } };
     },
 
     ordered,
 
     /**
-     * What the provider takes the money for is what is in the cart now: it was changed in its app, or its order was renewed.
-     * `key`: the order that is open stays as it is, and the next one is for this cart.
+     * What the provider takes the money for is what is in the cart now: it was changed in its app.
      */
-    changed(method?: string, key?: string) {
-      if (openOne()?.isStarted) handOver(key, method);
+    changed() {
+      const one = openOne();
+      if (one?.isStarted) env.handOver(one.id);
     },
 
     /** The gateway has the payment. What the server told meanwhile is newer. */
@@ -594,7 +610,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
      * Its provider says that it is paid. Until the server tells of it, it stands beside the server's answer; then the lines
      * and the code leave the cart. Without the `order` any payment of this method is the one.
      */
-    confirmed(purchaseID: string, method: string, { orderId, lines = [], code }: Partial<SettledOrder>) {
+    confirmed(purchaseID: string, method: string, { orderId, lines = [], ...rest }: Partial<SettledOrder>) {
       const its = now(purchaseID)?.answer?.attempts.filter((one) => (orderId != null ? [one.id, one.orderId].includes(orderId) : one.method === method)) ?? [];
       const known = its.find(isUnknown) ?? its.find(({ state }) => orderId != null || state === State.PAID);
       const paid: Sent = { id: orderId != null ? (known?.id ?? orderId) : method, method, at: known?.at ?? Date.now(), state: State.PAID };
@@ -603,7 +619,7 @@ export function createPurchase(key: string, env: PurchaseEnv) {
         ...kept,
         isStarted: true,
         sent: [paid, ...kept.sent.filter(({ id }) => id !== paid.id)],
-        orders: [{ orderId: orderId ?? known?.orderId ?? method, lines, code }, ...kept.orders],
+        orders: [{ ...rest, orderId: orderId ?? known?.orderId ?? method, lines }, ...kept.orders],
       }));
     },
 
@@ -623,18 +639,18 @@ export function createPurchase(key: string, env: PurchaseEnv) {
 
     /**
      * Whether the buyer may go to the bank for this payment now: it is still the one to be paid. `isSure`: the gateway has
-     * just given the address, so only something newer that is known here speaks against it. Else the server is asked about
-     * this very payment. No answer, or a late one, is a no.
+     * just given the address, and nothing newer is known here. Else the server is asked about this very payment.
      */
     async mayLeave(purchaseID: string, id: string, isSure: boolean): Promise<boolean> {
-      const isPayable = (states: (number | undefined)[]) => {
-        const one = now(purchaseID);
-        return one != null && [...one.sent, ...(one.answer?.attempts ?? [])].every(({ state }) => !isBought({ state } as Payment) && state !== State.ACCEPTED) && states.includes(one.answer?.attempts.find((a) => a.id === id)?.state);
-      };
-      if (isSure) return isPayable([undefined, State.UNKNOWN, State.OPEN]);
-      const askedAt = Date.now();
-      const one = now(purchaseID);
-      return one != null && (await askAbout(one)) && Date.now() - askedAt < LATE_MS && isPayable([State.OPEN]);
+      const isPaid = now(purchaseID)?.sent.some(isBought);
+      return (isSure && !isPaid && told(purchaseID, id) == null) || (await wayTo(purchaseID, id)) != null;
+    },
+
+    /** The buyer wants to finish this payment: its address, when the server says now that it is still to be paid. */
+    async finish(purchaseID: string, id: string): Promise<string | undefined> {
+      let url: string | undefined;
+      await whileAsking(async () => void (url = await wayTo(purchaseID, id, env.hasFocus)));
+      return url;
     },
 
     /** Calls back once, when it is known what became of the payment. */
@@ -652,9 +668,8 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     },
 
     look,
-    /** There is no order for the hand-over `key`, unless the server failed without a word of it. */
-    async refused(code: string, key: string, isSure = !code.startsWith("internal")) {
-      if (isSure) env.named(key);
+    /** The server took nothing: because of another payment, the buyer reads of it. */
+    async refused(code: string) {
       if (code === "payment-open" || code === "already-paid") await look(true);
     },
     /** The buyer asks now. */

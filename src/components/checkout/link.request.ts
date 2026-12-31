@@ -103,6 +103,8 @@ export type LinkRequest = {
   /** The purchase the order is for, and the payments of it whose warning the buyer has just read (`purchase.ts`). */
   purchaseId?: string | undefined;
   acceptedAttemptIds?: string[] | undefined;
+  /** What the cart calls the goods it gives to the order. */
+  handOverId?: string | undefined;
   redirect?:
     | {
         successURL?: string | undefined;

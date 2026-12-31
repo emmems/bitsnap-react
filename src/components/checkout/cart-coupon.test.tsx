@@ -56,10 +56,10 @@ const applied = (discountMinor: number) => json({ isValid: true, cart: { status:
 /** The checkout made an order of these lines, and it is paid; the page hears of it with the next look. */
 function payOrder(lines: ReturnType<typeof provider.getCartLines>, code: string) {
   const purchase = provider.purchaseOf();
-  const { key, request: { purchaseId } } = purchase.start()!;
-  purchase.ordered(purchaseId, { orderId: "o1", lines, code }, key);
+  const { purchaseId, handOverId } = purchase.start()!.request;
+  purchase.ordered(purchaseId, { orderId: "o1", lines, code, handOverId });
   const shop = new FakePurchases();
-  shop.take(purchaseId, { id: "a_1", orderId: "o1", method: "page", state: State.PAID, lines, code });
+  shop.take(purchaseId, { id: "a_1", orderId: "o1", method: "page", state: State.PAID, lines, code, handOverId });
   const shopFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string, init?: RequestInit) =>
     (await shop.fetch(String(input).split("/").at(-1)!, init)) ?? shopFetch(input, init)) as typeof fetch;
@@ -651,7 +651,7 @@ describe("a coupon link and the cart", () => {
       await mount();
       payOrder([], "lato");
       await closePage();
-      const [{ at }] = Object.values((stored() as { handed: Record<string, { at: number }> }).handed) as [{ at: number }];
+      const [{ at }] = Object.values(JSON.parse(page.win.localStorage.getItem("bitsnap-handed")!)) as [{ at: number }];
       await provider.purchaseOf().look();
       assert.deepEqual(JSON.parse(page.win.localStorage.getItem(PAID)!), { code: "lato", at });
       page.win.sessionStorage.clear();
@@ -662,6 +662,14 @@ describe("a coupon link and the cart", () => {
       await closePage();
       await mount();
       assert.deepEqual([stored().couponCode, code(), page.win.location.search], ["lato", "lato", "?coupon=lato"]);
+    });
+
+    it("stays used when an earlier order with it is confirmed later", () => {
+      link.rememberPaidCoupon(TEST_KEY, "lato", 200);
+      link.rememberPaidCoupon(TEST_KEY, "LATO", 100);
+      assert.equal(JSON.parse(page.win.localStorage.getItem(PAID)!).at, 200);
+      link.rememberPaidCoupon(TEST_KEY, "zima", 100);
+      assert.deepEqual(JSON.parse(page.win.localStorage.getItem(PAID)!), { code: "zima", at: 100 });
     });
 
     it("a visit through the link after the order was made stays, also when the bank confirms the order later", async () => {
@@ -696,7 +704,8 @@ describe("a coupon link and the cart", () => {
       page.win.addEventListener(link.CART_PAID_EVENT, listen);
       await React.act(async () => void (await provider.purchaseOf().look()));
       page.win.removeEventListener(link.CART_PAID_EVENT, listen);
-      assert.deepEqual(told, [[{ projectID: TEST_KEY, code: "lato" }, left, []]]);
+      const [{ at }] = Object.values(JSON.parse(page.win.localStorage.getItem("bitsnap-handed")!)) as [{ at: number }];
+      assert.deepEqual(told, [[{ projectID: TEST_KEY, code: "lato", at }, left, []]]);
       await closePage();
     }
   });

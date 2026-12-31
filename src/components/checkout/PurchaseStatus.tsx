@@ -116,6 +116,12 @@ export function PurchaseStatus({ purchase, hasGoods }: { purchase: Purchase; /**
     acted.current = true;
     void work();
   };
+  // The address on the page can be from before the buyer paid another way in another tab.
+  const finish = (id: string, payment: string) =>
+    act(async () => {
+      const url = await purchase.finish(id, payment);
+      if (url != null) window.location.href = url;
+    });
 
   const nameOf = ({ method, at, shortName }: Payment) => {
     const name = NAMES[method] ?? text(NAME_KEYS[method] ?? "paymentOnline");
@@ -141,14 +147,17 @@ export function PurchaseStatus({ purchase, hasGoods }: { purchase: Purchase; /**
           <ul data-bitsnap-checkout-part="purchase-payments">
             {payments.map((payment) => {
               const name = nameOf(payment);
-              // An order that is paid later has nothing to finish: its link shows it.
-              const link = text(payment.state === State.PLACED ? "walletOrder" : "walletFinish");
+              const [order, last] = [text("walletOrder"), text("walletFinish")];
               return (
                 <li key={payment.id} data-bitsnap-checkout-part="purchase-actions">
                   <span>{areAlike ? name : `${name} · ${text(stateKey(payment.state))}`}</span>
-                  {payment.url != null && (
-                    <a href={payment.url} aria-label={`${link}: ${name}`}>{link}</a>
-                  )}
+                  {payment.url != null &&
+                    // An order that is paid later has nothing to finish: its link shows it.
+                    (payment.state === State.PLACED ? (
+                      <a href={payment.url} aria-label={`${order}: ${name}`}>{order}</a>
+                    ) : (
+                      <button type="button" aria-label={`${last}: ${name}`} onClick={finish(id, payment.id)}>{last}</button>
+                    ))}
                 </li>
               );
             })}

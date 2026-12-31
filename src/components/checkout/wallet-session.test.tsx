@@ -329,9 +329,9 @@ const MUGS = { id: "line", productID: "mug", quantity: 2 };
 type Stored = { products: { id: string; productID: string; quantity: number }[]; country?: string; couponCode?: string; googlePayConfig?: unknown };
 const store = (change: Partial<Stored> = {}) =>
   page.win.localStorage.setItem("checkout", JSON.stringify({ products: [MUGS], country: "PL", couponCode: "lato", ...change }));
-/** The stored cart, without the shop's Google Pay account and what was handed over to a purchase. */
+/** The stored cart, without the shop's Google Pay account. */
 const stored = () => {
-  const { googlePayConfig: _, handed: __, ...rest } = JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as Stored & { handed?: unknown };
+  const { googlePayConfig: _, ...rest } = JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as Stored;
   return rest;
 };
 const kept = () => JSON.parse(page.win.localStorage.getItem("bitsnap-purchase") ?? "[]") as KeptPurchase[];
@@ -583,8 +583,8 @@ for (const wallet of WALLETS) {
       const answer = paidAnswer([{ orderId, lines: [{ id: "mug", quantity: 2 }] }]);
       page.win.localStorage.setItem("bitsnap-purchase", JSON.stringify([{ ...rest, id, askedAt: Date.now(), answer, sent: [] }]));
       const next = [{ ...MUGS, quantity: 1 }];
-      const handed = { [orderId]: { purchaseID: id, lines: {}, ordered: {}, at: 0, isTaken: true } };
-      page.win.localStorage.setItem("checkout", JSON.stringify({ products: next, country: "PL", handed }));
+      page.win.localStorage.setItem("bitsnap-handed", JSON.stringify({ [orderId]: { purchaseID: id, lines: {}, at: Date.now(), isTaken: true } }));
+      page.win.localStorage.setItem("checkout", JSON.stringify({ products: next, country: "PL" }));
       await tellTabs();
       assert.deepEqual([said(), stored().products], [PAID, next]);
       answerLookUps();
@@ -750,7 +750,7 @@ for (const wallet of WALLETS) {
       await press();
       await pay();
       assert.deepEqual([said(), isUsable()], [AT_BANK, false]);
-      assert.equal(action("Dokończ płatność")?.getAttribute("href"), "https://bank.example/3ds");
+      assert.equal(action("Dokończ płatność")?.tagName, "BUTTON");
       await React.act(async () => action("Zapłać inaczej")!.click());
       await settle(4);
       assert.deepEqual([said(), isUsable(), pending()], [ENDED, true, null]);
@@ -1055,7 +1055,7 @@ describe("Apple Pay", () => {
     await pay();
     await settle(20);
     assert.deepEqual([apple.paid, apple.states, said(), opened], [[], ["open", "closed"], OTHER_PAGE, []]);
-    assert.equal(action("Dokończ płatność")?.getAttribute("href"), "https://payu.example/x");
+    assert.equal(action("Dokończ płatność")?.tagName, "BUTTON");
   });
 
   it("every line of the address goes with the payment", async () => {
@@ -1192,7 +1192,7 @@ describe("Google Pay", () => {
     assert.deepEqual(google_.results, [{ transactionState: "ERROR", error: { reason: "OTHER_ERROR", intent: "PAYMENT_AUTHORIZATION", message: OTHER_PAGE } }]);
     await leave();
     assert.deepEqual([said(), opened], [OTHER_PAGE, []]);
-    assert.equal(action("Dokończ płatność")?.getAttribute("href"), "https://payu.example/x");
+    assert.equal(action("Dokończ płatność")?.tagName, "BUTTON");
   });
 
   it("five options at most: the chosen one, one of every kind, then the nearest lockers", () => {

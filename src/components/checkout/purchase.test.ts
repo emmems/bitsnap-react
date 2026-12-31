@@ -12,7 +12,7 @@ import {
   type OneClickAuthorizePaymentRequest,
 } from "src/gen/proto/public/v1/public_api_pb";
 import { type KeptPurchase, LATE_MS, type Purchase, type PurchaseAnswer, type PurchaseView, State } from "./purchase";
-import { FakePurchases, newsOf, proto, readRequest, refusal } from "./purchase-testing";
+import { type FakeAttempt, FakePurchases, newsOf, proto, readRequest, refusal } from "./purchase-testing";
 import { CART_PAID_EVENT } from "./link-coupon";
 import recorded from "./fixtures/purchase-answers.json";
 import type { WalletSession } from "./wallet-session";
@@ -71,7 +71,12 @@ class Shop extends FakePurchases {
   isDown = false;
   requests: OneClickAuthorizePaymentRequest[] = [];
   /** What the cart was told of as bought. */
-  heard: ({ purchaseId: string } & PurchaseAnswer["settled"][number])[] = [];
+  heard: PurchaseAnswer["settled"] = [];
+  /** The orders of `/buy`: the server keeps with each what its request called the goods. */
+  made = new Map<string, string>();
+  take(purchaseID: string, attempt: Parameters<FakePurchases["take"]>[1], accepted?: readonly string[]) {
+    return super.take(purchaseID, { handOverId: this.made.get(attempt.orderId ?? attempt.id), ...attempt }, accepted);
+  }
   /** What a request accepted and its page did not show. */
   unread: string[][] = [];
   /** Payments that began while another one could be paid, with what the request accepted. */
@@ -140,6 +145,7 @@ class Tab {
   private seen = new Map<string, string>();
   isGone = false;
   isVisible = true;
+  hasFocus = true;
   sessions: WalletSession[] = [];
   /** What the buyer has in front of them. */
   private drawn?: PurchaseView;
@@ -168,10 +174,9 @@ class Tab {
       end: (purchase, id) => alive(shop.ask(purchase, id, "end")),
       close: (purchase, id) => alive(shop.ask(purchase, id, "close")),
       handOver: cart.handOverCart,
-      named: cart.nameHandOver,
-      bought: (purchaseId, order, by) => {
-        shop.heard.push({ purchaseId, ...order });
-        cart.takeOrderOut(purchaseId, order, by);
+      bought: (order) => {
+        shop.heard.push(order);
+        cart.takeOrderOut(order);
       },
       listen: (changed, arrived) => {
         this.changed = changed;
@@ -179,6 +184,7 @@ class Tab {
         return () => {};
       },
       isVisible: () => this.isVisible,
+      hasFocus: () => this.hasFocus,
     });
     this.leave = this.purchase.subscribe(() => (this.drawn = this.purchase.view()));
     this.openDrawer();
@@ -255,8 +261,9 @@ class Tab {
     const started = this.purchase.start();
     if (started == null) return undefined;
     // What the shop makes the order of.
-    const order = { orderId, lines: cart.getCartLines(), code: cart.storedCoupon.read() };
-    this.purchase.ordered(started.request.purchaseId, order, started.key);
+    const order = { orderId, lines: cart.getCartLines(), code: cart.storedCoupon.read(), handOverId: started.request.handOverId };
+    this.shop.made.set(orderId, order.handOverId);
+    this.purchase.ordered(started.request.purchaseId, order);
     return { ...started.request, ...order };
   }
   kept = () => JSON.parse(this.seen.get(KEY) ?? "[]") as KeptPurchase[];
@@ -266,12 +273,11 @@ class Tab {
   isOpen = () => this.purchase.view().isOpen;
 }
 
-const lines = () => cart.readLocalCartLines().map(({ id }) => id);
-/** The buyer changes the cart; what it handed over to a purchase is kept beside it. */
-const fill = (products = [MUG]) => {
-  const { handed } = JSON.parse(page.win.localStorage.getItem("checkout") ?? "{}") as { handed?: unknown };
-  page.win.localStorage.setItem("checkout", JSON.stringify({ products, country: "PL", couponCode: "lato", handed }));
-};
+/** Every cart names its lines anew, and an order takes only those that were given to it. */
+const lines = () => cart.readLocalCartLines().map(({ id }) => id.replace(/_.*/, ""));
+/** Another cart, as an older version writes it. */
+const fill = (products = [{ ...MUG, id: `line_${Math.random()}` }]) =>
+  page.win.localStorage.setItem("checkout", JSON.stringify({ products, country: "PL", couponCode: "lato" }));
 const empty = () => cart.replaceLocalCartLines([]);
 
 function world({ lagMs = 0 } = {}) {
@@ -282,11 +288,13 @@ function world({ lagMs = 0 } = {}) {
   return { shop, browser, here, there: new Tab(browser, shop) };
 }
 
-beforeEach(() => {
+/** Nobody has a tab open, and one cart is filled. */
+const anew = () => {
   for (const tab of openTabs) tab.close();
   page.win.localStorage.clear();
   fill();
-});
+};
+beforeEach(anew);
 
 const only = <T,>(items: readonly T[]): T => {
   assert.equal(items.length, 1);
@@ -552,6 +560,65 @@ describe("what the buyer reads and may do", () => {
     });
   });
 
+  describe("the button that goes on with a payment (B155)", () => {
+    /** At the bank and back: the button is there. Then something happens that this page has not heard of. */
+    async function back() {
+      const { shop, here, there } = world();
+      shop.next = "bank";
+      await here.pay();
+      await pass(10_000);
+      const { id, payments } = only(here.purchase.view().blocks);
+      const { id: attemptID, url } = only(payments);
+      assert.ok(url != null);
+      return { shop, here, there, url, finish: () => here.purchase.finish(id, attemptID), attempt: shop.attempt(attemptID)! };
+    }
+
+    it("leads to the bank while it is the payment to be paid", async () => {
+      const { finish, url } = await back();
+      assert.equal(await finish(), url);
+    });
+
+    for (const [name, change, news] of [
+      ["was paid", (attempt) => (attempt.state = State.PAID), "paid"],
+      ["was accepted", (attempt) => (attempt.state = State.ACCEPTED), "accepted"],
+      ["was ended", (attempt) => (attempt.state = State.ENDED), "ended"],
+      ["was left for another way", (attempt) => (attempt.isStopAsked = true), "warned"],
+    ] as [string, (attempt: FakeAttempt) => void, string][])
+      it(`the payment ${name} meanwhile: the buyer stays, and reads it at once`, async () => {
+        const { here, finish, attempt } = await back();
+        change(attempt);
+        assert.equal(await finish(), undefined);
+        assert.deepEqual([here.news(), here.payments().some(({ url }) => url != null)], [news, false]);
+      });
+
+    it("another payment was started beside it, and both can be charged: only the newer one can be finished", async () => {
+      const { shop, there, here, finish, attempt } = await back();
+      shop.canEnd = false;
+      await there.purchase.payAnotherWay();
+      shop.next = "bank";
+      assert.match(await there.pay(there.openSheet()), /^https:/);
+      assert.equal(await finish(), undefined, "the one that was left");
+      assert.equal(here.news(), "bank warned");
+      assert.deepEqual(here.payments().filter(({ url }) => url != null).map(({ id }) => id === attempt.id), [false]);
+    });
+
+    it("no answer, or one that took long while the buyer went on in another window: they stay, and the button stays", async () => {
+      const { shop, here, finish, url } = await back();
+      shop.isDown = true;
+      assert.equal(await finish(), undefined);
+      assert.equal(here.news(), "bank");
+      shop.isDown = false;
+      const { ask } = shop;
+      shop.ask = (...args) => new Promise((resolve, reject) => setTimeout(() => void ask(...args).then(resolve, reject), LATE_MS + 1000));
+      for (const hasFocus of [false, true]) {
+        here.hasFocus = hasFocus;
+        const answer = finish();
+        await pass(LATE_MS + 2000);
+        assert.equal(await answer, hasFocus ? url : undefined, "who still waits here goes on");
+      }
+    });
+  });
+
   it("while a tab asks, a warning of another tab is not on its screen, so nothing starts there", async () => {
     const { here, there, shop } = world();
     shop.next = "bank";
@@ -623,6 +690,37 @@ describe("what the buyer reads and may do", () => {
     answer();
     await asking;
     assert.deepEqual([here.news(), here.isOpen(), lines()], ["paid", false, []]);
+  });
+
+  it("the server numbers its answers: the newer one counts, whatever it says and whichever was asked for first (B154)", async () => {
+    // Every pair of states, the second one after the first, in both orders of arrival.
+    const states = [State.ACCEPTED, State.OPEN, State.ENDED, State.REFUSED, State.PLACED, State.PAID];
+    for (const first of states)
+      for (const second of states)
+        for (const isLate of [false, true]) {
+          // Money that is there stays, so nothing comes after it.
+          if (first === second || first === State.PAID) continue;
+          anew();
+          const { here, shop } = world();
+          await REACH.taken!({ here, shop } as World);
+          const given = only(shop.live());
+          const [kept] = here.kept();
+          const { ask } = shop;
+          given.state = first;
+          const early = await ask(kept!);
+          given.state = second;
+          const late = await ask(kept!);
+          assert.ok(late.revision! > early.revision!);
+          const answers = isLate ? [late, early] : [early, late];
+          const last = answers.at(-1)!;
+          shop.ask = async () => answers.shift() ?? last;
+          for (let i = 0; i < 2; i++) {
+            await pass(1000);
+            await here.purchase.look(true);
+          }
+          const { answer } = here.kept().find(({ id }) => id === kept!.id)!;
+          assert.equal(only(answer!.attempts).state, second, `${first}, then ${second}`);
+        }
   });
 
   it("an answer to an earlier question comes last, after the payment was ended: it does not open it again", async () => {
@@ -889,8 +987,8 @@ describe("what the buyer reads and may do", () => {
 
   describe("the provider of a button says that it is paid", () => {
     const start = (here: Tab, shop: Shop) => {
-      const { purchaseId } = here.purchase.start("revolut_pay")!.request;
-      shop.take(purchaseId, { id: "a_1", orderId: "r_1", method: "revolut_pay", state: State.OPEN, lines: cart.getCartLines(), code: "lato" });
+      const { purchaseId, handOverId } = here.purchase.start("revolut_pay")!.request;
+      shop.take(purchaseId, { id: "a_1", orderId: "r_1", method: "revolut_pay", state: State.OPEN, lines: cart.getCartLines(), code: "lato", handOverId });
       return purchaseId;
     };
     const confirm = (here: Tab, purchaseID: string, orderId?: string) => here.purchase.confirmed(purchaseID, "revolut_pay", { lines: cart.getCartLines(), ...(orderId != null ? { orderId } : {}) });
@@ -950,100 +1048,63 @@ describe("what the buyer reads and may do", () => {
       assert.deepEqual(here.kept().flatMap(({ sent }) => sent), []);
     });
 
-    for (const why of ["payment-open", "price-changed"]) it(`the number was changed in its app, and another press was refused meanwhile (${why}): what the buyer added since stays`, async () => {
-      const { here, shop } = world();
-      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
-      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
-      cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
-      await pass(3000);
-      const { key } = here.purchase.start()!;
-      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.OPEN, lines: [{ id: "mug", quantity: 2 }] });
-      await here.purchase.refused(why, key);
-      only(shop.live()).state = State.PAID;
-      await here.purchase.look();
-      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
-    });
+    /** The order that InPost's app made from this press, and what was in it in the end. */
+    const app = (shop: Shop, request: { purchaseId: string; handOverId: string }, id: string, quantity: number, state: number = State.PAID, accepted?: string[]) =>
+      shop.take(request.purchaseId, { id: `a_${id}`, orderId: id, method: "inpost_pay", state, lines: [{ id: "mug", quantity }], handOverId: request.handOverId }, accepted);
 
-    it("the number was changed in its app, and another press of the same button was refused: what the buyer added since stays", async () => {
-      const { here, shop } = world();
-      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
-      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
-      cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
-      await pass(3000);
-      const { key } = here.purchase.start("inpost_pay")!;
-      await here.purchase.refused("price-changed", key);
-      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.PAID, lines: [{ id: "mug", quantity: 2 }] });
-      await here.purchase.look(true);
-      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
-    });
-
-    it("the number was changed in its app, and a press of the cart got no clear answer: what the buyer added since stays", async () => {
-      const { here, shop } = world();
-      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
-      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
-      cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
-      const { key } = here.purchase.start()!;
-      await here.purchase.refused("internal-error", key);
-      // The app's change belongs to the order of its button, also when the cart was handed over later.
-      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.PAID, lines: [{ id: "mug", quantity: 2 }] });
-      await here.purchase.look();
-      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
-    });
+    for (const [method, why] of [[undefined, "payment-open"], [undefined, "price-changed"], [undefined, "internal-error"], ["inpost_pay", "price-changed"]] as const)
+      it(`the number was changed in its app, and another press (${method ?? "the cart"}) was refused (${why}): what the buyer added since stays`, async () => {
+        const { here, shop } = world();
+        cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
+        const { request } = here.purchase.start("inpost_pay")!;
+        cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
+        await pass(3000);
+        assert.ok(here.purchase.start(method));
+        app(shop, request, "i_1", 2);
+        await here.purchase.refused(why);
+        await here.purchase.look();
+        assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
+      });
 
     it("the cart is changed in the app after another press: the change is of the order of its button", async () => {
       const { here, shop } = world();
       cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
-      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
-      const order = here.purchase.start()!;
+      const { request } = here.purchase.start("inpost_pay")!;
+      here.buy();
       cart.appendLocalCartLines([{ id: "cup", quantity: 1 }]);
       here.purchase.changed();
       cart.appendLocalCartLines([{ id: "spoon", quantity: 1 }]);
-      here.purchase.ordered(id, { orderId: "o_1", lines: [{ id: "mug", quantity: 1 }] }, order.key);
-      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.PAID, lines: [{ id: "mug", quantity: 1 }, { id: "cup", quantity: 1 }] });
+      shop.take(request.purchaseId, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.PAID, lines: [{ id: "mug", quantity: 1 }, { id: "cup", quantity: 1 }], handOverId: request.handOverId });
       await here.purchase.look();
       assert.deepEqual(cart.getCartLines(), [{ id: "spoon", quantity: 1 }]);
     });
 
-    it("InPost's button is pressed again while its first order waits: that order keeps its pieces, and the next one has its own", async () => {
-      const { here, shop } = world();
-      cart.replaceLocalCartLines([{ productId: "mug", quantity: 3 }]);
-      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
-      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
-      await pass(60_000, 5000);
-      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.OPEN, lines: [{ id: "mug", quantity: 3 }] });
-      await here.purchase.look(true);
-      cart.appendLocalCartLines([{ id: "mug", quantity: 2 }]);
-      const again = here.purchase.start("inpost_pay")!;
-      assert.equal(again.isAgain, true);
-      here.purchase.changed("inpost_pay", again.key);
-      only(shop.live()).state = State.PAID;
-      await here.purchase.look();
-      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }]);
-    });
-
-    it("InPost's button is pressed again a moment after the app made the first order, which this tab has not heard of", async () => {
-      const { here, shop } = world();
-      cart.replaceLocalCartLines([{ productId: "mug", quantity: 3 }]);
-      const id = here.purchase.start("inpost_pay")!.request.purchaseId;
-      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
-      await pass(60_000, 5000);
-      shop.take(id, { id: "a_1", orderId: "i_1", method: "inpost_pay", state: State.OPEN, lines: [{ id: "mug", quantity: 3 }] });
-      await pass(2000);
-      cart.appendLocalCartLines([{ id: "mug", quantity: 2 }]);
-      const again = here.purchase.start("inpost_pay")!;
-      if (again.isAgain) here.purchase.changed("inpost_pay", again.key);
-      only(shop.live()).state = State.PAID;
-      await here.purchase.look(true);
-      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }]);
-    });
+    for (const isTold of [true, false])
+      it(`InPost's button is pressed again after the app made the first order, which this tab ${isTold ? "knows" : "has not heard of"}: each has its own pieces (B158)`, async () => {
+        const { here, shop } = world();
+        cart.replaceLocalCartLines([{ productId: "mug", quantity: 3 }]);
+        const first = here.purchase.start("inpost_pay")!.request;
+        cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
+        await pass(60_000, 5000);
+        // The app changed the number to exactly what the next press hands over.
+        app(shop, first, "i_1", 2, State.OPEN);
+        if (isTold) await here.purchase.look(true);
+        cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
+        const again = here.purchase.start("inpost_pay")!;
+        assert.equal(again.isAgain, isTold);
+        assert.notEqual(again.request.handOverId, first.handOverId);
+        only(shop.live()).state = State.PAID;
+        await here.purchase.look(true);
+        assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }], "the mug of the second press");
+      });
 
     it("the shop did not say whether it made an order: when it did, what was bought leaves the cart", async () => {
       const { here, shop } = world();
       cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
       here.buy();
-      const { key, request } = here.purchase.start()!;
-      shop.take(request.purchaseId, { id: "a_1", orderId: "o_1", method: "page", state: State.PAID, lines: [{ id: "mug", quantity: 1 }] });
-      await here.purchase.refused("internal-error", key);
+      const { request } = here.purchase.start()!;
+      shop.take(request.purchaseId, { id: "a_1", orderId: "o_1", method: "page", state: State.PAID, lines: [{ id: "mug", quantity: 1 }], handOverId: request.handOverId });
+      await here.purchase.refused("internal-error");
       await here.purchase.look();
       assert.deepEqual(cart.getCartLines(), []);
     });
@@ -1069,7 +1130,8 @@ describe("what the buyer reads and may do", () => {
       confirm(here, id, "r_1");
       shop.take(id, { id: "a_1", orderId: "r_1", method: "revolut_pay", state: State.PAID, lines: cart.getCartLines() });
       await here.purchase.look();
-      assert.deepEqual([here.news(), lines()], ["paid", []]);
+      // No press of this browser gave it anything.
+      assert.deepEqual([here.news(), lines()], ["paid", ["line"]]);
     });
 
     it("and the server knows it already: nothing changes", async () => {
@@ -1096,19 +1158,74 @@ describe("what the buyer reads and may do", () => {
     assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
   });
 
-  it("the answer that names an order is lost: it is found by its lines, and each order takes its own", async () => {
+  it("the answer that names an order is lost: the server says which hand-over it was, and each order takes its own", async () => {
     const { here, shop } = world();
-    here.purchase.start();
-    cart.appendLocalCartLines([{ id: "cup", quantity: 1 }]);
-    const { purchaseId } = here.purchase.start()!.request;
-    cart.appendLocalCartLines([{ id: "spoon", quantity: 1 }]);
-    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines: [{ id: "mug", quantity: 2 }], method: "page", state: State.PAID });
-    await here.purchase.look();
-    await here.purchase.look();
-    assert.deepEqual(cart.getCartLines().map(({ id }) => id), ["cup", "spoon"]);
+    // The same lines twice, and the cart was made anew in between.
+    const first = here.purchase.start()!.request;
+    cart.replaceLocalCartLines([]);
+    cart.appendLocalCartLines([{ id: "mug", quantity: 2 }]);
+    const second = here.purchase.start()!.request;
+    const mugs = { lines: [{ id: "mug", quantity: 2 }], method: "page", state: State.OPEN };
+    shop.take(first.purchaseId, { ...mugs, id: "a_1", orderId: "o_1", isStopAsked: true, handOverId: first.handOverId });
+    shop.take(first.purchaseId, { ...mugs, id: "a_2", orderId: "o_2", handOverId: second.handOverId }, ["a_1"]);
+    shop.attempt("a_1")!.state = State.PAID;
+    await here.purchase.look(true);
+    assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }], "these were put in after that order");
+    shop.attempt("a_2")!.state = State.PAID;
+    await here.purchase.look(true);
+    assert.deepEqual(cart.getCartLines(), []);
   });
 
-  it("an earlier start of the same lines came to nothing: the order is the one that began then, so its code leaves", async () => {
+  it("an order without a hand-over that this browser knows takes nothing", async () => {
+    const { here, shop } = world();
+    const { purchaseId } = here.purchase.start()!.request;
+    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines: cart.getCartLines(), method: "page", state: State.PAID });
+    await here.purchase.look();
+    assert.deepEqual([here.news(), cart.getCartLines()], ["paid", [{ id: "mug", quantity: 2 }]]);
+  });
+
+  describe("a tab with an older version (1.61) writes the cart as it knows it (B159)", () => {
+    /** It keeps the fields that it knows, and each line that is put in has a new name. */
+    const old = (change: (products: { id: string; productID: string; quantity: number }[]) => object[]) => {
+      const { products, country, couponCode } = JSON.parse(page.win.localStorage.getItem("checkout")!);
+      page.win.localStorage.setItem("checkout", JSON.stringify({ products: change(products), country, couponCode }));
+    };
+    const mug = (quantity: number) => ({ id: Math.random().toString(36), productID: "mug", quantity });
+
+    it("it changes nothing of the lines: the order still takes its own", async () => {
+      const { here, shop } = world();
+      const { purchaseId, ...order } = here.buy()!;
+      old((products) => products);
+      shop.take(purchaseId, { ...order, id: "a_1", method: "page", state: State.PAID });
+      await here.purchase.look();
+      assert.deepEqual(cart.getCartLines(), []);
+    });
+
+    it("it empties the cart and puts the same in again before the order is paid: these stay", async () => {
+      const { here, shop } = world();
+      const { purchaseId, ...order } = here.buy()!;
+      old(() => []);
+      old(() => [mug(2)]);
+      shop.take(purchaseId, { ...order, id: "a_1", method: "page", state: State.PAID });
+      await here.purchase.look();
+      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }]);
+    });
+
+    it("the order was taken out, it writes the cart anew, and the answer comes once more: nothing is taken twice", async () => {
+      const { here, there, shop } = world();
+      const { purchaseId, ...order } = here.buy()!;
+      shop.take(purchaseId, { ...order, id: "a_1", method: "page", state: State.PAID });
+      await here.purchase.look();
+      assert.deepEqual(cart.getCartLines(), []);
+      old(() => [mug(2)]);
+      await there.purchase.look();
+      here.come();
+      await here.reload().purchase.look();
+      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }]);
+    });
+  });
+
+  it("an earlier start of the same lines came to nothing: the code of the visit after it leaves with its own order", async () => {
     const { here, shop } = world();
     here.purchase.start();
     await pass(60_000);
@@ -1116,11 +1233,25 @@ describe("what the buyer reads and may do", () => {
     cart.storedCoupon.write("lato");
     page.win.localStorage.setItem("bitsnap_link_coupon_cart", JSON.stringify({ projectID: TEST_KEY, code: "lato", at: Date.now(), since: Date.now() }));
     await pass(5000);
-    const { purchaseId } = here.purchase.start()!.request;
+    const { purchaseId, handOverId } = here.purchase.start()!.request;
     await pass(5000);
-    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines: cart.getCartLines(), code: "lato", method: "page", state: State.PAID });
+    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines: cart.getCartLines(), code: "lato", method: "page", state: State.PAID, handOverId });
     await here.purchase.look();
     assert.deepEqual([cart.getCartLines(), cart.storedCoupon.read()], [[], undefined]);
+  });
+
+  it("the page around the cart hears when the order was made: a visit that began after it goes on (B160)", async () => {
+    const { here, shop } = world();
+    const { purchaseId, ...order } = here.buy()!;
+    const at = Date.now();
+    await pass(60_000, 5000);
+    const heard: unknown[] = [];
+    const hear = (event: Event) => void heard.push((event as CustomEvent).detail);
+    page.win.addEventListener(CART_PAID_EVENT, hear);
+    shop.take(purchaseId, { ...order, id: "a_1", method: "page", state: State.PAID });
+    await here.purchase.look();
+    page.win.removeEventListener(CART_PAID_EVENT, hear);
+    assert.deepEqual(heard, [{ projectID: TEST_KEY, code: "lato", at }]);
   });
 
   it("an order that waits beside an open payment, and the next purchase is paid: both are told of, the newest first", async () => {
@@ -1296,6 +1427,8 @@ describe("what the buyer reads and may do", () => {
   it("a server of an older version names no order: it is paid, and what was bought leaves the cart", () => {
     const { here } = world();
     const { purchaseId } = here.purchase.start()!.request;
+    // A wallet names its order itself, so the goods have the same name.
+    cart.handOverCart(purchaseId, "o_1");
     here.purchase.trust(purchaseId, { orderId: "o_1", lines: cart.getCartLines(), code: "lato" });
     assert.deepEqual([here.news(), here.isOpen(), lines()], ["paid", false, []]);
   });
@@ -1315,11 +1448,11 @@ describe("what the buyer reads and may do", () => {
   it("two orders that began in one second, and both are paid: each takes its own lines", async () => {
     const { here, shop } = world();
     cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
-    here.purchase.start();
+    const { handOverId: first } = here.purchase.start()!.request;
     cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
-    const { purchaseId } = here.purchase.start()!.request;
-    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines: [{ id: "mug", quantity: 1 }], method: "page", state: State.OPEN, isStopAsked: true });
-    shop.take(purchaseId, { id: "a_2", orderId: "o_2", lines: [{ id: "mug", quantity: 2 }], method: "page", state: State.OPEN }, ["a_1"]);
+    const { purchaseId, handOverId: second } = here.purchase.start()!.request;
+    shop.take(purchaseId, { id: "a_1", orderId: "o_1", lines: [{ id: "mug", quantity: 1 }], method: "page", state: State.OPEN, isStopAsked: true, handOverId: first });
+    shop.take(purchaseId, { id: "a_2", orderId: "o_2", lines: [{ id: "mug", quantity: 2 }], method: "page", state: State.OPEN, handOverId: second }, ["a_1"]);
     shop.attempt("a_1")!.state = State.PAID;
     await here.purchase.look();
     assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
@@ -1369,8 +1502,8 @@ describe("what the buyer reads and may do", () => {
   it("two payments of one provider, and the earlier one is confirmed last: each takes out its own", async () => {
     const { here, shop } = world();
     const take = async (id: string) => {
-      const { purchaseId, acceptedAttemptIds } = here.purchase.start("revolut_pay")!.request;
-      assert.equal(shop.take(purchaseId, { id, method: "revolut_pay", state: State.OPEN, lines: cart.getCartLines() }, acceptedAttemptIds), undefined);
+      const { purchaseId, acceptedAttemptIds, handOverId } = here.purchase.start("revolut_pay")!.request;
+      assert.equal(shop.take(purchaseId, { id, method: "revolut_pay", state: State.OPEN, lines: cart.getCartLines(), handOverId }, acceptedAttemptIds), undefined);
       await here.purchase.look();
     };
     await take("r_1");
@@ -1401,8 +1534,8 @@ describe("what the buyer reads and may do", () => {
 
   it("only InPost's own button goes on with a payment of InPost that is open", async () => {
     const { here, shop } = world();
-    const { purchaseId } = here.purchase.start("inpost_pay")!.request;
-    shop.take(purchaseId, { id: "ip_1", method: "inpost_pay", state: State.OPEN, lines: cart.getCartLines() });
+    const { purchaseId, handOverId } = here.purchase.start("inpost_pay")!.request;
+    shop.take(purchaseId, { id: "ip_1", method: "inpost_pay", state: State.OPEN, lines: cart.getCartLines(), handOverId });
     await here.purchase.look();
     assert.deepEqual([here.isOpen(), here.purchase.isHeldFor("inpost_pay"), here.purchase.isHeldFor("revolut_pay")], [true, false, true]);
     only(shop.live()).state = State.PAID;
@@ -1413,13 +1546,15 @@ describe("what the buyer reads and may do", () => {
   for (const isRefused of [true, false])
     it(`its button is pressed again after the cart was made anew, and the shop ${isRefused ? "refuses" : "goes on with its order"}`, async () => {
       const { here, shop } = world();
-      const { purchaseId } = here.purchase.start("revolut_pay")!.request;
-      shop.take(purchaseId, { id: "r_1", method: "revolut_pay", state: State.OPEN, lines: cart.getCartLines(), code: "lato" });
+      const { purchaseId, handOverId } = here.purchase.start("revolut_pay")!.request;
+      shop.take(purchaseId, { id: "r_1", method: "revolut_pay", state: State.OPEN, lines: [{ id: "mug", quantity: 1 }], code: "lato", handOverId });
       await here.purchase.look();
       empty();
       cart.appendLocalCartLines([{ id: "mug", quantity: 1 }]);
-      assert.equal(here.purchase.start("revolut_pay")!.isAgain, true);
-      if (!isRefused) here.purchase.changed("revolut_pay");
+      const again = here.purchase.start("revolut_pay")!;
+      assert.equal(again.isAgain, true);
+      // The order is for what the cart has now, and the server gives it the new name (`keepHandOver`).
+      if (!isRefused) shop.attempt("r_1")!.handOverId = again.request.handOverId;
       shop.attempt("r_1")!.state = State.PAID;
       await here.purchase.look();
       assert.deepEqual(cart.getCartLines(), isRefused ? [{ id: "mug", quantity: 1 }] : []);
@@ -1687,22 +1822,18 @@ describe("two tabs and one buyer who does anything", () => {
         const read = new Set<string>();
         for (const tab of tabs) watch(tab);
         function watch(tab: Tab) {
-          const { start, ordered } = tab.purchase;
+          const { start } = tab.purchase;
           tab.purchase.start = (...args) => {
             const started = start(...args);
-            if (started != null) handed.set(started.key, { pieces: [...pieces], visit });
+            if (started != null) handed.set(started.request.handOverId, { pieces: [...pieces], visit });
             return started;
-          };
-          tab.purchase.ordered = (purchaseID, order, key) => {
-            if (key != null) handed.set(order.orderId, handed.get(key)!);
-            ordered(purchaseID, order, key);
           };
         }
         function checkCart() {
-          for (const { orderId, lines: bought, code } of shop.heard) {
+          for (const { orderId, lines: bought, code, handOverId = orderId } of shop.heard) {
             if (taken.has(orderId)) continue;
             taken.add(orderId);
-            const own = handed.get(orderId);
+            const own = handed.get(handOverId);
             for (const { id: product, quantity } of bought) {
               const gone = (own?.pieces ?? []).filter((piece) => piece.product === product && pieces.includes(piece)).slice(0, quantity);
               pieces = pieces.filter((piece) => !gone.includes(piece));
@@ -1818,13 +1949,9 @@ describe("two tabs and one buyer who does anything", () => {
             const started = tab.purchase.start("revolut_pay");
             const id = `r_${seed}_${step}`;
             if (started != null && shop.isDown === false) {
-              const { purchaseId, acceptedAttemptIds } = started.request;
-              // The answer that names the order is lost, or there is none.
-              handed.set(id, handed.get(started.key)!);
+              const { purchaseId, acceptedAttemptIds, handOverId } = started.request;
               const [live, young] = [shop.live().map(({ id }) => id), shop.young()];
-              const why = shop.take(purchaseId, { id: `a_${id}`, orderId: id, method: "revolut_pay", state: State.OPEN, lines, code }, acceptedAttemptIds);
-              // The payment goes on only with the shop's answer, and then the adapter says so (`cart-adapter.ts`).
-              if (why == null && started.isAgain) tab.purchase.changed("revolut_pay");
+              const why = shop.take(purchaseId, { id: `a_${id}`, orderId: id, method: "revolut_pay", state: State.OPEN, lines, code, handOverId }, acceptedAttemptIds);
               if (why == null && live.length > 0) (shop.second.push({ id: `a_${id}`, live, young, accepted: acceptedAttemptIds }), expressOf.set(id, purchaseId));
             }
           }
@@ -1843,13 +1970,13 @@ describe("two tabs and one buyer who does anything", () => {
             // The buyer reads the warning there, and accepts it or not. The quantity can be changed there as well.
             // Often it is the order beside a payment that was given up.
             const beside = orders.filter(({ purchaseId }) => newsOf(shop.of(purchaseId)).accept.length > 0);
-            const { purchaseId, orderId, lines, code } = one(beside.length > 0 && pick() < 0.5 ? beside : orders);
+            const { purchaseId, orderId, lines, code, handOverId } = one(beside.length > 0 && pick() < 0.5 ? beside : orders);
             const same = shop.of(purchaseId).find((one) => one.orderId === orderId)?.lines;
             const bought = same ?? lines.map(({ id, quantity }) => ({ id, quantity: pick() < 0.3 ? one([1, quantity + 1]) : quantity }));
             const accepted = pick() < 0.5 ? newsOf(shop.of(purchaseId)).accept.map(({ id }) => id) : [];
             const isLater = pick() < 0.5;
             const how = isLater ? { method: "bank_transfer", state: State.PLACED } : { method: "page", state: State.OPEN, finishUrl: "https://pay.example/a" };
-            shop.take(purchaseId, { id: `a_${seed}_${step}`, orderId, lines: bought, code, ...how }, accepted);
+            shop.take(purchaseId, { id: `a_${seed}_${step}`, orderId, lines: bought, code, handOverId, ...how }, accepted);
           }
           if (what === "down") shop.isDown = !shop.isDown;
           if (what === "empty" && pick() < 0.4) {

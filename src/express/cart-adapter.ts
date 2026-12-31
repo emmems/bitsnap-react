@@ -165,7 +165,7 @@ export async function startProviderForCart(
     ...(options.returnUrl != null ? { returnUrl: options.returnUrl } : {}),
     ...(options.cancelUrl != null ? { cancelUrl: options.cancelUrl } : {}),
     ...(options.embedOrigin != null ? { embedOrigin: options.embedOrigin } : {}),
-    ...(started != null ? { purchaseID: started.request.purchaseId } : {}),
+    ...(started != null ? { purchaseID: started.request.purchaseId, handOverID: started.request.handOverId } : {}),
     start: (cart) =>
       startExpressProvider(
         {
@@ -178,12 +178,9 @@ export async function startProviderForCart(
         { ...cart, ...started?.request },
       ),
   });
-  // A refusal leaves the open payment with what it was made for.
-  // InPost makes an order when the buyer confirms in its app, so another press is for another one.
-  if (result.ok && started?.isAgain) purchase?.changed(method, provider === "inpostPay" ? started.key : undefined);
   // The payment is open now. Without an answer nobody can pay it: its window needs what the answer brings.
   if (result.ok) void purchase?.look();
-  else if (started != null) void purchase?.refused(result.code, started.key, true);
+  else if (started != null) void purchase?.refused(result.code);
   // The buyer pays in the provider's own window: no page of Bitsnap reports it.
   if (result.ok) {
     const { currency, lines } = result.value.snapshot;
@@ -212,7 +209,7 @@ export async function completeExpress(
     purchase.confirmed(
       pending.purchaseID,
       pending.provider === "inpostPay" ? "inpost_pay" : "revolut_pay",
-      { lines: pending.lines, ...(orderID != null ? { orderId: orderID } : {}) },
+      { lines: pending.lines, handOverId: pending.handOverID, ...(orderID != null ? { orderId: orderID } : {}) },
     );
   }
   await purchase.look();

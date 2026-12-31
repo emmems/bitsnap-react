@@ -372,6 +372,7 @@ export class ExpressCartSession {
       embedOrigin?: string;
       /** The purchase it is for. */
       purchaseID?: string;
+      handOverID?: string;
       start: (request: {
         cartId: string;
         cartToken: string;
@@ -431,7 +432,7 @@ export class ExpressCartSession {
               quantity: line.quantity,
             })),
             ts: (this.options.now ?? Date.now)(),
-            ...(args.purchaseID != null ? { purchaseID: args.purchaseID } : {}),
+            ...(args.purchaseID != null ? { purchaseID: args.purchaseID, handOverID: args.handOverID } : {}),
           },
         },
         this.options.storage,

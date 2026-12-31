@@ -263,6 +263,13 @@ describe("InPost Pay button", () => {
         publicConfig: { basketBindingApiKey: "bk-1" },
       },
     });
+    const fill = (...products: object[]) =>
+      page.win.localStorage.setItem(
+        "checkout",
+        JSON.stringify({ country: "PL", products }),
+      );
+    const bought = { id: "a", productID: "var-1", quantity: 1 };
+    fill(bought);
     const widget = installWidget();
     const created: Array<{ providerOrderId?: string; status?: string }> = [];
     await mount({
@@ -280,16 +287,7 @@ describe("InPost Pay button", () => {
     });
 
     // A product added while the buyer was paying in the InPost app.
-    page.win.localStorage.setItem(
-      "checkout",
-      JSON.stringify({
-        country: "PL",
-        products: [
-          { id: "a", productID: "var-1", quantity: 1 },
-          { id: "b", productID: "var-2", quantity: 2 },
-        ],
-      }),
-    );
+    fill(bought, { id: "b", productID: "var-2", quantity: 2 });
 
     let handled = false;
     payOrder(purchases);
@@ -429,6 +427,13 @@ describe("InPost Pay button", () => {
         publicConfig: { basketBindingApiKey: "bk-1" },
       },
     });
+    page.win.localStorage.setItem(
+      "checkout",
+      JSON.stringify({
+        country: "PL",
+        products: [{ id: "a", productID: "var-1", quantity: 1 }],
+      }),
+    );
     let widget = installWidget();
     await mount({
       productId: "var-1",
@@ -442,13 +447,6 @@ describe("InPost Pay button", () => {
     await React.act(async () => {
       await widget.options!.unboundWidgetClicked!("var-1");
     });
-    page.win.localStorage.setItem(
-      "checkout",
-      JSON.stringify({
-        country: "PL",
-        products: [{ id: "a", productID: "var-1", quantity: 1 }],
-      }),
-    );
     await React.act(async () => {
       await widget.options!.handleBasketEvent!("orderCreated");
     });

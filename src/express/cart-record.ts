@@ -25,6 +25,8 @@ export type PendingExpressAttempt = {
   ts: number;
   /** The purchase it pays for (`purchase.ts`). */
   purchaseID?: string;
+  /** What the cart called the goods it gave to it. */
+  handOverID?: string;
 };
 
 export type ExpressCartRecord = {

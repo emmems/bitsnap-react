@@ -145,7 +145,8 @@ describe("payment method choice in the cart", () => {
     await clickCheckout();
     assert.equal(buyBodies.length, 1);
     // Which purchase it is matters only to the order.
-    const { purchaseId, acceptedAttemptIds, ...buy } = JSON.parse(buyBodies[0]);
+    const { purchaseId, acceptedAttemptIds, handOverId, ...buy } = JSON.parse(buyBodies[0]);
+    assert.ok(handOverId in JSON.parse(page.win.localStorage.getItem("bitsnap-handed")!), "the order keeps what the cart calls its goods");
     assert.deepEqual([purchaseId, acceptedAttemptIds], [JSON.parse(page.win.localStorage.getItem("bitsnap-purchase")!)[0].id, []]);
     assert.equal("paymentMethod" in buy, false);
     assert.deepEqual(JSON.parse(paymentMethodsBodies[0]), buy);
