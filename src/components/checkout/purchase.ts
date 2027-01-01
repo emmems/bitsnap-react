@@ -617,7 +617,6 @@ export function createPurchase(key: string, env: PurchaseEnv) {
       mine.set(paid.id, true);
       change(purchaseID, (kept) => ({
         ...kept,
-        isStarted: true,
         sent: [paid, ...kept.sent.filter(({ id }) => id !== paid.id)],
         orders: [{ ...rest, orderId: orderId ?? known?.orderId ?? method, lines }, ...kept.orders],
       }));
@@ -668,9 +667,13 @@ export function createPurchase(key: string, env: PurchaseEnv) {
     },
 
     look,
-    /** The server took nothing: because of another payment, the buyer reads of it. */
+    /** The server took nothing: because of another payment, the buyer reads of it, or that they can press again when it is gone. */
     async refused(code: string) {
-      if (code === "payment-open" || code === "already-paid") await look(true);
+      if (code !== "payment-open" && code !== "already-paid") return;
+      await look(true);
+      if (view().blocks.length > 0) return;
+      refusal = { why: "failed", of: openOne()?.id };
+      tell();
     },
     /** The buyer asks now. */
     check: () => whileAsking(look),

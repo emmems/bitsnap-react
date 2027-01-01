@@ -540,6 +540,15 @@ describe("what the buyer reads and may do", () => {
         assert.equal(here.payments().some(({ url }) => url != null), here.news() === "bank warned");
       });
 
+    it("is closed when a provider says meanwhile that the purchase is paid, and the shop does not answer", async () => {
+      const { shop, here } = world();
+      const { purchaseId } = here.purchase.start()!.request;
+      shop.isDown = true;
+      assert.equal(await here.purchase.mayLeave(purchaseId, "a_1", true), true);
+      here.purchase.confirmed(purchaseId, "revolut_pay", { orderId: "r_1" });
+      assert.equal(await here.purchase.mayLeave(purchaseId, "a_1", true), false);
+    });
+
     it("is closed to an answer that took long, when the payment was ended in another tab", async () => {
       const { shop, here } = world();
       shop.next = "bank";
@@ -572,6 +581,23 @@ describe("what the buyer reads and may do", () => {
       assert.ok(url != null);
       return { shop, here, there, url, finish: () => here.purchase.finish(id, attemptID), attempt: shop.attempt(attemptID)! };
     }
+
+    it("is not there beside a payment that its provider calls paid, before the shop knows", async () => {
+      const { here } = await back();
+      here.purchase.confirmed(here.purchase.id(), "revolut_pay", { orderId: "r_1" });
+      assert.deepEqual([here.news(), here.payments().map(({ url }) => url)], ["paid mayPass", [undefined, undefined]]);
+    });
+
+    it("asks about the very payment that is pressed, also when another one is newer", async () => {
+      const { shop, here, finish, attempt } = await back();
+      const { ask } = shop;
+      const about: unknown[] = [];
+      shop.of(here.purchase.id()).unshift({ ...attempt, id: "a_2", orderId: "o_2", finishUrl: undefined });
+      await here.purchase.look();
+      shop.ask = (one, id, how) => (about.push(id), ask(one, id, how));
+      await finish();
+      assert.deepEqual(about, [attempt.id]);
+    });
 
     it("leads to the bank while it is the payment to be paid", async () => {
       const { finish, url } = await back();
@@ -721,6 +747,18 @@ describe("what the buyer reads and may do", () => {
           const { answer } = here.kept().find(({ id }) => id === kept!.id)!;
           assert.equal(only(answer!.attempts).state, second, `${first}, then ${second}`);
         }
+  });
+
+  it("an older server answers last, without a number: its later answer counts", async () => {
+    const { here, shop } = world();
+    await REACH.taken!({ here, shop } as World);
+    await here.purchase.look();
+    const { ask } = shop;
+    shop.ask = async (...args) => ({ ...(await ask(...args)), revision: undefined });
+    only(shop.live()).state = State.ENDED;
+    await pass(1000);
+    await here.purchase.look();
+    assert.equal(here.news(), "ended");
   });
 
   it("an answer to an earlier question comes last, after the payment was ended: it does not open it again", async () => {
@@ -1065,6 +1103,26 @@ describe("what the buyer reads and may do", () => {
         await here.purchase.look();
         assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 1 }]);
       });
+
+    it("a press is refused because of a payment that is gone by the time it is asked about: the buyer reads that they can pay again", async () => {
+      const { here, shop } = world();
+      const refused = async () => {
+        assert.ok(here.purchase.start());
+        await here.purchase.refused("payment-open");
+        return [here.purchase.view().refusal, here.news()];
+      };
+      assert.deepEqual(await refused(), ["failed", ""]);
+      // The shop does not say what the payment is: this press charged nothing all the same.
+      shop.isDown = true;
+      assert.deepEqual(await refused(), ["failed", ""]);
+      // As soon as it is known, the buyer reads of it instead.
+      shop.isDown = false;
+      shop.take(here.purchase.id(), { id: "a_1", orderId: "o_1", method: "apple_pay", state: State.OPEN });
+      assert.deepEqual(await refused(), [undefined, "confirming"]);
+      shop.live()[0]!.isStopAsked = true;
+      await here.purchase.look(true);
+      assert.deepEqual(await refused(), [undefined, "warned"]);
+    });
 
     it("the cart is changed in the app after another press: the change is of the order of its button", async () => {
       const { here, shop } = world();
