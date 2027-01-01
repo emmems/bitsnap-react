@@ -1124,6 +1124,32 @@ describe("what the buyer reads and may do", () => {
       assert.deepEqual(await refused(), [undefined, "warned"]);
     });
 
+    it("the number of a line is lowered and raised again: the order takes no more than what stayed in the cart", async () => {
+      const { here, shop } = world();
+      cart.replaceLocalCartLines([{ productId: "mug", quantity: 2 }]);
+      const order = here.buy()!;
+      for (const quantity of [1, 3]) cart.replaceLocalCartLines([{ productId: "mug", quantity }]);
+      shop.take(order.purchaseId, { id: "a_1", orderId: order.orderId, lines: order.lines, method: "page", state: State.PAID });
+      await here.purchase.look();
+      assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }]);
+    });
+
+    it("two orders were made for the same piece: it leaves the cart once, and what was added to the line stays", async () => {
+      const { here, shop } = world();
+      cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
+      const [first, second] = [here.buy()!, here.buy()!];
+      cart.replaceLocalCartLines([{ productId: "mug", quantity: 3 }]);
+      // Both can still be charged.
+      for (const { purchaseId, orderId, lines, handOverId } of [first, second])
+        shop.of(purchaseId).unshift({ id: `a_${orderId}`, orderId, lines, handOverId, method: "page", state: State.ACCEPTED, isStopAsked: false, at: Date.now() });
+      await here.purchase.look(true);
+      for (const { orderId } of [first, second]) {
+        shop.attempt(`a_${orderId}`)!.state = State.PAID;
+        await here.purchase.look(true);
+        assert.deepEqual(cart.getCartLines(), [{ id: "mug", quantity: 2 }], "the two added since");
+      }
+    });
+
     it("the cart is changed in the app after another press: the change is of the order of its button", async () => {
       const { here, shop } = world();
       cart.replaceLocalCartLines([{ productId: "mug", quantity: 1 }]);
