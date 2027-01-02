@@ -504,6 +504,16 @@ for (const wallet of WALLETS) {
       assert.deepEqual([stored(), said()], [before, FAILED]);
     });
 
+    it("too many orders from one address: nothing was charged, and the buyer does not wait for an answer", async () => {
+      store();
+      const { press, pay, said } = await show(wallet);
+      broken.AuthorizeOneClickPayment = refuse("resource_exhausted", "RATE_LIMITED");
+      const before = stored();
+      await press();
+      await pay();
+      assert.deepEqual([stored(), said()], [before, FAILED]);
+    });
+
     for (const [name, end, text, isStillOpen] of [
       ["and paid", State.PAID, PAID, false],
       ["and cancelled by the bank", State.ENDED, ENDED, false],

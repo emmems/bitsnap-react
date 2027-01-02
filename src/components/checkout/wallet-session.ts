@@ -179,6 +179,8 @@ const PAYMENT_REASONS: Record<string, WalletFailure> = {
   payment_open: "busy",
   already_paid: "busy",
   payment_refused: "failed",
+  // Too many orders from one address: refused before an order or a payment was made.
+  RATE_LIMITED: "failed",
   SHOP_PAUSED: "failed",
 };
 

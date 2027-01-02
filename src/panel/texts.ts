@@ -106,8 +106,16 @@ export type PanelTexts = {
   orderTimelineLess: string;
   orderDelivery: string;
   orderTracking: string;
+  orderTrackingMany: string;
+  /** `{carrier}` */
+  orderTrackWith: string;
+  /** `{parcel}` (the end of its number, as in the e-mails), `{carrier}`: one of several parcels. */
+  orderTrackParcel: string;
+  /** `{number}` */
   orderCopyTracking: string;
+  /** `{number}` */
   orderCopied: string;
+  orderCopyFailed: string;
   orderYourData: string;
   orderDataHidden: string;
   orderShowData: string;
@@ -258,8 +266,12 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "orderTimelineLess": "Pokaż mniej",
     "orderDelivery": "Dostawa",
     "orderTracking": "Numer przesyłki",
-    "orderCopyTracking": "Kopiuj numer przesyłki",
-    "orderCopied": "Skopiowano",
+    "orderTrackingMany": "Numery przesyłek",
+    "orderTrackWith": "Śledź paczkę · {carrier}",
+    "orderTrackParcel": "Śledź paczkę {parcel} · {carrier}",
+    "orderCopyTracking": "Kopiuj numer przesyłki {number}",
+    "orderCopied": "Skopiowano numer {number}",
+    "orderCopyFailed": "Nie udało się skopiować numeru. Zaznacz go i skopiuj ręcznie.",
     "orderYourData": "Twoje dane",
     "orderDataHidden": "Adres i telefon ukryte",
     "orderShowData": "Pokaż dane",
@@ -408,8 +420,12 @@ const PANEL_TEXT_TABLES: LocaleTables<keyof PanelTexts> = {
     "orderTimelineLess": "Show less",
     "orderDelivery": "Delivery",
     "orderTracking": "Tracking number",
-    "orderCopyTracking": "Copy the tracking number",
-    "orderCopied": "Copied",
+    "orderTrackingMany": "Tracking numbers",
+    "orderTrackWith": "Track parcel · {carrier}",
+    "orderTrackParcel": "Track parcel {parcel} · {carrier}",
+    "orderCopyTracking": "Copy tracking number {number}",
+    "orderCopied": "Copied number {number}",
+    "orderCopyFailed": "The number couldn't be copied. Select it and copy it yourself.",
     "orderYourData": "Your details",
     "orderDataHidden": "Address and phone hidden",
     "orderShowData": "Show details",

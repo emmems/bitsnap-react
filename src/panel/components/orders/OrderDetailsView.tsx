@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronLeft,
   Copy,
+  ExternalLink,
   FileText,
   Lock,
   Package,
@@ -325,8 +326,20 @@ function TimelineSection({
   );
 }
 
-function CopyValue({ value, texts }: { value: string; texts: PanelTexts }) {
-  const [copied, setCopied] = useState(false);
+type CopyResult = "copied" | "failed";
+
+/** A number with its copy button. The list keeps the result, so only the parcel that was copied last shows one. */
+function CopyValue({
+  value,
+  result,
+  onResult,
+  texts,
+}: {
+  value: string;
+  result?: CopyResult;
+  onResult: (result: CopyResult) => void;
+  texts: PanelTexts;
+}) {
   // Decided after mount: the server render and the first client render match.
   const [canCopy, setCanCopy] = useState(false);
   useEffect(() => {
@@ -334,31 +347,70 @@ function CopyValue({ value, texts }: { value: string; texts: PanelTexts }) {
       typeof navigator !== "undefined" && navigator.clipboard?.writeText != null,
     );
   }, []);
+  const copied = result === "copied";
+  const label = fillText(copied ? texts.orderCopied : texts.orderCopyTracking, { number: value });
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 font-semibold tabular-nums">
-      <span className="min-w-0 break-all">{value}</span>
-      {canCopy && (
-        <button
-          type="button"
-          aria-label={copied ? texts.orderCopied : texts.orderCopyTracking}
-          title={copied ? texts.orderCopied : texts.orderCopyTracking}
-          onClick={() => {
-            void navigator.clipboard.writeText(value).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            );
-          }}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-(--panel-muted) hover:bg-(--panel-surface-2) hover:text-(--panel-fg) focus-visible:outline-2 focus-visible:outline-(--panel-accent-text-now)"
-        >
-          {copied ? (
-            <Check aria-hidden="true" className="size-4" />
-          ) : (
-            <Copy aria-hidden="true" className="size-4" />
-          )}
-        </button>
-      )}
-    </span>
+    <div className="max-w-full">
+      <span className="inline-flex max-w-full items-center gap-1.5 font-semibold tabular-nums">
+        <span className="min-w-0 break-all">{value}</span>
+        {canCopy && (
+          <button
+            type="button"
+            aria-label={label}
+            title={label}
+            onClick={() => {
+              void navigator.clipboard.writeText(value).then(
+                () => onResult("copied"),
+                () => onResult("failed"),
+              );
+            }}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-(--panel-muted) hover:bg-(--panel-surface-2) hover:text-(--panel-fg) focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--panel-accent-text-now)"
+          >
+            {copied ? (
+              <Check aria-hidden="true" className="size-4" />
+            ) : (
+              <Copy aria-hidden="true" className="size-4" />
+            )}
+          </button>
+        )}
+      </span>
+      {/* In the page from the start, so that a screen reader announces what appears in it. */}
+      <p
+        role="status"
+        className={result === "failed" ? "text-xs text-(--panel-fg)" : "sr-only"}
+      >
+        {copied ? label : result === "failed" ? texts.orderCopyFailed : ""}
+      </p>
+    </div>
   );
+}
+
+/** How a parcel is called in its link: by the end of its number, as the shop's e-mails call it. */
+function parcelName(number: string): string {
+  const key = number.replace(/\s+/g, "");
+  return key.length > 4 ? `…${key.slice(-4)}` : key;
+}
+
+interface Parcel {
+  number: string;
+  /** The carrier's page of this parcel; only with `carrierName`. */
+  url?: string;
+  carrierName: string;
+}
+
+/** The parcels of a verified order. An older server sends only the first number, without a link. */
+function parcelsOf(order: PublicOrderDetails): Parcel[] {
+  if (!order.isVerified) return [];
+  const listed = order.trackingNumbers.filter((parcel) => parcel.number.trim() !== "");
+  if (listed.length > 0) {
+    return listed.map(({ number, url, carrierName }) => ({
+      number,
+      url: url?.startsWith("https://") && carrierName ? url : undefined,
+      carrierName: carrierName ?? "",
+    }));
+  }
+  const first = order.trackingNumber?.trim();
+  return first ? [{ number: first, carrierName: "" }] : [];
 }
 
 function DeliverySection({
@@ -370,8 +422,15 @@ function DeliverySection({
 }) {
   const headingId = useId();
   const method = order.deliveryMethod?.trim();
-  const tracking = order.isVerified ? order.trackingNumber?.trim() : undefined;
-  if (!method && !tracking) return null;
+  const parcels = parcelsOf(order);
+  const [lastCopy, setLastCopy] = useState<{ number: string; result: CopyResult }>();
+  // The confirmation goes back to the copy icon; a failure stays until the next try.
+  useEffect(() => {
+    if (lastCopy?.result !== "copied") return;
+    const timer = setTimeout(() => setLastCopy(undefined), 4000);
+    return () => clearTimeout(timer);
+  }, [lastCopy]);
+  if (!method && parcels.length === 0) return null;
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId} className={SECTION_LABEL}>
@@ -379,10 +438,42 @@ function DeliverySection({
       </h2>
       <div className="flex flex-col gap-0.5 text-sm">
         {method && <p className="font-semibold break-words">{method}</p>}
-        {tracking && (
+        {parcels.length > 0 && (
           <>
-            <p className="mt-1 text-xs text-(--panel-muted)">{texts.orderTracking}</p>
-            <CopyValue value={tracking} texts={texts} />
+            <p className="mt-1 text-xs text-(--panel-muted)">
+              {parcels.length === 1 ? texts.orderTracking : texts.orderTrackingMany}
+            </p>
+            <ul className="flex flex-col gap-3">
+              {parcels.map((parcel) => {
+                const track =
+                  parcels.length > 1
+                    ? fillText(texts.orderTrackParcel, { parcel: parcelName(parcel.number), carrier: parcel.carrierName })
+                    : fillText(texts.orderTrackWith, { carrier: parcel.carrierName });
+                return (
+                  <li key={parcel.number} className="flex flex-col items-start">
+                    <CopyValue
+                      value={parcel.number}
+                      result={lastCopy?.number === parcel.number ? lastCopy.result : undefined}
+                      onResult={(result) => setLastCopy({ number: parcel.number, result })}
+                      texts={texts}
+                    />
+                    {parcel.url && (
+                      <a
+                        href={parcel.url}
+                        // A screen reader hears the full number, not only the end of it.
+                        aria-label={`${track}, ${parcel.number}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-8 items-center gap-1.5 rounded-sm text-(--panel-accent-text-now) underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--panel-accent-text-now)"
+                      >
+                        {track}
+                        <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </>
         )}
       </div>
@@ -648,8 +739,7 @@ export function OrderDetailsView({
   const help = <HelpSection order={order} texts={texts} locale={locale} />;
   const hasTimeline = timeline.rows.length > 0;
   const hasDelivery =
-    !!order.deliveryMethod?.trim() ||
-    (order.isVerified && !!order.trackingNumber?.trim());
+    !!order.deliveryMethod?.trim() || parcelsOf(order).length > 0;
   const hasHelp = order.comments.length > 0;
   const sideSections = [
     hasTimeline && { key: "timeline", node: timelineSection, order: "order-2" },

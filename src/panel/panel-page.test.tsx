@@ -342,6 +342,89 @@ describe("Panel", () => {
     assert.equal(page.win.location.search, `?state=${q("orders")}`);
   });
 
+  describe("tracking numbers", () => {
+    const link = "https://tracktrace.dpd.com.pl/parcelDetails?typ=1&p1=111";
+    const open = async (order: object) => {
+      detail = () => ({ result: { case: "order", value: { ...baseOrder, ...order } } });
+      const container = await mountAt(`?state=${q("order-details")}&orderId=${q("ord_1")}`);
+      return container.querySelector("main")!;
+    };
+
+    it("shows every parcel, with the carrier's page where the server knows it", async () => {
+      const main = await open({
+        trackingNumber: "111",
+        trackingNumbers: [{ number: "62 00 111", url: link, carrierName: "DPD" }, { number: "LOK-2" }],
+      });
+      assert.match(main.textContent ?? "", /Numery przesyłek/);
+      assert.match(main.textContent ?? "", /LOK-2/);
+      const links = [...main.querySelectorAll<HTMLAnchorElement>("a[target=_blank]")].filter((a) => /Śledź/.test(a.textContent ?? ""));
+      assert.equal(links.length, 1);
+      assert.equal(links[0]!.getAttribute("href"), link);
+      assert.equal(links[0]!.rel, "noopener noreferrer");
+      // Two parcels: the link says which one, the way the e-mails do.
+      assert.equal(links[0]!.textContent, "Śledź paczkę …0111 · DPD");
+      assert.equal(links[0]!.getAttribute("aria-label"), "Śledź paczkę …0111 · DPD, 62 00 111");
+    });
+
+    it("each copy button names its number, and says which one was copied", async () => {
+      const copied: string[] = [];
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text: string) => void copied.push(text) },
+      });
+      const main = await open({ trackingNumbers: [{ number: "111" }, { number: "222" }] });
+      const buttons = [...main.querySelectorAll<HTMLButtonElement>("button")].filter((b) => /numer przesyłki/.test(b.getAttribute("aria-label") ?? ""));
+      assert.deepEqual(buttons.map((b) => b.getAttribute("aria-label")), ["Kopiuj numer przesyłki 111", "Kopiuj numer przesyłki 222"]);
+      await React.act(async () => buttons[1]!.click());
+      await settle();
+      assert.deepEqual(copied, ["222"]);
+      const said = [...main.querySelectorAll("li [role=status]")].map((el) => el.textContent);
+      assert.deepEqual(said, ["", "Skopiowano numer 222"]);
+      assert.equal(buttons[0]!.getAttribute("aria-label"), "Kopiuj numer przesyłki 111");
+      // The other one: only the last copied number shows as copied.
+      await React.act(async () => buttons[0]!.click());
+      await settle();
+      assert.deepEqual(
+        [...main.querySelectorAll("li [role=status]")].map((el) => el.textContent),
+        ["Skopiowano numer 111", ""],
+      );
+      assert.equal(buttons[1]!.getAttribute("aria-label"), "Kopiuj numer przesyłki 222");
+    });
+
+    it("a copy that failed says what to do, by the number, until the next try works", async () => {
+      let refuse = true;
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async () => { if (refuse) throw new Error("denied"); } },
+      });
+      const main = await open({ trackingNumbers: [{ number: "111" }, { number: "222" }] });
+      const said = () => [...main.querySelectorAll("li [role=status]")];
+      const button = main.querySelectorAll<HTMLButtonElement>("li button")[0]!;
+      await React.act(async () => button.click());
+      await settle();
+      assert.deepEqual(said().map((el) => el.textContent), ["Nie udało się skopiować numeru. Zaznacz go i skopiuj ręcznie.", ""]);
+      assert.doesNotMatch(said()[0]!.className, /sr-only/);
+      refuse = false;
+      await React.act(async () => button.click());
+      await settle();
+      assert.deepEqual(said().map((el) => el.textContent), ["Skopiowano numer 111", ""]);
+    });
+
+    it("keeps the number of an older server, and never links to anything but https", async () => {
+      let main = await open({ trackingNumber: "111" });
+      assert.match(main.textContent ?? "", /Numer przesyłki111/);
+      await React.act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      main = await open({ trackingNumbers: [{ number: "111", url: "javascript:alert(1)", carrierName: "DPD" }] });
+      assert.match(main.textContent ?? "", /Numer przesyłki111/);
+      assert.equal(main.querySelector('a[href^="javascript"]'), null);
+    });
+
+    it("shows none while the buyer is not verified", async () => {
+      const main = await open({ isVerified: false, trackingNumber: "111", trackingNumbers: [{ number: "111", url: link, carrierName: "DPD" }] });
+      assert.doesNotMatch(main.textContent ?? "", /111/);
+    });
+  });
+
   it("offers the e-mail check when the session gives masked data, and sends the e-mail without it", async () => {
     const masked = { ...baseOrder, isVerified: false, customerPhone: "", deliveryAddress: "ul. D***" };
     detail = (request) =>
