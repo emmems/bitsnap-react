@@ -141,6 +141,10 @@ defaults, overridable through `texts`).
   of the shop next to the total, and real dates of a delivery only when the shop has set its days.
 - **Fixed: a phone on its side** shows why the goods cannot be delivered, with "Check again" when that was not known.
 - **Fixed: your statistics** get no false "removed from cart" and "added to cart" from a press on Apple Pay any more.
+- **Every parcel on the order page of the customer panel.** An order sent in several parcels shows each number with its own
+  copy button, and a link to the carrier's page when Bitsnap knows the carrier. Before, only one number was shown.
+- **Fixed: too many orders from one address in a short time.** An Apple Pay or Google Pay payment that Bitsnap refuses for it
+  says at once that the payment did not work, and nothing was charged.
 - **New event `bitsnap:cart-paid`** on `window` after an order is paid, with `detail: { projectID, code }`.
 
 ## 1.61.0
