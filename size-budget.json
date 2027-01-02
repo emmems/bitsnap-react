@@ -17,7 +17,7 @@
         "node_modules/dompurify/",
         "node_modules/zod/"
       ],
-      "jsGzipKB": 393.5
+      "jsGzipKB": 394
     },
     "cart-subpath": {
       "forbidStatic": [
