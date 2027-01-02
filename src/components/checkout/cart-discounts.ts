@@ -446,7 +446,7 @@ export type CartDiscountsView = {
   totalAfterDiscounts: number;
   /** An anonymous buyer in a shop with customer discounts: say they sign in at checkout. */
   signInHint: boolean;
-  /** The answer is for an earlier cart and a new one is asked: amounts show "…". */
+  /** The answer is for an earlier cart and a new one is asked: bars stand in for the amounts. */
   pending: boolean;
 };
 

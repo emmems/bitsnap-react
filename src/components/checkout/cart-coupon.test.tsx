@@ -189,6 +189,8 @@ const region = () => $('[data-bitsnap-checkout-part="coupon"] [role="status"]');
 const focused = () => page.win.document.activeElement?.getAttribute("data-bitsnap-checkout-action") ?? page.win.document.activeElement?.outerHTML.slice(0, 200);
 const label = () => text('[data-bitsnap-checkout-slot="totalLabel"]');
 const withDelivery = () => text('[data-bitsnap-checkout-part="total-with-delivery"]') || null;
+/** The amounts on screen that wait for the server. */
+const bars = () => page.win.document.querySelectorAll(".bsc-amount-wait").length;
 const status = () => $('[data-bitsnap-checkout-part="coupon"]')?.getAttribute("data-bitsnap-checkout-coupon");
 /** A cart whose product is sent, so its delivery price is asked for. */
 async function openSentCart() {
@@ -300,13 +302,50 @@ describe("a coupon link and the cart", () => {
     answer = () => new Promise<Response>((resolve) => (release = resolve));
     await React.act(async () => void (await Bitsnap.addProductToCart("var1", 1)));
     await wait(400);
-    // No saving that nobody has confirmed for these three pieces.
-    assert.equal(line(), null);
-    assert.equal(message(), "Sprawdzamy kod LATO…");
-    assert.equal(total(), "75,00 zł");
+    // No saving that nobody has confirmed for these three pieces: the lines stay, and bars stand in for their amounts.
+    assert.equal(line(), "Kod LATO…");
+    assert.deepEqual([label(), total()], ["Produkty po rabacie:", "…"]);
+    assert.equal(spoken(), "Sprawdzamy kod LATO…");
+    assert.ok(region()!.hasAttribute("data-hidden"), "the line of the code says it to the eye");
+    assert.equal(bars(), 2);
     await React.act(async () => release(applied(750)));
     await wait(30);
-    assert.equal(total(), "67,50 zł");
+    assert.deepEqual([line(), total(), bars()], ["Kod LATO\u22127,50 zł", "67,50 zł", 0]);
+    assert.ok($('[data-bitsnap-checkout-slot="totalValue"] .bsc-amount-in'), "the new amount fades in");
+  });
+
+  it("keeps the places of the amounts while the price is asked, from the first time on", async () => {
+    delivery = { amount: 1299, currency: "PLN", from: false, free: false, pickupOnly: false };
+    taken = [lato()];
+    let release!: (response: Response) => void;
+    const ask = () => new Promise<Response>((resolve) => (release = resolve));
+    answer = ask;
+    visit("/?coupon=lato");
+    await openSentCart();
+    // Nobody knows yet whether the code works.
+    assert.deepEqual([message(), line(), label()], ["Sprawdzamy kod LATO…", null, "Produkty:"]);
+    assert.deepEqual([total(), withDelivery()], ["…", "Razem z dostawą: …"]);
+    await React.act(async () => release(applied(500)));
+    await wait(60);
+    assert.deepEqual([total(), withDelivery(), bars()], ["45,00 zł", "Razem z dostawą: 57,99 zł", 0]);
+
+    await comeBack();
+    await wait(30);
+    assert.deepEqual([line(), total(), withDelivery()], ["Kod LATO…", "…", "Razem z dostawą: …"]);
+    // The delivery is asked about after the code: no amount shows before both are known.
+    let releaseDelivery!: (response: Response) => void;
+    deliveryAnswer = () => new Promise<Response>((resolve) => (releaseDelivery = resolve));
+    await React.act(async () => release(applied(500)));
+    await wait(60);
+    assert.deepEqual([total(), withDelivery()], ["…", "Razem z dostawą: …"]);
+    await React.act(async () => releaseDelivery(json({}, 500)));
+    await wait(60);
+    assert.equal(bars(), 0, "an answer that fails leaves no bar");
+
+    // Taken off by a guest: the products cost what their lines say, only the delivery waits.
+    await press("couponRemove");
+    await wait(10);
+    assert.equal(total(), "50,00 zł");
   });
 
   it("says why a code takes nothing off, at the normal price", async () => {
@@ -366,8 +405,8 @@ describe("a coupon link and the cart", () => {
     await comeBack();
     await wait(30);
     assert.equal(status(), "checking");
-    assert.equal(line(), null);
-    assert.equal(total(), "50,00 zł");
+    assert.equal(line(), "Kod LATO…");
+    assert.equal(total(), "…");
     await React.act(async () => release(json({ isValid: true, cart: { status: "refused" } })));
     await wait(30);
     assert.equal(status(), "refused");
@@ -768,7 +807,13 @@ describe("a coupon link and the cart", () => {
     await comeBack();
     await wait(60);
     assert.equal(ownAsked, 2);
-    assert.deepEqual([status(), label(), total(), withDelivery(), line()], ["checking", "Produkty:", "50,00 zł", null, null]);
+    assert.deepEqual([status(), label(), total(), withDelivery(), line()], [
+      "checking",
+      "Produkty po rabacie:",
+      "…",
+      "Razem z dostawą: …",
+      "Rabat dla Ciebie −10%…",
+    ]);
     ownWins(700);
     await React.act(async () => release(context(700)));
     await wait(60);

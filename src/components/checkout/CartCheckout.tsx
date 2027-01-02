@@ -11,7 +11,7 @@ import { cx } from "./lib/cx";
 import { AlertIcon } from "./icons";
 import { formatCurrency } from "./lib/round.number";
 import { PaymentMethodChoice } from "./PaymentMethodChoice";
-import { FooterSkeleton } from "./Skeleton";
+import { Amount, FooterSkeleton } from "./Skeleton";
 import type { CheckoutTextKey } from "./texts";
 import { IsInCart, PurchaseStatus } from "./PurchaseStatus";
 import {
@@ -276,13 +276,15 @@ export function CartFooter({
       error: shownError,
       confirmsEmail,
       money,
+      total,
       countries,
       lines,
       retryCoupon,
     },
     shown,
   } = useCheckoutBlock();
-  const { discounts, delivery, unavailable, isWithCode, isDiscounted, productsMinor, whole } = money;
+  const { discounts, delivery, unavailable, isWithCode, isDiscounted, productsMinor, waits } = money;
+  const whole = waits?.whole ?? money.whole;
 
   const noteRef = React.useRef<HTMLDivElement>(null);
   const footer = useCheckoutSlot("footer");
@@ -332,6 +334,7 @@ export function CartFooter({
           text,
           money: (minor) => formatCurrency(minor, currency, locale),
         });
+  const deliveryText = [deliveryNote?.pickup, deliveryNote?.cost].filter(Boolean).join(" · ");
 
   return (
     <div
@@ -361,7 +364,9 @@ export function CartFooter({
           className={cx("bsc-total-value", totalValue.className)}
           style={totalValue.style}
         >
-          {productsMinor != null ? formatCurrency(productsMinor, currency, locale) : "…"}
+          <Amount isWaiting={productsMinor == null || waits?.products === true} like={formatCurrency(total, currency, locale)}>
+            {formatCurrency(productsMinor ?? total, currency, locale)}
+          </Amount>
         </p>
         {/* With a code in the cart the products are not what the buyer pays when they are sent: the whole amount stands
             under them, larger. The sentence of the code reads it out. */}
@@ -371,7 +376,9 @@ export function CartFooter({
               {text(whole.isFrom ? "totalWithDeliveryFrom" : "totalWithDelivery")}
             </span>{" "}
             <span className={cx("bsc-total-value", totalValue.className)} style={totalValue.style}>
-              {formatCurrency(whole.minor, currency, locale)}
+              <Amount isWaiting={waits?.whole != null} like={formatCurrency(whole.minor, currency, locale)}>
+                {formatCurrency(whole.minor, currency, locale)}
+              </Amount>
             </span>
           </div>
         )}
@@ -409,12 +416,17 @@ export function CartFooter({
             <>
               {deliveryNote != null && (
                 <div data-bitsnap-checkout-part="delivery">
-                  {deliveryNote.pickup != null && `${deliveryNote.pickup} · `}
-                  {deliveryNote.cost}
+                  <Amount isWaiting={waits?.delivery === "all"} like={deliveryText}>
+                    {deliveryText}
+                  </Amount>
                 </div>
               )}
               {deliveryNote?.missing != null && (
-                <div data-bitsnap-checkout-part="free-delivery">{deliveryNote.missing}</div>
+                <div data-bitsnap-checkout-part="free-delivery">
+                  <Amount isWaiting={waits?.delivery != null} like={deliveryNote.missing}>
+                    {deliveryNote.missing}
+                  </Amount>
+                </div>
               )}
               <div>{text(showsDiscounts ? "taxesNext" : "discountsTaxesNext")}</div>
             </>
@@ -552,6 +564,9 @@ function CartCouponLine() {
       details == null ? [] : [{ productID: line.productID, name: details.name }],
     ),
   });
+  // While the code is asked about again, its line stays and the amount waits.
+  const waitingMinor = money.waits?.couponMinor;
+  const discountMinor = coupon?.status === "applied" ? coupon.discountMinor : waitingMinor;
   const actions: [CheckoutTextKey, () => void][] =
     coupon == null
       ? [["couponRestore", restoreCoupon]]
@@ -566,10 +581,14 @@ function CartCouponLine() {
       data-bitsnap-checkout-coupon={status}
       className="bsc-discounts"
     >
-      {coupon?.status === "applied" && (
+      {discountMinor != null && (
         <div data-bitsnap-checkout-discount="applied" data-bitsnap-checkout-discount-kind="coupon" className="bsc-discount">
           <span>{say("discountCouponNamed")}</span>
-          <span className="bsc-line-price bsc-discount-sale">{`\u2212${format(coupon.discountMinor, currency)}`}</span>
+          <span className="bsc-line-price bsc-discount-sale">
+            <Amount isWaiting={waitingMinor != null} like={`\u2212${format(discountMinor, currency)}`}>
+              {`\u2212${format(discountMinor, currency)}`}
+            </Amount>
+          </span>
         </div>
       )}
       {/* One region for the life of the block, so a screen reader hears every change, a success too. */}
@@ -602,7 +621,7 @@ function CartCouponLine() {
  * (C5): the customer discount never adds to the club or the coupon, the better
  * one applies. The ones that apply take their amount off; the ones that lost
  * are struck through and muted, a screen reader hears "not applied", and one
- * line says why. While a newer cart is asked, the amounts show "…".
+ * line says why. While a newer cart is asked, bars stand in for the amounts.
  */
 function CartDiscountLines({
   discounts,
@@ -623,8 +642,14 @@ function CartDiscountLines({
     return null;
   }
   const label = (line: CartDiscountLine) => discountLabel(line, { text, locale });
-  const amount = (line: CartDiscountLine) =>
-    discounts.pending ? "…" : `\u2212${formatCurrency(line.minor, currency, locale)}`;
+  const amount = (line: CartDiscountLine) => {
+    const minus = `\u2212${formatCurrency(line.minor, currency, locale)}`;
+    return (
+      <Amount isWaiting={discounts.pending} like={minus}>
+        {minus}
+      </Amount>
+    );
+  };
 
   return (
     <div

@@ -23,6 +23,7 @@ pnpm dev
 | `?cart=many`                        | Ten lines: the list scrolls, header and footer stay |
 | `/?unavailable=1`                   | Unavailable product + checkout error            |
 | `?latency=1500`                     | Loading skeletons                              |
+| `?latency=1500&coupon=LATO`          | Bars in place of the amounts while a code or a new quantity is priced |
 | `?fail=1`                           | Products cannot be loaded (retry state)        |
 | `?priceChange=1`                    | Price updated mark (open once without it first) |
 | `?missing=1`                        | Unavailable row                                |

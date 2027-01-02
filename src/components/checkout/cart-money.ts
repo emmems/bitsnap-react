@@ -109,6 +109,20 @@ export type CartMoney = {
   dearerThen?: { extraMinor?: number };
   /** With a code for this buyer alone: what the express buttons charge, and what the buyer pays at checkout. */
   wallets?: { minor: number; withCodeMinor: number; isFrom: boolean; isWithCodeFrom: boolean };
+  /** Some part of the price is being asked: an answer is on its way. */
+  isAsking?: boolean;
+  /** The amounts that are not known until then: the footer keeps their places (`keepPlaces`). */
+  waits?: AmountsThatWait;
+};
+
+/** Each amount is only how wide its place is, never a price to show. */
+export type AmountsThatWait = {
+  products: boolean;
+  /** The line of the code. */
+  couponMinor?: number;
+  whole?: { minor: number; isFrom: boolean };
+  /** `all`: the price of the delivery; `missing`: only what is missing to the free one. */
+  delivery?: "all" | "missing";
 };
 
 /** The label of the products line. */
@@ -162,7 +176,7 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
     isOnlyForBuyer: false,
   };
 
-  // Without a code there is one total, and the discount lines wait for their amounts with "…" in their place.
+  // Without a code there is one total, and the discount lines keep the places of their amounts.
   if (code == null && removed == null) {
     const discounts =
       buyerAnswer.askedFor == null
@@ -197,7 +211,7 @@ export function priceProducts(cart: CartOnScreen, answers: Answers): CartMoney {
     isUnsure,
     isPriceKnown: coupon == null,
   });
-  const checking = () => plain(code == null ? null : { code, status: "checking" });
+  const checking = () => ({ ...plain(code == null ? null : { code, status: "checking" }), isAsking: true });
   const unchecked = () => plain(code == null ? null : { code, status: "unchecked" });
 
   const codeState = code == null ? "none" : stateOf(codeAnswer, cart.signature);
@@ -285,7 +299,15 @@ export function addDelivery(
   const isAsked = answer.askedFor != null;
   const unavailable = !isAsked ? undefined : answer.value === null ? "failed" : answer.value?.unavailable;
   // Without a code no total has the delivery in it: the last price stays until the new one is there.
-  if (!money.isWithCode) return { ...money, delivery: isAsked ? delivery : null, unavailable };
+  if (!money.isWithCode) {
+    const isOld = isAsked && delivery != null && (answer.isOld === true || answer.askedFor !== cart.signature);
+    return {
+      ...money,
+      delivery: isAsked ? delivery : null,
+      unavailable,
+      ...(isOld ? { waits: { products: false, delivery: "missing" } } : {}),
+    };
+  }
   if (money.deliveryKey == null) return money;
   const state = stateOf(answer, cart.signature);
   if (state === "checking") {
@@ -297,6 +319,7 @@ export function addDelivery(
       isDiscounted: false,
       isUnsure: true,
       isOnlyForBuyer: false,
+      isAsking: true,
     };
   }
   const { coupon, productsMinor } = money;
@@ -369,6 +392,42 @@ export function addDelivery(
       isFrom: withoutCode.isFrom,
       isWithCodeFrom: isFrom,
     },
+  };
+}
+
+/**
+ * While the price is asked, the footer stays as it was with the last answer and only its amounts wait, so nothing jumps
+ * when they come. `last`: the last price of this opening that was not being asked. `isWholeExpected`: without one, the
+ * answer will have a total with the delivery.
+ */
+export function keepPlaces(
+  money: CartMoney,
+  cart: Pick<CartOnScreen, "isSignedIn" | "totalMinor">,
+  last: CartMoney | undefined,
+  isWholeExpected: boolean,
+): CartMoney {
+  if (money.isAsking !== true) return money;
+  const before = last?.isWithCode === true && last.unavailable == null ? last : undefined;
+  const whole = before == null ? (isWholeExpected ? { minor: cart.totalMinor, isFrom: false } : undefined) : before.whole;
+  const places: CartMoney = {
+    ...money,
+    delivery: before?.delivery ?? null,
+    waits: {
+      // Without a code, a guest pays the prices of the lines.
+      products: money.coupon != null || cart.isSignedIn,
+      whole,
+      delivery: "all",
+    },
+  };
+  if (before?.coupon == null || before.coupon.code !== money.coupon?.code) return places;
+  const { coupon, discounts, isDiscounted, coversDelivery, confirmsEmail } = before;
+  return {
+    ...places,
+    isDiscounted,
+    coversDelivery,
+    confirmsEmail,
+    discounts: discounts?.outcome != null ? { ...discounts, pending: true } : money.discounts,
+    waits: { ...places.waits!, couponMinor: coupon.status === "applied" ? coupon.discountMinor : undefined },
   };
 }
 
@@ -512,7 +571,11 @@ export function cartMoneySentence(
     text(key).replace("{code}", () => linkSpelling(code)).replace("{amount}", () => amount);
   const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" ");
 
-  if (coupon?.status === "checking") return { shown: say("couponChecking"), spoken: "" };
+  if (coupon?.status === "checking") {
+    // The line of the code is on screen and its amount waits there.
+    const hasLine = money.waits?.couponMinor != null || knowsCoupon(money.discounts?.outcome);
+    return hasLine ? { shown: "", spoken: say("couponChecking") } : { shown: say("couponChecking"), spoken: "" };
+  }
   if (coupon?.status === "unchecked") return { shown: say("couponUnchecked"), spoken: "" };
 
   // What the buyer saves without the code, or with it: which discount won, by how much.

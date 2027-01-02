@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 import { cx } from "./lib/cx";
 
 type SlotProps = { className?: string; style?: CSSProperties };
@@ -74,4 +74,21 @@ function FooterSkeleton({
   );
 }
 
-export { FooterSkeleton, LineSkeleton, Skeleton };
+/**
+ * An amount, and while the server is asked about it a bar as wide as `like` in its place. The amount that comes after
+ * the bar fades in; one that is known at once does not.
+ */
+function Amount({ isWaiting, like, children }: { isWaiting: boolean; like: string; children: string }) {
+  const hasWaited = useRef(false);
+  if (isWaiting) {
+    hasWaited.current = true;
+    return (
+      <span className="bsc-pulse bsc-amount-wait" style={{ width: `${like.length}ch` }}>
+        …
+      </span>
+    );
+  }
+  return hasWaited.current ? <span className="bsc-amount-in">{children}</span> : children;
+}
+
+export { Amount, FooterSkeleton, LineSkeleton, Skeleton };

@@ -76,6 +76,13 @@ New texts: `expressPending`, `expressConfirmed`, `expressFailed`,
 `expressCartConflict`, `expressPriceChanged`, `expressProductUnavailable` (EN/PL
 defaults, overridable through `texts`).
 
+## 1.63.0
+
+- **Amounts that wait show it.** While the server counts a new price (a changed quantity, a coupon code, the buyer's own
+  discounts), a pulsing bar stands in the place of each amount that is not known yet, and the new amount fades in. The
+  lines of the footer stay where they are. Before, the cart went back to the price without the code for that moment. The
+  bars take the `skeleton` colour token and stand still for a buyer who asks for reduced motion.
+
 ## 1.62.0
 
 - **Coupon links.** A link to your site with `?coupon=CODE` puts the code in the cart. The drawer shows what it takes off,

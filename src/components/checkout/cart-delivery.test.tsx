@@ -427,6 +427,22 @@ describe("the request", () => {
     assert.equal(note()[0], "Dostawa 18,99 zł, 2–3 dni robocze");
   });
 
+  it("says no old amount that is missing to the free delivery, and keeps its place", async () => {
+    const missing = (amount: number) => answerOf({ amount: 1299, freeOver: { amount: 10000, missing: amount } });
+    deliveryAnswer = missing(5000);
+    await openCart();
+    const free = () => doc().querySelector('[data-bitsnap-checkout-part="free-delivery"]')?.textContent?.replace(/\u00a0/g, " ") ?? null;
+    assert.match(free() ?? "", /50,00 zł/);
+    let answer!: (response: Response) => void;
+    deliveryAnswer = () => new Promise<Response>((resolve) => (answer = resolve));
+    await React.act(async () => plusButton().click());
+    assert.equal(free(), "…");
+    await wait(400);
+    await React.act(async () => answer(missing(2500)()));
+    await settle();
+    assert.match(free() ?? "", /25,00 zł/);
+  });
+
   it("asks again for another country, and never shows it the price of the last one", async () => {
     await openCart();
     let answer!: (response: Response) => void;

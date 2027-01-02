@@ -225,6 +225,18 @@ function paymentLogos() {
   };
 }
 
+/** What the stored cart costs without a discount. */
+function storedItemsMinor() {
+  const { products = [] } = JSON.parse(localStorage.getItem("checkout") ?? "{}") as {
+    products?: { productID: string; quantity: number }[];
+  };
+  return products.reduce(
+    (sum, line) =>
+      sum + line.quantity * ([...PRODUCTS, ...MANY_PRODUCTS].find(({ id }) => id === line.productID)?.price ?? 0),
+    0,
+  );
+}
+
 export function installCheckoutMocks(options: MockOptions = {}) {
   // Screenshot scripts flip an option on a live page: `window.__checkoutMocks.priceChange = true`.
   (window as unknown as { __checkoutMocks: MockOptions }).__checkoutMocks = options;
@@ -310,6 +322,39 @@ export function installCheckoutMocks(options: MockOptions = {}) {
       return json({
         success: true,
         result,
+      });
+    }
+
+    // `?coupon=CODE`: every code takes 20% off; the delivery is 12,99 and free from 1000,00.
+    if (url.includes("/coupons/public/check")) {
+      return json({
+        isValid: true,
+        cart: { status: "applied", code: "example", discountMinor: Math.round(storedItemsMinor() * 0.2) },
+      });
+    }
+    if (url.includes("/public-commerce/delivery")) {
+      const { couponCode } = JSON.parse(String(init?.body)) as { couponCode?: string };
+      const items = storedItemsMinor();
+      const off = couponCode != null ? Math.round(items * 0.2) : 0;
+      const missing = Math.max(0, 100_000 - (items - off));
+      const amount = missing > 0 ? 1299 : 0;
+      return json({
+        success: true,
+        delivery: {
+          amount, currency: "PLN", from: false, free: amount === 0, pickupOnly: false, minDays: 1, maxDays: 2,
+          freeOver: { amount: 100_000, missing },
+        },
+        ...(couponCode != null
+          ? {
+              price: {
+                totalMinor: items - off + amount,
+                deliveryMinor: amount,
+                deliveryDiscountMinor: 0,
+                withoutCode: { totalMinor: items + amount, deliveryMinor: amount },
+                discounts: { applied: [{ kind: "coupon", minor: off, code: couponCode }], struck: [], customerWon: false },
+              },
+            }
+          : {}),
       });
     }
 

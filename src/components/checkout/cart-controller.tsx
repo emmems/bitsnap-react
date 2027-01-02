@@ -33,6 +33,7 @@ import {
   answerInUse,
   cartSignature as signatureOf,
   expressButtons,
+  keepPlaces,
   priceProducts,
   type CartMoney,
   type CartOnScreen,
@@ -399,8 +400,8 @@ function useCartControllerState(
   // synchronously at each opening, so a signed-in buyer is never asked
   // anonymously first and the express buttons are held from the first render.
   // The lines follow quantity changes with the same delay as the payment
-  // methods; until the new answer, the last one keeps its labels and shows "…"
-  // for its amounts.
+  // methods; until the new answer, the last one keeps its labels and bars
+  // stand in for its amounts.
   const [visits, setVisits] = React.useState(0);
   React.useEffect(() => {
     // They may have signed in or out in another tab.
@@ -579,6 +580,8 @@ function useCartControllerState(
       open !== false && cartSignature != null && view.isSomeProductDeliverable && products.deliveryKey != null,
   });
   const { texts: ownTexts } = useCheckoutTextsConfig();
+  // A shop with its own note about the delivery keeps it as it wrote it.
+  const isDeliveryShown = ownTexts?.extrasCalculatedNext == null && ownTexts?.shippingTaxesNext == null;
   const money = addDelivery(
     products,
     onScreen,
@@ -592,8 +595,16 @@ function useCartControllerState(
       isAsking: isDeliveryFetching,
       isOld: isDeliveryPlaceholder,
     },
-    // A shop with its own note about the delivery keeps it as it wrote it.
-    { isShown: ownTexts?.extrasCalculatedNext == null && ownTexts?.shippingTaxesNext == null },
+    { isShown: isDeliveryShown },
+  );
+  // What the footer shows: while the price is asked, the places of the last one. Another opening has its own.
+  const lastMoney = React.useRef<{ open: boolean | undefined; money: CartMoney }>(undefined);
+  if (money.isAsking !== true) lastMoney.current = { open, money };
+  const footerMoney = keepPlaces(
+    money,
+    onScreen,
+    lastMoney.current?.open === open ? lastMoney.current?.money : undefined,
+    isDeliveryShown && view.isSomeProductDeliverable && !isCountryMissing,
   );
 
   // Everything the price is made of, asked again together: one new part next to an old one is the price of no cart. The
@@ -1021,8 +1032,9 @@ function useCartControllerState(
     priceWas: cart.priceWas,
     isRefreshing: cart.isRefreshing,
     showReviewPrices: showReviewPrices && lines.length > 0,
-    money,
-    confirmsEmail: money.discounts?.outcome != null && (money.confirmsEmail ?? discountContext?.confirmsEmail ?? false),
+    money: footerMoney,
+    confirmsEmail:
+      footerMoney.discounts?.outcome != null && (footerMoney.confirmsEmail ?? discountContext?.confirmsEmail ?? false),
     removeCoupon,
     restoreCoupon,
     retryCoupon: askPriceAgain,
